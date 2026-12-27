@@ -28,6 +28,9 @@ pub static PLUGINS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 /// PiLight's own icons' line weight: 1 = as drawn (Thin, Regular, Bold in Preferences).
 static WEIGHT: Mutex<f32> = Mutex::new(1.0);
 
+/// An installed plugin has an update: the Plugins… icon then has a dot.
+pub static PLUGIN_UPDATES: AtomicBool = AtomicBool::new(false);
+
 /// The icon set and line weight in use; true if they changed (the menus then need building again).
 pub fn set_custom(icons: HashMap<String, String>, weight: f32) -> bool {
     let weight = weight.clamp(0.3, 3.0);
@@ -103,7 +106,27 @@ pub fn rgba(id: &str, dark: bool, px: u32) -> Option<(Vec<u8>, u32, u32)> {
             )
         }
     };
-    draw(&svg, px)
+    let mut icon = draw(&svg, px)?;
+    if id == "tools.plugins" && PLUGIN_UPDATES.load(Ordering::Relaxed) {
+        dot(&mut icon.0, px);
+    }
+    Some(icon)
+}
+
+/// An orange dot at the top right of an icon, with a clear ring round it, so it stands out on any icon set.
+fn dot(rgba: &mut [u8], px: u32) {
+    let (r, ring) = (px as f32 * 0.19, px as f32 * 0.07);
+    let (cx, cy) = (px as f32 - r, r);
+    for (i, p) in rgba.chunks_mut(4).enumerate() {
+        let (x, y) = ((i as u32 % px) as f32 + 0.5, (i as u32 / px) as f32 + 0.5);
+        let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+        let inside = (r - d + 0.5).clamp(0.0, 1.0); // soft edge
+        if inside > 0.0 {
+            p.copy_from_slice(&[0xf5, 0x8a, 0x1f, (inside * 255.0) as u8]);
+        } else if d < r + ring {
+            p[3] = 0;
+        }
+    }
 }
 
 /// An SVG file as straight RGBA, `px` × `px`.
@@ -194,6 +217,18 @@ mod tests {
             assert!(a.chunks(4).filter(|p| p[3] == 255).count() > 700, "{} drew too little", codes[i]);
             assert!(drawn[..i].iter().all(|b| a != b), "{} looks like another", codes[i]);
         }
+    }
+
+    /// The dot is orange, inside the picture, and leaves most of the icon as it was.
+    #[test]
+    fn the_update_dot() {
+        let plain = super::rgba("tools.shortcuts", true, 36).unwrap().0;
+        let mut dotted = plain.clone();
+        super::dot(&mut dotted, 36);
+        let at = |x: usize, y: usize| &dotted[(y * 36 + x) * 4..][..4];
+        assert_eq!(at(29, 6), &[0xf5, 0x8a, 0x1f, 255]);
+        let changed = plain.chunks(4).zip(dotted.chunks(4)).filter(|(a, b)| a != b).count();
+        assert!((100..300).contains(&changed), "{changed}");
     }
 
     #[test]

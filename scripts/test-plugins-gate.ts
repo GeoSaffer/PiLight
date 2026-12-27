@@ -33,6 +33,11 @@ export default async function (check: Check) {
   const good = { id: "com.example.jigsaw", name: "Jigsaw", version: "1.0.0", api: 1, publisher: "Me", main: "main.js", permissions: ["design.read"], activate: ["event:design.changed"], contributes: { commands: [{ id: "go", title: "Go" }], menus: [{ menu: "tools", command: "go" }], toolbar: [{ bar: "plugins", command: "go" }] } };
   const read = (over: object) => readManifest(JSON.stringify({ ...good, ...over }), () => null);
   check(read({}).commands[0].title === "Go" && read({}).events[0] === "design.changed", "a proper manifest is read");
+  {
+    const bar = (b: object) => readManifest(JSON.stringify({ ...good, contributes: { ...good.contributes, toolbar: [{ bar: "nodes", command: "go", ...b }] } }), () => null).toolbar[0].position;
+    check(bar({}) === "end" && bar({ position: "start" }) === "start" && bar({ position: "end" }) === "end", "a button at the start or the end of a toolbar");
+    check(/start or end/.test((await why(() => bar({ position: 3 }))) ?? ""), "no other position");
+  }
   check(read({}).computers.length === 0 && read({ computers: ["7K3F-9QXA-2MWD"] }).computers[0] === "7K3F-9QXA-2MWD", "the computers its file is for");
   for (const computers of ["7K3F-9QXA-2MWD", ["7k3f-9qxa-2mwd"], [""], [1], ["*"]]) check(/computers/.test((await why(() => read({ computers }))) ?? ""), `computers ${JSON.stringify(computers)}`);
   {

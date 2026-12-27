@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { blockedIn, checkList, elsewhere, fetchListed, forHere, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setDeveloper, setPluginOn, usePlugins, useWith, type Plugin } from "../lib/plugins/host";
+import { blockedIn, checkList, elsewhere, fetchListed, forHere, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setDeveloper, setPluginOn, usePlugins, updateOf, useWith, type Plugin } from "../lib/plugins/host";
 import { API } from "../lib/plugins/boot";
 import { PERMISSIONS, type Package } from "../lib/plugins/manifest";
 import { updateFor, type Listed } from "../lib/plugins/online";
@@ -142,13 +142,13 @@ export function PluginsDialog() {
             )}
             {!st.plugins.length && <p className="muted-text">{t("No plugins yet.")}</p>}
             {st.plugins.map((p) => {
-              const { id, name, description, commands, version } = p.manifest, block = blockedIn(st, p), here = forHere(st, p), update = p.signed !== null ? updateFor(st.list, id, version) : null;
+              const { id, name, description, commands, version } = p.manifest, block = blockedIn(st, p), here = forHere(st, p), update = updateOf(st, p);
               return (
                 <div key={id} className={`plugin ${p.on && !st.paused && !block && here ? "" : "off"}`}>
                   <div className="plugin-head">
                     <PluginIcon icon={commands.find((c) => c.icon)?.icon} size={28} />
                     <div><b>{name}{p.signed !== null && <span className="plugin-good" title={t("Checked by PiLight")}> ✓</span>}</b><By p={p} /></div>
-                    {update && update.api <= API && <button className="btn small primary" disabled={busy !== null} onClick={() => get(update)}>{busy === id ? t("Fetching…") : t("Update to {version}", { version: update.version })}</button>}
+                    {update && <button className="btn small primary" disabled={busy !== null} onClick={() => get(update)}>{busy === id ? t("Fetching…") : t("Update to {version}", { version: update.version })}</button>}
                     {!block && here && <Toggle label={t("On")} value={p.on} onChange={(on) => setPluginOn(id, on)} />}
                     <button className="btn small" onClick={() => setShown(shown === id ? null : id)}>{shown === id ? t("Hide details") : t("Show details")}</button>
                     {!p.included && <button className="btn small" onClick={() => remove(p)}>{t("Remove")}</button>}

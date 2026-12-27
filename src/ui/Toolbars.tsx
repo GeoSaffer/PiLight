@@ -423,9 +423,9 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   ask: () => <AskBar />,
 };
 
-/** The buttons plugins put in a place, after `before` if there are any. `pressed`: called as well */
-export function PluginButtons({ bar, className, size, before, pressed }: { bar: string; className?: string; size?: number; before?: ReactNode; pressed?: () => void }) {
-  const added = buttonsFor(usePlugins(), bar);
+/** The buttons plugins put at the start or the end of a place, after `before` and before `after` if there are any. `pressed`: called as well */
+export function PluginButtons({ bar, at = "end", className, size, before, after, pressed }: { bar: string; at?: "start" | "end"; className?: string; size?: number; before?: ReactNode; after?: ReactNode; pressed?: () => void }) {
+  const added = buttonsFor(usePlugins(), bar).filter((b) => b.position === at);
   const some = useStore((s) => s.selection.length > 0);
   return (
     <>
@@ -435,12 +435,16 @@ export function PluginButtons({ bar, className, size, before, pressed }: { bar: 
           <PluginIcon icon={b.command.icon} size={size} />
         </button>
       ))}
+      {added.length > 0 && after}
     </>
   );
 }
 
-/** A toolbar's own buttons, then plugins' (the Plugins window) */
-const Bar = ({ id }: { id: ToolbarId }) => <>{BODY[id]()}<PluginButtons bar={id} className="tb-btn" before={id !== "plugins" && <span className="tb-sep" />} /></>;
+/** A toolbar's own buttons, with plugins' at either end (the Plugins window) */
+const Bar = ({ id }: { id: ToolbarId }) => {
+  const line = id !== "plugins" && <span className="tb-sep" />;
+  return <><PluginButtons bar={id} at="start" className="tb-btn" after={line} />{BODY[id]()}<PluginButtons bar={id} className="tb-btn" before={line} /></>;
+};
 
 // ---------------------------------------------------------------- layout & dragging
 

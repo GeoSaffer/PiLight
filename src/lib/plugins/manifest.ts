@@ -79,7 +79,8 @@ export interface Manifest {
   events: string[];
   commands: Command[];
   menus: { menu: MenuName; command: string }[];
-  toolbar: { bar: BarName; command: string }[];
+  /** `start`: before PiLight's own buttons (on the Node pullout: beside the tools in its top row) */
+  toolbar: { bar: BarName; command: string; position: "start" | "end" }[];
   panelButtons: PanelButton[];
   panels: PanelSpec[];
   layer: LayerSpec | null;
@@ -201,9 +202,10 @@ export function readManifest(text: string, icon: (path: string) => string | null
   });
   const toolbar = list(c.toolbar, "toolbar").map((v) => {
     const o = obj(v, "a toolbar button");
-    known(o, ["bar", "command"], "toolbar");
+    known(o, ["bar", "command", "position"], "toolbar");
     if (!BARS.includes(o.bar as BarName)) throw bad(`bar must be one of ${BARS.join(", ")}.`);
-    return { bar: o.bar as BarName, command: command(o.command) };
+    if (o.position !== undefined && o.position !== "start" && o.position !== "end") throw bad("a toolbar button's position is start or end.");
+    return { bar: o.bar as BarName, command: command(o.command), position: (o.position ?? "end") as "start" | "end" };
   });
   // a few places, not a whole toolbar of one plugin's
   if (menus.length > 20 || toolbar.length > 10) throw bad("at most 20 menu items and 10 toolbar buttons.");

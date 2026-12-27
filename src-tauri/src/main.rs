@@ -380,13 +380,15 @@ fn set_recent_files(app: tauri::AppHandle, names: Vec<String>) {
     }
 }
 
-/// Feature plugins' menu items and their icons (id → SVG file); rebuilds the menus if they changed.
+/// Feature plugins' menu items and their icons (id → SVG file), whether any plugin is installed, and whether one has an
+/// update (a dot on the Plugins… icon); rebuilds the menus if they changed.
 #[tauri::command]
-fn set_plugin_menu(app: tauri::AppHandle, items: Vec<menu::PluginItem>, icons: std::collections::HashMap<String, String>, any: bool) {
+fn set_plugin_menu(app: tauri::AppHandle, items: Vec<menu::PluginItem>, icons: std::collections::HashMap<String, String>, any: bool, updates: bool) {
     {
         let mut now = menu::PLUGINS.lock().unwrap();
         let mut pics = icons::PLUGINS.lock().unwrap();
         let same = menu::ANY_PLUGINS.swap(any, std::sync::atomic::Ordering::Relaxed) == any;
+        let same = icons::PLUGIN_UPDATES.swap(updates, std::sync::atomic::Ordering::Relaxed) == updates && same;
         if same && *now == items && pics.as_ref().is_none_or(|p| *p == icons) && (pics.is_some() || icons.is_empty()) {
             return;
         }

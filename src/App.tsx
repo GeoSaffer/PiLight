@@ -695,6 +695,7 @@ function AppsButton() {
       {open && (
         <div className="shapes-pop apps-pop">
           <div className="shapes-grid">
+            <PluginButtons bar="apps" at="start" size={24} pressed={() => setOpen(false)} />
             {APPS.map((a) => (
               <button key={a.name} title={a.title} onClick={() => { setOpen(false); a.open(); }}>
                 {a.icon}

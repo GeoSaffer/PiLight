@@ -23,8 +23,9 @@ import { plain } from "./check";
 import { pictures, WithPixels } from "./pictures";
 import { readDevices, readPictureRequest, readRequest, readSecrets, type NetRequest } from "./network";
 import { newer } from "../pidev/load";
-import { blockOf, readBlocked, readList, type Block, type Listed, type PluginList } from "./online";
+import { blockOf, readBlocked, readList, updateFor, type Block, type Listed, type PluginList } from "./online";
 import { tryPlugins, whyWithout } from "./startup";
+import { API } from "./boot";
 import { stepping, type StepResult, type Stepper } from "./steps";
 import { EVENTS, madeFor, readPackage, type Command, type LaserSpec, type Package, type Permission } from "./manifest";
 import type { FromWorker, ToWorker } from "./worker";
@@ -654,6 +655,12 @@ subscribeStore(() => {
   settle();
 });
 
+/** The newer version in PiLight's list, if this PiLight can use it. */
+export const updateOf = (s: State, p: Plugin) => {
+  const u = p.signed !== null ? updateFor(s.list, p.manifest.id, p.manifest.version) : null;
+  return u && u.api <= API ? u : null;
+};
+
 /** After anything about the plugins changed: the menus, and whether anything needs watching. */
 function settle() {
   const l = active();
@@ -672,7 +679,7 @@ function settle() {
   const pluginJob = l.filter((p) => p.manifest.layer).map((p) => `${p.manifest.id}@${p.manifest.version}:${p.stamp}`).join();
   if (getState().pluginJob !== pluginJob) setState({ pluginJob });
   const icons = Object.fromEntries(l.flatMap((p) => p.manifest.commands.filter((c) => c.icon).map((c) => [commandId(p, c.id), iconFile(c.icon!)])));
-  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.some((p) => !p.included) })).catch(() => {});
+  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.some((p) => !p.included), updates: state.plugins.some((p) => updateOf(state, p) !== null) })).catch(() => {});
 }
 
 function tell(name: string, data: unknown, by: string | null) {
@@ -694,16 +701,16 @@ function tell(name: string, data: unknown, by: string | null) {
 const commandId = (p: Package, c: string) => `plugin:${p.manifest.id}:${c}`;
 const commandOf = (p: Package, c: string) => p.manifest.commands.find((x) => x.id === c)!;
 const titleOf = (p: Package, c: string) => commandOf(p, c).title;
-export interface Button { id: string; title: string; plugin: string; command: Command }
+export interface Button { id: string; title: string; plugin: string; command: Command; position: "start" | "end" }
 /** The buttons plugins put in a place: a toolbar, or the right-click menu */
 export const buttonsFor = (s: State, bar: string): Button[] =>
   runs(s).flatMap((p) =>
     [...(bar === "workspace" ? p.manifest.menus.filter((m) => m.menu === bar) : p.manifest.toolbar.filter((b) => b.bar === bar))].filter((b) => here(p, commandOf(p, b.command).lasers)).map((b) => {
       const command = p.manifest.commands.find((c) => c.id === b.command)!;
-      return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command };
+      return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command, position: "position" in b ? b.position : "end" };
     }));
 
-export interface OwnPanelButton extends Button { whileRunning: boolean }
+export interface OwnPanelButton extends Omit<Button, "position"> { whileRunning: boolean }
 /** The buttons plugins put at the bottom of one of PiLight's own panels */
 export const panelButtonsFor = (s: State, panel: PaneId): OwnPanelButton[] =>
   runs(s).flatMap((p) => p.manifest.panelButtons.filter((b) => b.panel === panel && here(p, commandOf(p, b.command).lasers)).map((b) => {

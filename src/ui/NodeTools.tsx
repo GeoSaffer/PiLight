@@ -67,6 +67,7 @@ export function NodeToolsButton() {
                 <MenuIcon id={`tools.${x.id}`} size={22} />
               </button>
             ))}
+            <PluginButtons bar="nodes" at="start" size={22} />
           </div>
           <div className="shapes-sep" />
           <NodeActions />
