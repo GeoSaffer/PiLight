@@ -1,32 +1,46 @@
 import { bidi, t } from "../lib/i18n";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
-import { DEFAULT_BOX, fingerCount, layoutPanels, makeBox, oddFingerCount, type BoxParams } from "../lib/boxMaker";
+import { DEFAULT_BOX, fingerCount, layoutPanels, makeBox, oddFingerCount, type BoxParams, type Panel } from "../lib/boxMaker";
 import { DEFAULT_HEX, makeHexBox, type HexParams } from "../lib/hexBox";
 import { DEFAULT_CURVED, makeCurvedBox, type CurvedParams, type CutShape } from "../lib/curvedBox";
-import { commit, cutLayerFor, getState, newId, setState, toast, useStore } from "../lib/store";
-import type { Item, Path } from "../lib/types";
-import { Num, PopSelect, Segmented, Select, Toggle, useLengthUnit } from "./fields";
+import { commit, cutLayerFor, getState, makeLayer, newId, setState, toast, useStore } from "../lib/store";
+import type { Item, Path, TextSpec } from "../lib/types";
+import { freeLayerColor } from "../lib/layerColors";
+import { modePatch } from "../lib/layerMode";
+import { Num, PopSelect, Segmented, Toggle, useLengthUnit } from "./fields";
 import { fmtDimsU, fmtSizeU } from "../lib/units";
 import { CompartmentRow, TopView } from "./Compartments";
-import type { BoxModel } from "./Box3D";
+import { boxLabels, type BoxModel } from "../lib/boxLabels";
+import { textToPaths } from "../lib/actions/text";
+import { getPrefs } from "../lib/prefs";
+import { itemBox, rotateAbout, translate } from "../lib/geom";
+import { PluginBoxForm, usePluginBox } from "./PluginBox";
+import { movePath } from "../lib/plugins/boxes";
 
 const Box3D = lazy(() => import("./Box3D"));
 
-type BoxMode = "box" | "hex" | "curved";
+type BoxMode = "box" | "hex" | "curved" | "plugin";
 
 const WHOLE = { x: 0, y: 0, zoom: 1 };
 
 let remembered: BoxParams = DEFAULT_BOX;
 let rememberedHex: HexParams = DEFAULT_HEX;
 let rememberedCurved: CurvedParams = DEFAULT_CURVED;
-let rememberedMode: BoxMode = "box";
+/** "box", "hex", "curved", or a plugin's type of box ("plugin:<its id>:<box>") */
+let rememberedMode = "box";
+let rememberedNames = true;
+
+const textBox = (paths: Path[]) => itemBox({ kind: "vector", id: "", layerId: "", name: "", paths });
 
 export function BoxMaker() {
   const open = useStore((s) => s.boxMakerOpen);
   const machine = useStore((s) => s.machine);
   const units = useLengthUnit("box.size");
-  const [mode, setModeState] = useState<BoxMode>(rememberedMode);
-  const setMode = (m: BoxMode) => { rememberedMode = m; setModeState(m); setView(WHOLE); };
+  const [picked, setModeState] = useState(rememberedMode);
+  const plug = usePluginBox(picked, open);
+  // a plugin that's gone, or isn't for this laser: the plain box
+  const mode: BoxMode = plug.type ? "plugin" : picked === "hex" || picked === "curved" ? picked : "box";
+  const setMode = (m: string) => { rememberedMode = m; setModeState(m); setView(WHOLE); };
   const [p, setP] = useState<BoxParams>(remembered);
   const up = (patch: Partial<BoxParams>) => setP((o) => (remembered = { ...o, ...patch }));
   const [hp, setHp] = useState<HexParams>(rememberedHex);
@@ -35,48 +49,89 @@ export function BoxMaker() {
   const ucp = (patch: Partial<CurvedParams>) => setCp((o) => (rememberedCurved = { ...o, ...patch }));
   const [in3D, setIn3D] = useState(false);
   const [lidOn, setLidOn] = useState(true);
+  const [names, setNames] = useState(rememberedNames);
+  const adding = useRef(false);
   // the drawing of the parts: moved (pixels) and zoomed
   const [view, setView] = useState(WHOLE);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const box = useMemo(() => makeBox(p), [p]);
   const hex = useMemo(() => makeHexBox(hp), [hp]);
   const curved = useMemo(() => makeCurvedBox(cp), [cp]);
-  const shown = { box, hex, curved }[mode];
-  const { panels, warnings } = shown;
-  const { kerf, spacing, thickness } = { box: p, hex: hp, curved: cp }[mode];
-  const hasLid = mode === "box" ? p.closedTop || !!p.slidingLid : mode === "hex" ? hp.closedTop : cp.closedTop;
-  const model = useMemo(() => ({ kind: mode, box: shown }) as BoxModel, [mode, shown]);
+  const own = plug.box;
+  const panels: Panel[] = { box, hex, curved, plugin: own }[mode].panels;
+  const warnings = mode === "plugin" ? [] : { box, hex, curved }[mode].warnings;
+  const { kerf, spacing, thickness } = { box: p, hex: hp, curved: cp, plugin: plug.sheet }[mode];
+  const hasLid = mode === "plugin" ? own.panels.some((x) => x.place?.lid) : mode === "box" ? p.closedTop || !!p.slidingLid : mode === "hex" ? hp.closedTop : cp.closedTop;
+  const model = useMemo(() => ({ kind: mode, box: { box, hex, curved, plugin: own }[mode] }) as BoxModel, [mode, box, hex, curved, own]);
+  const has3D = mode !== "plugin" || own.panels.some((x) => x.place);
   const bedW = machine?.bedW ?? 400, bedH = machine?.bedH ?? 400;
   const origins = useMemo(() => layoutPanels(panels, bedW - 20, spacing), [panels, bedW, spacing]);
   const boxManual = p.fingerCountW != null || p.fingerCountD != null || p.fingerCountH != null;
   const hexManual = hp.fingerCountSide != null || hp.fingerCountH != null;
   if (!open) return null;
 
-  const extentW = Math.max(...panels.map((pn, i) => origins[i].x + pn.w));
-  const extentH = Math.max(...panels.map((pn, i) => origins[i].y + pn.h));
+  const extentW = Math.max(0, ...panels.map((pn, i) => origins[i].x + pn.w));
+  const extentH = Math.max(0, ...panels.map((pn, i) => origins[i].y + pn.h));
   const fits = extentW <= bedW - 10 && extentH <= bedH - 10;
 
-  const create = () => {
+  /** The parts' names, and at each edge the part that joins it there, as text on a Tool layer of their own */
+  const namesFor = async (parts: Item[], box: string): Promise<Item[]> => {
+    const { textFont: font } = getPrefs(), items: Item[] = [];
+    // the same words are only drawn once
+    const drawn = new Map<string, { spec: TextSpec; paths: Path[] }>();
+    for (const [i, labels] of boxLabels(model, thickness).entries()) {
+      const own = newId("g"), o = origins[i];
+      for (const l of labels) {
+        const key = `${l.size}|${l.room}|${l.text}`;
+        let d = drawn.get(key);
+        if (!d) {
+          const write = async (size: number) => { const spec: TextSpec = { content: l.text, font, size, bold: false, italic: false }; return { spec, paths: await textToPaths(spec, 0, 0) }; };
+          d = await write(l.size);
+          const b = textBox(d.paths), wide = b.maxX - b.minX;
+          if (wide > l.room) d = await write((l.size * l.room) / wide);
+          drawn.set(key, d);
+        }
+        if (!d.paths.length) continue; // a font with no letters for it
+        const it: Item = { kind: "vector", id: newId(), layerId: "", name: `Text “${l.text}”`, paths: d.paths, text: d.spec, groupId: box, innerGroups: [own] };
+        const b = textBox(d.paths), x = l.x + o.x + 10, y = l.y + o.y + 10;
+        items.push(rotateAbout(translate(it, x - (b.minX + b.maxX) / 2, y - (b.minY + b.maxY) / 2), x, y, l.turn));
+      }
+      // a part and its names stay together when the box is taken apart
+      if (labels.length) parts[i] = { ...parts[i], innerGroups: [own] };
+    }
+    return items;
+  };
+  const create = async () => {
+    if (adding.current) return;
+    adding.current = true;
     try {
       // drawn at their real size: the layer's Kerf offset (half the kerf) makes the fit
-      const { id: layerId, layers } = cutLayerFor(kerf / 2, "Box");
       const gid = newId("g");
       const items: Item[] = [];
       for (let i = 0; i < panels.length; i++) {
         const pn = panels[i];
         const o = origins[i];
-        const paths: Path[] = pn.paths.map((path) => ({ ...path, pts: path.pts.map((q) => ({ x: q.x + o.x + 10, y: q.y + o.y + 10 })) }));
-        items.push({ kind: "vector", id: newId(), layerId, name: `Box – ${pn.name}`, paths, groupId: gid });
+        const paths: Path[] = pn.paths.map((path) => movePath(path, o.x + 10, o.y + 10));
+        items.push({ kind: "vector", id: newId(), layerId: "", name: `Box – ${pn.name}`, paths, groupId: gid });
       }
-      const doc = getState().doc;
-      commit({ ...doc, layers, items: [...doc.items, ...items] }, { activeLayerId: layerId, selection: items.map((i) => i.id), boxMakerOpen: false, tool: "select", view: "design" });
+      const words = names ? await namesFor(items, gid) : [];
+      // only now: the design can have changed while the words were drawn
+      const doc = getState().doc, { id: layerId, layers } = cutLayerFor(kerf / 2, "Box"), nameLayer = t("Part names");
+      // its output off: with it on, Frame would trace every word
+      const wordLayer = layers.find((l) => l.mode === "tool" && l.name === nameLayer) ?? makeLayer(layers.length, { ...modePatch("tool"), name: nameLayer, enabled: false, color: freeLayerColor(layers) });
+      const added = [...items.map((i) => ({ ...i, layerId })), ...words.map((i) => ({ ...i, layerId: wordLayer.id }))];
+      commit({ ...doc, layers: words.length && !layers.includes(wordLayer) ? [...layers, wordLayer] : layers, items: [...doc.items, ...added] }, { activeLayerId: layerId, selection: added.map((i) => i.id), boxMakerOpen: false, tool: "select", view: "design" });
       const dims = mode === "box"
         ? fmtDimsU([box.outer.w, box.outer.d, box.outer.h], units)
         : mode === "hex" ? fmtDimsU([hex.outer.across, hex.outer.height], units)
-        : fmtDimsU([curved.outer.w, curved.outer.d, curved.outer.h], units);
-      toast(t("Added {length} box panels ({v} outside).{v2}", { length: String(items.length), v: dims, v2: String(fits ? "" : (" " + t("They extend past the work area — move or nest them before cutting."))) }));
+        : mode === "curved" ? fmtDimsU([curved.outer.w, curved.outer.d, curved.outer.h], units)
+        : own.outside ? fmtDimsU(own.outside, units) : null;
+      if (dims === null) toast(t("Added {n} box parts.", { n: items.length }));
+      else toast(t("Added {length} box panels ({v} outside).{v2}", { length: String(items.length), v: dims, v2: String(fits ? "" : (" " + t("They extend past the work area — move or nest them before cutting."))) }));
     } catch (e) {
       toast(String(e), "error");
+    } finally {
+      adding.current = false;
     }
   };
 
@@ -93,20 +148,25 @@ export function BoxMaker() {
             {mode === "box"
               ? t("Finger-jointed box · tab-and-slot dividers · kerf compensated")
               : mode === "hex" ? t("Hexagonal box · finger joints · kerf compensated")
-              : t("Curved box · one bent wall · finger joints · kerf compensated")}
+              : mode === "curved" ? t("Curved box · one bent wall · finger joints · kerf compensated")
+              : t("{name} plugin", { name: plug.type!.plugin })}
           </span>
           <button className="icon-btn" onClick={() => setState({ boxMakerOpen: false })}>✕</button>
         </header>
         <div className="box-body">
           <div className="box-form">
             {/* a pulldown, as more types are coming (the user, 2026-12-27) */}
-            <Select<BoxMode>
+            <PopSelect
               label={t("Type")}
-              value={mode}
-              options={[["box", t("Rectangular")], ["hex", t("Hexagonal")], ["curved", t("Curved")]]}
+              value={plug.type?.key ?? mode}
+              hint={plug.type?.hint || undefined}
+              options={[
+                { value: "box", label: t("Rectangular") }, { value: "hex", label: t("Hexagonal") }, { value: "curved", label: t("Curved") },
+                ...plug.types.map((x) => ({ value: x.key, label: x.title, group: x.plugin })),
+              ]}
               onChange={setMode}
             />
-            {mode === "box" ? (
+            {mode === "plugin" ? <PluginBoxForm b={plug} units={units} sheetSize={[extentW, extentH]} /> : mode === "box" ? (
               <>
                 <Segmented<"outside" | "inside">
                   value={p.inside ? "inside" : "outside"}
@@ -290,19 +350,20 @@ export function BoxMaker() {
                 </div>
               </>
             )}
+            <Toggle label={t("Add the parts' names")} value={names} onChange={(v) => setNames((rememberedNames = v))} hint={t("On a Tool layer, so they're never engraved: each part's name, and along its edges the parts that join it there")} />
             {warnings.map((w) => <div key={w} className="warning">⚠ {w}</div>)}
             {!fits && <div className="warning">{t("⚠ The parts don't fit this machine's")}{" "}{bidi(fmtSizeU(bedW, bedH, units))}{" "}{t("work area in one go.")}</div>}
           </div>
           <div className="box-preview">
             <div className="box-preview-bar">
-              <Segmented<"parts" | "3d">
+              {has3D && <Segmented<"parts" | "3d">
                 value={in3D ? "3d" : "parts"}
                 options={[["parts", t("Parts")], ["3d", t("3D")]]}
                 onChange={(v) => setIn3D(v === "3d")}
-              />
-              {in3D && hasLid && <Toggle label={t("Show the lid")} value={lidOn} onChange={setLidOn} />}
+              />}
+              {in3D && has3D && hasLid && <Toggle label={t("Show the lid")} value={lidOn} onChange={setLidOn} />}
             </div>
-            {in3D ? (
+            {in3D && has3D ? (
               <Suspense fallback={<div className="box-3d" />}>
                 <Box3D model={model} thickness={thickness} lid={lidOn} />
               </Suspense>
@@ -341,13 +402,14 @@ export function BoxMaker() {
         </div>
         <footer>
           <button className="btn" onClick={() => {
-            if (mode === "box") { setP(DEFAULT_BOX); remembered = DEFAULT_BOX; }
+            if (mode === "plugin") plug.reset();
+            else if (mode === "box") { setP(DEFAULT_BOX); remembered = DEFAULT_BOX; }
             else if (mode === "hex") { setHp(DEFAULT_HEX); rememberedHex = DEFAULT_HEX; }
             else { setCp(DEFAULT_CURVED); rememberedCurved = DEFAULT_CURVED; }
           }}>{t("Reset")}</button>
           <span className="spacer" />
           <button className="btn" onClick={() => setState({ boxMakerOpen: false })}>{t("Cancel")}</button>
-          <button className="btn primary" onClick={create}>{t("Add {n} panels to the design", { n: panels.length })}</button>
+          <button className="btn primary" disabled={mode === "plugin" && (!plug.ready || !!own.problem || !panels.length)} onClick={create}>{t("Add {n} panels to the design", { n: panels.length })}</button>
         </footer>
       </div>
     </div>

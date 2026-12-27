@@ -534,7 +534,10 @@ export function DesignCanvas() {
       ctx.setLineDash([]);
       ctx.lineWidth = 1.25;
     };
+    /** words on a tool layer are notes to read: solid letters, and not faded with its output off */
+    const isNote = (l: Layer | undefined, it: Item) => l?.mode === "tool" && it.kind === "vector" && !!it.text;
     const outline = (l: Layer | undefined, it: VectorItem) => inMm(drawnPath(it.paths), (p) => {
+      if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
       ctx.strokeStyle = l?.color ?? "#888";
       ctx.lineWidth = 1.25 / s;
       // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
@@ -562,7 +565,7 @@ export function DesignCanvas() {
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
-      ctx.globalAlpha = (off ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
+      ctx.globalAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
       if (it.kind === "image") {
         const img = imageCache.get(it.imageId)?.el;
         const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });

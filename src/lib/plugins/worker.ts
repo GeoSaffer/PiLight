@@ -15,6 +15,7 @@ export type ToWorker =
   | { do: "drop"; run: number; tool: string; json: string }
   | { do: "step"; run: number; when: string; json: string; pixels: ArrayBuffer | null }
   | { do: "shape"; id: number; json: string }
+  | { do: "box"; id: number; box: string; json: string }
   | { do: "answer"; id: number; ok: boolean; text: string; long: boolean; pixels?: ArrayBuffer };
 export type FromWorker =
   | { is: "ready" }
@@ -73,6 +74,7 @@ async function handle(m: ToWorker) {
     else if (m.do === "drop") engine?.drop(m.run, m.tool, m.json);
     else if (m.do === "step") engine?.step(m.run, m.when, m.json, m.pixels);
     else if (m.do === "shape") engine?.shape(m.id, m.json);
+    else if (m.do === "box") engine?.box(m.id, m.box, m.json);
     else engine?.answer(m.id, m.ok, m.text, m.long, m.pixels);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);

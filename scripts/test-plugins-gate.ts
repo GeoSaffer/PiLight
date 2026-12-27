@@ -99,6 +99,23 @@ export default async function (check: Check) {
   for (const [over, what] of refused) check(await why(() => read(over)), `refused: ${what}`);
   check(read({ name: "Jig\u202Esaw\n x" }).name === "Jig saw x", "text to show has no hidden characters");
 
+  // ---- its types of box
+  {
+    const boxes = (b: unknown) => readManifest(JSON.stringify({ ...good, contributes: { boxes: b } }), () => null, { Tray: "Schale" }).boxes;
+    const [one] = boxes([{ id: "tray", title: "Tray", fields: [{ type: "number", id: "w", label: "W", value: 5 }] }]);
+    check(one.id === "tray" && one.title === "Schale" && one.fields.length === 1, "a type of box is read");
+    for (const [b, what] of [[[{ id: "a" }], "no title"], [[{ id: "a", title: "A", fields: [{ type: "button", id: "b", label: "B" }] }], "a button"], [[{ id: "a", title: "A", kerf: 1 }], "a setting there isn't"], [[1, 2].map(() => ({ id: "a", title: "A" })), "one id twice"], [Array.from({ length: 21 }, (_, i) => ({ id: "a" + i, title: "A" })), "too many"]] as const) check(await why(() => boxes(b)), `a box is refused: ${what}`);
+    const { readBox } = await import("../src/lib/plugins/boxes");
+    const part = { name: "Side", d: "M10 5H50V25H10ZM15 10H20V15H15ZM12 6L14 6" }, r = readBox({ parts: [{ ...part, place: { at: [0, 0, 100], right: [0, 2, 0], down: [0, 0, -1], lid: true } }], outside: [1, 2, 3], notes: ["Glue"] }), p = r.panels[0];
+    check(p.w === 40 && p.h === 20 && p.paths.length === 3 && p.paths[0].pts[0].x === 0 && !p.paths[2].closed, "a part starts at its corner, with its outline first");
+    check(JSON.stringify(p.place) === '{"at":[0,10,95],"right":[0,1,0],"down":[0,0,-1],"lid":true}' && r.notes[0] === "Glue" && r.outside?.[2] === 3, "and its place goes along");
+    check(readBox({ parts: [{ name: "Hole first", d: "M5 5H8V8H5ZM0 0H20V20H0Z" }] }).panels[0].paths[0].pts.some((q) => q.x === 20), "the biggest outline is the part's");
+    const round = readBox({ parts: [{ name: "Disc", d: "M10 20A10 10 0 1 1 30 20A10 10 0 1 1 10 20Z" }] }).panels[0];
+    check(Math.abs(round.w - 20) < 0.01 && round.paths[0].nodes?.every((q) => q.x < 20.01), "curves stay curves where it goes");
+    check(readBox({ problem: "Too small" }).problem === "Too small", "or it says what's wrong");
+    for (const [b, what] of [[{}, "no parts"], [{ parts: [{ name: "A", d: "M0 0L5 5" }] }, "no outline"], [{ parts: [{ ...part, place: { at: [0, 0] } }] }, "half a place"], [{ parts: [{ ...part, place: { at: [0, 0, 0], right: [1, 0, 0], down: [1, 1, 0] } }] }, "a crooked place"], [{ parts: [{ ...part, place: { at: [0, 0, 0], right: [0, 0, 0] } }] }, "no direction"], [{ parts: [part], kerf: 1 }, "something there isn't"], [{ parts: Array(201).fill(part) }, "too many parts"], [{ parts: [part], outside: [1, 2, "x"] }, "a size that's no number"]] as const) check(await why(() => readBox(b)), `parts are refused: ${what}`);
+  }
+
   // ---- the package
   const js = "console.log(1)";
   const p = await readPackage(zip({ "plugin.json": JSON.stringify(good), "main.js": js }));

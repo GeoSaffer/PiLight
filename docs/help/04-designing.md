@@ -793,6 +793,8 @@ The {{tools.apps}} Apps button on the rail opens three built-in tools:
 
   Right-click one later and choose **Edit Barcode…** to change it.
 - {{tools.boxMaker}} **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut. Pick the kind of box under **Type**.
+  With **Add the parts' names** on, each part gets its name and, along its edges, the names of the parts that join it there.
+  They're on a Tool layer called Part names, so they're never engraved. To engrave them, change that layer's mode and turn its output on.
   - **Rectangular** boxes can have dividers and a fitted or sliding lid. **Hexagonal** boxes have six equal walls and an
     optional fitted lid; **Across flats** is the distance between two opposite walls.
   - **Curved** boxes have rounded corners and a single wall that bends round them, with rows of cuts that make it

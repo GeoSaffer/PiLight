@@ -142,6 +142,15 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     c.e.shape(1, "{}");
     check(/nothing set up/.test(c.calls[0]?.args[2] ?? ""), "a plugin without layers says so");
   }
+  // ---- its boxes
+  {
+    const b = await box(`pilight.boxes.on("a", ({ values, thickness }) => ({ parts: [{ name: "P", d: "M0 0H" + values.w + "V" + thickness + "H0Z" }] })); pilight.boxes.on("bad", async () => { throw new Error("Oh"); }); pilight.boxes.on("s", () => { while (true) {} });`);
+    b.e.box(1, "a", '{"values":{"w":50},"thickness":3}'); b.e.box(2, "bad", "{}"); b.e.box(3, "other", "{}");
+    const got = (id: number) => b.calls.find((c) => c.method === "box.parts" && c.args[0] === id)?.args;
+    check(got(1)?.[1].parts[0].d === "M0 0H50V3H0Z", "a box's parts come back");
+    check(got(2)?.[2] === "Oh" && /nothing set up/.test(got(3)?.[2] ?? ""), "or why there are none");
+    check(fails(() => b.e.box(4, "s", "{}")) instanceof Ended, "a box that never ends is stopped");
+  }
   // ---- its tools and steps
   {
     const b = await box(`pilight.tools.on("t", { draw: (a) => ({ note: "to " + a.to.x }), done: (a) => pilight.design.add({ x: a.to.x }) }); pilight.tools.on("only", { done() {} }); pilight.tools.on("x", { draw() { throw new Error("Oh"); }, done() { throw new Error("No"); } });

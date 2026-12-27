@@ -1,4 +1,5 @@
 // Box Maker geometry checks: npm run test-box
+import { boxLabels, type BoxModel } from "../src/lib/boxLabels";
 import { DEFAULT_BOX, makeBox, type Panel } from "../src/lib/boxMaker";
 import { DEFAULT_CURVED, makeCurvedBox, type CurvedParams } from "../src/lib/curvedBox";
 import { DEFAULT_HEX, makeHexBox } from "../src/lib/hexBox";
@@ -136,6 +137,25 @@ for (const [what, patch] of curvedCases) {
 ok(makeCurvedBox({ ...DEFAULT_CURVED, radius: 500 }).warnings.some((w) => w.includes("radius was changed")), "a radius that doesn't fit is changed, and said");
 ok(makeCurvedBox(DEFAULT_CURVED).warnings.length === 0, "the usual curved box has no warnings");
 ok(makeCurvedBox({ ...DEFAULT_CURVED, closedTop: true, lidHole: 1000 }).warnings.some((w) => w.includes("too big")), "too-big curved lid hole is refused");
+
+// the names on the parts: a joint is named on both parts, and every word is on its part
+{
+  const named = (what: string, m: BoxModel, joints: number) => {
+    const l = boxLabels(m, 3), name = (i: number) => m.box.panels[i].name, pairs = l.flatMap((x, i) => x.slice(1).map((y) => [name(i), y.text]));
+    ok(l.every((x, i) => x[0].text === name(i)), what + ": every part has its name");
+    ok(pairs.length === joints, `${what}: ${pairs.length} joints named, not ${joints}`);
+    ok(pairs.every(([a, b]) => a !== b && pairs.some(([c, d]) => c === b && d === a)), what + ": a joint is named on both parts");
+    ok(l.every((x, i) => x.every((y) => y.x > 0 && y.y > 0 && y.x < m.box.panels[i].w && y.y < m.box.panels[i].h && Math.abs(y.turn) < 90.1)), what + ": the names are on the parts, and never upside down");
+  };
+  named("a box", { kind: "box", box: makeBox(DEFAULT_BOX) }, 16);
+  named("a box with a lid", { kind: "box", box: makeBox({ ...DEFAULT_BOX, closedTop: true }) }, 24);
+  named("a hexagonal box with a lid", { kind: "hex", box: makeHexBox({ ...DEFAULT_HEX, closedTop: true }) }, 36);
+  named("a curved box", { kind: "curved", box: makeCurvedBox(DEFAULT_CURVED) }, 0);
+  const front = boxLabels({ kind: "box", box: makeBox(DEFAULT_BOX) }, 3)[1];
+  ok(front.some((y) => y.text === "Right side" && y.x > 100) && front.some((y) => y.text === "Bottom" && y.y > 40), "the front has the right side on its right and the bottom below");
+  const divider = boxLabels({ kind: "box", box: makeBox({ ...DEFAULT_BOX, dividersX: 1 }) }, 3).at(-1)!;
+  ok(["Front", "Back", "Bottom"].every((x) => divider.some((y) => y.text === x)), "a divider says which end is the front");
+}
 
 console.log(`${n - bad}/${n} checks passed`);
 if (bad) process.exit(1);

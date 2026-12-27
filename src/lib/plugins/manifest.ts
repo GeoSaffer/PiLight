@@ -72,6 +72,8 @@ export const LAYER_TYPES = ["cut", "line", "engrave"] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 /** A drawing tool, on the left with PiLight's own */
 export interface ToolSpec { id: string; title: string; hint: string; icon: PluginIcon; lasers: LaserSpec[] }
+/** A type of box in the Box Maker's pulldown, with the fields under it (boxes.ts) */
+export interface BoxSpec { id: string; title: string; hint: string; fields: Field[]; lasers: LaserSpec[] }
 /** Its part at a set moment */
 export interface StepSpec { at: StepAt; title: string; lasers: LaserSpec[] }
 export interface Command { id: string; title: string; icon: PluginIcon | null; needs: "selection" | null; lasers: LaserSpec[] }
@@ -100,6 +102,7 @@ export interface Manifest {
   layer: LayerSpec | null;
   tools: ToolSpec[];
   steps: StepSpec[];
+  boxes: BoxSpec[];
 }
 /** `native`: its compiled code (WebAssembly), if it has any */
 export interface Package {
@@ -192,7 +195,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
     return { maker, model, type };
   });
   const c = obj(m.contributes ?? {}, "contributes");
-  known(c, ["commands", "menus", "toolbar", "panelButtons", "panels", "layer", "tools", "steps"], "contributes");
+  known(c, ["commands", "menus", "toolbar", "panelButtons", "panels", "layer", "tools", "steps", "boxes"], "contributes");
   const iconOf = (v: unknown, of: string): PluginIcon => {
     const svg = typeof v === "string" ? icon(v) : null;
     if (svg === null) throw bad(`the icon of ${of} isn't in the package.`);
@@ -285,6 +288,16 @@ export function readManifest(text: string, icon: (path: string) => string | null
   });
   if (new Set(steps.map((x) => x.at)).size !== steps.length) throw bad("two steps are at the same moment.");
 
+  const boxes = list(c.boxes, "boxes").map((v): BoxSpec => {
+    const o = obj(v, "a box");
+    known(o, ["id", "title", "hint", "fields", "lasers"], "boxes");
+    if (typeof o.id !== "string" || !COMMAND.test(o.id)) throw bad("a box's id is letters, numbers and dashes.");
+    const title = plain(o.title, 40);
+    if (!title) throw bad(`the box ${o.id} has no title.`);
+    return { id: o.id, title, hint: plain(o.hint, 100), fields: fieldsOf(o.fields, `the box ${o.id}`, false), lasers: lasersOf(o.lasers) };
+  });
+  if (boxes.length > 20 || new Set(boxes.map((x) => x.id)).size !== boxes.length) throw bad("at most 20 boxes, each with its own id.");
+
   const events: string[] = [];
   for (const v of list(m.activate, "activate")) {
     const [kind, what] = typeof v === "string" ? [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)] : ["", ""];
@@ -295,7 +308,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps, boxes };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */

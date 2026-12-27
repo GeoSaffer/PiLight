@@ -15,7 +15,7 @@ export const FUNCTIONS = {
 export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNative, hostAsk, infoText) {
   "use strict";
   const { parse, stringify } = JSON, info = parse(infoText);
-  const commands = new Map(), listeners = new Map(), waiting = new Map(), previews = new Map(), panels = new Map(), tools = new Map(), steps = new Map();
+  const commands = new Map(), listeners = new Map(), waiting = new Map(), previews = new Map(), panels = new Map(), tools = new Map(), steps = new Map(), boxes = new Map();
   let shaper = null, opened = null;
   let seq = 0;
   const say = (e) => (e && typeof e === "object" && "message" in e ? String(e.message) : String(e));
@@ -56,6 +56,8 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     tools: { on(name, p) { wants(p?.done); if (p.draw !== undefined) wants(p.draw); tools.set(String(name), p); } },
     // its part at a set moment, while PiLight waits: f(info)
     steps: { on(when, f) { wants(f); steps.set(String(when), f); } },
+    // a type of box in the Box Maker: f({ values, thickness }) gives its parts
+    boxes: { on(name, f) { wants(f); boxes.set(String(name), f); } },
     // the shapes of a layer with the plugin's settings on, just before a job: f({ values, type, shapes }) gives new ones
     layers: { on(f) { wants(f); shaper = f; } },
     events: {
@@ -151,6 +153,11 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     shape(id, text) {
       Promise.resolve().then(() => { if (!shaper) throw new Error("The plugin has nothing set up for layers."); return shaper(parse(text)); })
         .then((l) => call("layer.shapes", [id, l ?? null])).catch((e) => call("layer.shapes", [id, null, say(e)])).catch((e) => hostLog("error", say(e)));
+    },
+    box(id, name, text) {
+      const f = boxes.get(name);
+      Promise.resolve().then(() => { if (!f) throw new Error("The plugin has nothing set up for this box."); return f(parse(text)); })
+        .then((b) => call("box.parts", [id, b ?? null])).catch((e) => call("box.parts", [id, null, say(e)])).catch((e) => hostLog("error", say(e)));
     },
     answer(id, ok, text, pixels) {
       const w = waiting.get(id);

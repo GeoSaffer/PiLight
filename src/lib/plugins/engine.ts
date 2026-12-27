@@ -52,7 +52,7 @@ const LATE = "It took too long and was stopped.";
 /** The plugin did something it can't go on from (took too long, used up its memory): it has to be ended. */
 export class Ended extends Error {}
 
-const WAYS = ["opened", "command", "event", "preview", "draw", "press", "drag", "drop", "step", "shape", "answer"] as const;
+const WAYS = ["opened", "command", "event", "preview", "draw", "press", "drag", "drop", "step", "shape", "box", "answer"] as const;
 type Way = (typeof WAYS)[number];
 
 export class Engine {
@@ -183,6 +183,10 @@ export class Engine {
   /** A layer's shapes for the job: it answers with `layer.shapes`. */
   shape(id: number, json: string) {
     this.enter("shape", this.limits.commandMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
+  }
+  /** The parts of one of its boxes, for these values: it answers with `box.parts`. */
+  box(id: number, name: string, json: string) {
+    this.enter("box", this.limits.eventMs, [this.ctx.newNumber(id), this.ctx.newString(name), this.ctx.newString(json)]);
   }
   /** PiLight's reply to a request: the result as JSON, or what went wrong. `long`: a command is still running. */
   answer(id: number, ok: boolean, text: string, long: boolean, pixels: ArrayBuffer | null = null) {

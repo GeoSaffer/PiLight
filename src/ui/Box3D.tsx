@@ -3,18 +3,27 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Panel, RectBoxResult } from "../lib/boxMaker";
+import { lying, placesOf, type BoxModel } from "../lib/boxLabels";
+import type { Panel } from "../lib/boxMaker";
 import type { CurvedResult } from "../lib/curvedBox";
-import { hexCorners, type HexResult } from "../lib/hexBox";
 import { t as tr } from "../lib/i18n";
+import { cross, type Place, type PluginBox } from "../lib/plugins/boxes";
 import { cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import { pixelRatio } from "../lib/uiScale";
 
-export type BoxModel = { kind: "box"; box: RectBoxResult } | { kind: "hex"; box: HexResult } | { kind: "curved"; box: CurvedResult };
-
 const FLAT = 0xc8925d, WALL = 0xd7a873, EDGE = 0x5a3d22;
 
-const sizeOf = (m: BoxModel) => (m.kind === "hex" ? { w: m.box.outer.corners, d: m.box.outer.across, h: m.box.outer.height } : m.box.outer);
+/** The box's size, and where it starts */
+const sizeOf = (m: BoxModel, t: number) => ({ x: 0, y: 0, z: 0, ...(m.kind === "plugin" ? placed(m.box, t) : m.kind === "hex" ? { w: m.box.outer.corners, d: m.box.outer.across, h: m.box.outer.height } : m.box.outer) });
+/** as a plugin's parts take it up, also those of a lid that's hidden */
+function placed(box: PluginBox, t: number) {
+  const all = new THREE.Box3();
+  for (const { w, h, place } of box.panels) if (place) for (const [a, b, c] of [[0, 0, 0], [w, h, t], [w, 0, 0], [0, h, 0], [w, 0, t], [0, h, t], [w, h, 0], [0, 0, t]]) all.expandByPoint(new THREE.Vector3(a, b, c).applyMatrix4(standAt(place)));
+  if (all.isEmpty()) return { w: 1, d: 1, h: 1 };
+  const s = all.getSize(new THREE.Vector3());
+  return { x: all.min.x, y: all.min.y, z: all.min.z, w: s.x, d: s.y, h: s.z };
+}
+const standAt = ({ at, right, down }: Place) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...right), new THREE.Vector3(...down), new THREE.Vector3(...cross(right, down))).setPosition(...at);
 
 /** Every part of the box, standing where it goes. */
 function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
@@ -31,30 +40,14 @@ function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
     shape.holes = holes.map((h) => new THREE.Path(h));
     return new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false });
   };
-  const lying = (panel: Panel, x: number, y: number, z: number) => add(solid(panel), FLAT).position.set(x, y, z);
-  const standing = (panel: Panel, x: number, y: number, angle: number) => {
-    // the drawing's y runs down, and the thickness goes towards the inside of the box
-    const mesh = add(solid(panel), WALL);
-    mesh.rotation.set(-Math.PI / 2, 0, angle, "ZXY");
-    mesh.position.set(x, y, panel.h);
-  };
-  if (m.kind === "box") {
-    for (const panel of m.box.panels) {
-      const at = panel.placement;
-      if ("angle" in at) standing(panel, at.x, at.y, at.angle);
-      else if (lid || !at.lid) lying(panel, at.x ?? 0, at.y ?? 0, at.z);
-    }
-  } else if (m.kind === "hex") {
-    const { w, d, h } = sizeOf(m), corners = hexCorners(w / 2), first = m.box.panels.length - 6;
-    m.box.panels.forEach((panel, i) => {
-      if (i < first) { if (i === 0 || lid) lying(panel, 0, 0, i === 0 ? 0 : h - t); return; }
-      const a = corners[i - first], b = corners[(i - first + 1) % 6];
-      standing(panel, w / 2 + a.x, d / 2 + a.y, Math.atan2(b.y - a.y, b.x - a.x));
-    });
+  const put = (panel: Panel, place: Place) => { if (lid || !place.lid) add(solid(panel), Math.abs(cross(place.right, place.down)[2]) > 0.7 ? FLAT : WALL).applyMatrix4(standAt(place)); };
+  if (m.kind !== "curved") {
+    const places = placesOf(m, t);
+    m.box.panels.forEach((panel, i) => { const at = places[i]; if (at) put(panel, at); });
   } else {
     const { panels, wall } = m.box, wallPanel = panels[panels.length - 1];
-    lying(panels[0], 0, 0, 0);
-    if (lid && panels.length > 2) lying(panels[1], 0, 0, t + wall.body);
+    put(panels[0], lying(0, 0, 0));
+    if (panels.length > 2) put(panels[1], lying(0, 0, t + wall.body, true));
     add(bentWall(wall, t, panels.length > 2), WALL);
     // the relief cuts and the seam where the wall's ends meet, drawn on both faces
     const ends: number[] = [];
@@ -145,8 +138,8 @@ export default function Box3D({ model, thickness, lid }: { model: BoxModel; thic
       show: (m, t, withLid) => {
         if (shown) { scene.remove(shown); clear(shown); }
         shown = parts(m, t, withLid);
-        const { w, d, h } = sizeOf(m), now = Math.hypot(w, d, h);
-        shown.position.set(-w / 2, -d / 2, -h / 2);
+        const { x, y, z, w, d, h } = sizeOf(m, t), now = Math.hypot(w, d, h);
+        shown.position.set(-x - w / 2, -y - d / 2, -z - h / 2);
         scene.add(shown);
         // the same view as before, at the new box's size
         if (Math.abs(now - size) > 1e-6) camera.position.multiplyScalar(size ? now / size : (now * 1.9) / camera.position.length());

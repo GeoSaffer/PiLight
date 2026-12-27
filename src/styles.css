@@ -400,6 +400,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .modal > footer { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
 .box-body { display: flex; gap: 16px; padding: 16px; overflow: auto; }
 .box-form { width: 400px; display: flex; flex-direction: column; gap: 10px; }
+.box-form .plugin-fields { grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .box-preview { background: var(--well); border: 1px solid var(--line); border-radius: 8px; padding: 6px; align-self: flex-start; }
 .box-preview-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .box-parts { display: block; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }

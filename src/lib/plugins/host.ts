@@ -26,8 +26,9 @@ import { newer } from "../pidev/load";
 import { blockOf, readBlocked, readList, updateFor, type Block, type Listed, type PluginList } from "./online";
 import { tryPlugins, whyWithout } from "./startup";
 import { API } from "./boot";
+import { readBox, type PluginBox } from "./boxes";
 import { stepping, type StepResult, type Stepper } from "./steps";
-import { EVENTS, madeFor, readPackage, type Command, type LaserSpec, type Package, type Permission, type When, platform, platformNames } from "./manifest";
+import { EVENTS, madeFor, readPackage, type BoxSpec, type Command, type LaserSpec, type Package, type Permission, type When, platform, platformNames } from "./manifest";
 import type { FromWorker, ToWorker } from "./worker";
 
 export interface LogLine { at: number; kind: "info" | "error"; text: string }
@@ -122,7 +123,7 @@ class Running implements Caller {
   /** its open panels: whether one is being drawn, and has to be again */
   private panes = new Map<string, { asked: boolean; again: boolean }>();
   private later = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
-  /** layers' shapes it was asked for */
+  /** layers' shapes and boxes' parts it was asked for */
   private shaping = new Map<number, { done: (v: unknown) => void; fail: (e: Error) => void }>();
   /** the tool being dragged with: whether a picture of it is on its way, and where the mouse has got to since */
   private tool: { id: string; asked: boolean; next: string | null } | null = null;
@@ -161,7 +162,7 @@ class Running implements Caller {
 
   private send(m: ToWorker) {
     if (!this.worker) return void (this.up || this.waiting.push(m));
-    this.post(m, m.do === "event" || m.do === "preview" || m.do === "draw" || m.do === "drag" ? LIMITS.eventMs : LIMITS.commandMs);
+    this.post(m, m.do === "event" || m.do === "preview" || m.do === "draw" || m.do === "drag" || m.do === "box" ? LIMITS.eventMs : LIMITS.commandMs);
   }
   private post(m: ToWorker, ms: number) {
     // each is allowed its time after the ones before it
@@ -264,8 +265,8 @@ class Running implements Caller {
       }
       return null;
     }
-    if (method === "layer.shapes") {
-      const [id, v, wrong] = args.length > 16_000_000 ? [Number(/^\[(\d+)/.exec(args)?.[1]), null, "That's too much detail for one layer."] : (JSON.parse(args) as unknown[]), s = this.shaping.get(id as number);
+    if (method === "layer.shapes" || method === "box.parts") {
+      const [id, v, wrong] = args.length > 16_000_000 ? [Number(/^\[(\d+)/.exec(args)?.[1]), null, "That's too much detail."] : (JSON.parse(args) as unknown[]), s = this.shaping.get(id as number);
       this.shaping.delete(id as number);
       if (wrong !== undefined) s?.fail(new Error(wrong === "interrupted" ? t("It took too long.") : plain(wrong, 200)));
       else s?.done(v);
@@ -512,13 +513,16 @@ class Running implements Caller {
   // -------- layers
 
   /** The shapes of a layer it has settings on, for the job */
-  shapes(json: string): Promise<unknown> {
+  shapes(json: string) { return this.work((id) => ({ do: "shape", id, json })); }
+  /** The parts of one of its boxes */
+  box(box: string, json: string) { return this.work((id) => ({ do: "box", id, box, json })); }
+  private work(m: (id: number) => ToWorker): Promise<unknown> {
     const id = ++this.seq;
     return new Promise((done, fail) => {
       const late = setTimeout(() => { this.shaping.delete(id); fail(new Error(t("It took too long."))); }, 20_000);
       const over = <T,>(f: (x: T) => void) => (x: T) => { clearTimeout(late); f(x); };
       this.shaping.set(id, { done: over(done), fail: over(fail) });
-      this.send({ do: "shape", id, json });
+      this.send(m(id));
     });
   }
 
@@ -649,7 +653,7 @@ export function useWith(id: string, ids: string[] | null) {
 let front = "";
 subscribeStore(() => {
   const { machine: m, machines } = getState();
-  const picky = state.plugins.some((p) => p.only || p.manifest.lasers.length || [...p.manifest.commands, ...p.manifest.panels, ...p.manifest.tools].some((x) => x.lasers.length));
+  const picky = state.plugins.some((p) => p.only || p.manifest.lasers.length || [...p.manifest.commands, ...p.manifest.panels, ...p.manifest.tools, ...p.manifest.boxes].some((x) => x.lasers.length));
   const now = picky ? JSON.stringify([m?.id, m?.kind, m?.maker, m?.model, machines.length]) : "";
   if (now === front) return;
   front = now;
@@ -846,6 +850,20 @@ export const layerHere = (p: Plugin) => here(p, p.manifest.layer!.lasers);
 export function layerShapes(p: Plugin, json: string, auto: boolean): Promise<unknown> {
   if (auto && p.ended) return Promise.reject(new Error(p.ended));
   return run(p).shapes(json);
+}
+
+// ---------------------------------------------------------------- boxes
+
+export interface BoxType { key: string; plugin: string; title: string; hint: string; fields: BoxSpec["fields"]; /** its plugin as it was read: another one gives other parts */ stamp: number }
+/** The types of box plugins add to the Box Maker */
+export const boxesFrom = (s: State): BoxType[] => runs(s).flatMap((p) => p.manifest.boxes.filter((b) => here(p, b.lasers)).map((b) => ({ key: `plugin:${p.manifest.id}:${b.id}`, plugin: p.manifest.name, title: b.title, hint: b.hint, fields: b.fields, stamp: p.stamp })));
+/** Its parts for these values. `again`: the user starts a plugin PiLight had to end */
+export async function boxParts(key: string, thickness: number, values: Values, again: boolean): Promise<PluginBox> {
+  const [, id, box] = key.split(":"), p = active().find((x) => x.manifest.id === id);
+  if (!p) throw new Error(t("It was stopped."));
+  if (p.ended && !again) throw new Error(p.ended);
+  const v = await run(p).box(box, JSON.stringify({ thickness, values }));
+  try { return readBox(v); } catch (e) { note(id, "error", `${box}: ${e instanceof Error ? e.message : String(e)}`); throw e; }
 }
 
 // ---------------------------------------------------------------- installing
