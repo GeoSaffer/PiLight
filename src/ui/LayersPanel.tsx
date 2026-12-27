@@ -11,7 +11,7 @@ import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields"
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { capsFor } from "../lib/caps";
-import { laserSources, layerFieldsFor } from "../lib/pidev/layerFields";
+import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
 import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndName } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
@@ -78,6 +78,8 @@ export function LayersPanel() {
   const sourceFirst = fields.sourceFirst;
   // lasers with two sources (xTool F2 Ultra: MOPA + diode) pick one per layer; the diode has no frequency
   const sources = useMemo(() => laserSources(machine), [machine]);
+  const isDualTube = twoTubes(machine);
+  const [editTube, setEditTube] = useState<1 | 2>(1);
   // plasma and blade cutters only cut lines: no laser settings, no air, Cut and Tool only
   const plasma = isCutter(machine);
   const blade = isBlade(machine);
@@ -86,6 +88,13 @@ export function LayersPanel() {
   const isSub = !!layer && isSubKey(layer.id);
   // a torch cuts a Line layer just as it cuts a Cut one, so a plasma cutter shows it as Cut (no Line in its list)
   const shownMode: ModeChoice | undefined = layer && (plasma && modeChoice(layer) === "line" ? "cut" : modeChoice(layer));
+  // keep the selected tube tab pointing at an active tube when switching layers
+  useEffect(() => {
+    if (!isDualTube || !layer) return;
+    const src = layer.laserSource === "2" ? "2" : layer.laserSource === "both" ? "both" : "";
+    if (src === "2") setEditTube(2);
+    else if (src === "") setEditTube(1);
+  }, [isDualTube, layer?.id]);
   const parentId = layer ? splitKey(layer.id)[0] : undefined;
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
@@ -444,10 +453,49 @@ export function LayersPanel() {
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
             </div>
           </div>
-          {/* lasers with two sources: which one comes first, above Mode (the user, 2026-12-22) */}
-          {sources && layer.mode !== "tool" && (
+          {/* lasers with two sources: Ruida dual-tube gets compact ON/OFF pills sharing Power/Min fields; others keep dropdown */}
+          {sources && layer.mode !== "tool" && (isDualTube ? (() => {
+            const src = layer.laserSource === "2" ? "2" : layer.laserSource === "both" ? "both" : "";
+            const t1On = src !== "2";
+            const t2On = src === "2" || src === "both";
+            const cur = editTube === 2 ? 2 : 1;
+            const toggleTube = (which: 1 | 2, on: boolean) => {
+              const next1 = which === 1 ? on : t1On;
+              const next2 = which === 2 ? on : t2On;
+              if (!next1 && !next2) return; // keep at least one tube enabled
+              const nextSrc = next1 && next2 ? "both" : next2 ? "2" : "";
+              const patch: Partial<Layer> = { laserSource: nextSrc };
+              if (which === 2 && on && layer.power2 === undefined) {
+                patch.power2 = layer.powerMax;
+                patch.cornerPower2 = layer.cornerPower ?? layer.powerMax;
+              }
+              up(patch);
+              if (on) setEditTube(which);
+              else setEditTube(which === 1 ? 2 : 1);
+            };
+            return (
+              <div className="tube-bar" role="group" aria-label={t("Laser tubes")}>
+                {([1, 2] as const).map((n) => {
+                  const on = n === 1 ? t1On : t2On;
+                  const active = cur === n;
+                  return (
+                    <div key={n} className={`tube-pill${active ? " active" : ""}${on ? "" : " off"}`}>
+                      <button type="button" className="tube-select" onClick={() => setEditTube(n)} title={t("Edit Laser {n} power settings", { n })}>
+                        <span className={`tube-radio${active ? " on" : ""}`} />
+                        <span>{t("Laser {n}", { n })}</span>
+                      </button>
+                      <label className="tube-switch" title={on ? t("Turn Laser {n} off", { n }) : t("Turn Laser {n} on", { n })}>
+                        <input type="checkbox" checked={on} disabled={on && (n === 1 ? !t2On : !t1On)} onChange={(e) => toggleTube(n, e.target.checked)} />
+                        <span>{on ? t("ON") : t("OFF")}</span>
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })() : (
             <Select<string> label={sources.label} value={sources.of(layer.laserSource)} options={sources.options} onChange={(laserSource) => up({ laserSource })} hint={sources.hint} />
-          )}
+          ))}
           {/* Passes beside Mode, to keep the panel short (the user, 2026-12-09); tool layers have no passes */}
           <div className={layer.mode !== "tool" && !plasma ? "grid2" : undefined}>
           <Select<ModeChoice>
@@ -485,27 +533,64 @@ export function LayersPanel() {
           <>
           <div className="grid2">
             <Num label={t("Speed")} unit="mm/s" pick="layer.speed" value={layer.speed} min={Math.max(0.1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 1} onChange={(speed) => up({ speed })} />
-            {has("power") && <Num label={t("Power")} unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
-            {/* on the right, under Power */}
-            {has("cornerPower") && has("power") && (layer.mode === "line" || (layer.mode === "fill" && layer.offsetFill)) && (
-              <div className="grid-right">
-                <Num label={t("Min power")} unit="%" value={Math.min(layer.cornerPower ?? layer.powerMax, layer.powerMax)} min={0} max={layer.powerMax} step={rng("power").step ?? 1}
-                  onChange={(v) => up({ cornerPower: v < layer.powerMax ? v : undefined })}
-                  hint={t("Power in corners, where the head slows down; it rises to Power at full speed. The same as Power until you change it. Too low, and corners don't cut through")} />
-              </div>
-            )}
-            {/* both tubes at once: the second's own powers, on a line of their own */}
-            {sources?.of(layer.laserSource) === "both" && has("power") && (() => {
-              const p2 = layer.power2 ?? layer.powerMax, step = rng("power").step ?? 1;
+            {has("power") && (() => {
+              const pMinLim = rng("power").min ?? 0;
+              const pMaxLim = rng("power").max ?? 100;
+              const pStep = rng("power").step ?? 1;
+              const editingT2 = isDualTube && editTube === 2;
               const corners = has("cornerPower") && (layer.mode === "line" || (layer.mode === "fill" && layer.offsetFill));
+              const curMax = editingT2 ? (layer.power2 ?? layer.powerMax) : layer.powerMax;
+              const curMin = editingT2 ? (layer.cornerPower2 ?? curMax) : (layer.cornerPower ?? curMax);
+              const setMax = (v: number) => {
+                const nextMax = Math.max(pMinLim, Math.min(pMaxLim, v));
+                const nextMin = Math.min(curMin, nextMax);
+                if (editingT2) {
+                  up(corners ? { power2: nextMax, cornerPower2: nextMin } : { power2: nextMax });
+                } else {
+                  const snap: Partial<Layer> = isDualTube && layer.power2 === undefined
+                    ? { power2: layer.powerMax, cornerPower2: layer.cornerPower ?? layer.powerMax }
+                    : {};
+                  up(corners ? { powerMax: nextMax, cornerPower: nextMin, ...snap } : { powerMax: nextMax, ...snap });
+                }
+              };
+              const setMin = (v: number) => {
+                const nextMin = Math.max(0, Math.min(pMaxLim, v));
+                const nextMax = Math.max(curMax, nextMin);
+                if (editingT2) {
+                  up({ power2: nextMax, cornerPower2: nextMin });
+                } else {
+                  const snap: Partial<Layer> = isDualTube && layer.power2 === undefined
+                    ? { power2: layer.powerMax, cornerPower2: layer.cornerPower ?? layer.powerMax }
+                    : {};
+                  up({ powerMax: nextMax, cornerPower: nextMin, ...snap });
+                }
+              };
               return (
-                <div className="grid2 grid-row">
-                  <Num label={t("Laser 2 power")} unit="%" value={p2} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={step} onChange={(power2) => up({ power2 })} hint={t("The second tube's power; Power is the first's")} />
+                <>
+                  <Num
+                    label={isDualTube ? t("Laser {n} max", { n: editTube }) : t("Power")}
+                    unit="%"
+                    value={curMax}
+                    min={pMinLim}
+                    max={pMaxLim}
+                    step={pStep}
+                    onChange={setMax}
+                  />
                   {corners && (
-                    <Num label={t("Laser 2 min power")} unit="%" value={Math.min(layer.cornerPower2 ?? p2, p2)} min={0} max={p2} step={step}
-                      onChange={(v) => up({ cornerPower2: v < p2 ? v : undefined })} hint={t("The second tube's power in corners")} />
+                    <div className="grid-right">
+                      <Num
+                        label={isDualTube ? t("Laser {n} min", { n: editTube }) : t("Min power")}
+                        unit="%"
+                        value={curMin}
+                        min={0}
+                        max={pMaxLim}
+                        step={pStep}
+                        onChange={setMin}
+                        hint={t("Power in corners, where the head slows down; it rises to Power at full speed. Lowering Max below Min pulls Min down; raising Min above Max pulls Max up.")}
+                      />
+                    </div>
                   )}
-                </div>
+                </>
               );
             })()}
             {/* galvos and xTool lasers: the frequency and pulse width come right after speed and power, above DPI

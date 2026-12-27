@@ -114,6 +114,23 @@ fn corner_share(l: &Layer, corner: Option<f64>, power: f64) -> f64 {
     }
 }
 
+/// True signed 35-bit Ruida number (5 bytes × 7 bits, two's complement, matching RDWorks' `E7 55`).
+fn snum5(v: i64) -> [u8; 5] {
+    let u = (v as u64) & ((1u64 << 35) - 1);
+    [(u >> 28) as u8 & 0x7F, (u >> 21) as u8 & 0x7F, (u >> 14) as u8 & 0x7F, (u >> 7) as u8 & 0x7F, u as u8 & 0x7F]
+}
+
+/// Head 2 offset (µm, machine coords) when dual-tube + offset enabled + Tube 2 alone (`tubes == 2`).
+/// Automatically `(0, 0)` for Tube 1 alone and when both tubes burn simultaneously (`tubes == 3`).
+fn head2_offset_um(m: &Machine, tubes: u8) -> (i64, i64) {
+    if m.option("tubes") != "2" || m.option("head2OffsetOn") != "1" || tubes != 2 {
+        return (0, 0);
+    }
+    let dx = m.option("head2OffsetX").parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
+    let dy = m.option("head2OffsetY").parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0);
+    ((dx * 1000.0).round() as i64, (dy * 1000.0).round() as i64)
+}
+
 /// Which tubes burn a layer: 1 the first, 2 the second, 3 both, as in files saved by the makers' programs for a laser
 /// with two (2026-12-26). A laser that isn't set up as one with two gets every tube's bit, as before: jobs have run that way.
 fn tubes_of(m: &Machine, l: &Layer) -> u8 {
@@ -180,13 +197,15 @@ pub(crate) fn parts(job: &Job, m: &Machine, laser: &str) -> Result<Vec<Part>, St
         let air = sec.layer.air_assist;
         let l = &sec.layer;
         let corner = corner_share(l, l.corner_power, l.power_max);
-        // the second tube has powers of its own only beside the first: alone, it gets the layer's
         let tubes = tubes_of(m, l);
+        // Keep tube 1 and tube 2 powers completely independent on dual-tube Ruida lasers
+        let dual = m.option("tubes") == "2";
         let (share2, corner2) = match l.power2 {
-            _ if tubes != 3 => (1.0, corner),
+            _ if !dual => (1.0, corner),
             Some(p) if p.is_finite() && l.power_max > 0.0 => (p.max(0.0) / l.power_max, corner_share(l, l.corner_power2, p)),
             _ => (1.0, corner_share(l, l.corner_power2, l.power_max)),
         };
+        let (ox, oy) = head2_offset_um(m, tubes);
         let color = color_bgr(&sec.layer.color);
         let works = work_of(sec, pos);
         let moves = &*sec.moves.list();
@@ -200,7 +219,7 @@ pub(crate) fn parts(job: &Job, m: &Machine, laser: &str) -> Result<Vec<Part>, St
                 if !x.is_finite() || !y.is_finite() {
                     return Err("The job has a position that isn't a number.".into());
                 }
-                let p = (um(x).round() as i64, um(y).round() as i64, burns(mv));
+                let p = (um(x).round() as i64 - ox, um(y).round() as i64 - oy, burns(mv));
                 if !p.2 {
                     lead.push(p);
                     continue;
@@ -346,12 +365,12 @@ pub fn commands(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
             o.xy(&[0xE7, lo, i], b.x0, b.y0).xy(&[0xE7, hi, i], b.x1, b.y1);
         }
     }
+    let (off_x, off_y) = if parts.iter().any(|p| p.tubes == 2) { head2_offset_um(m, 2) } else { (0, 0) };
     o.c(&[0xCA, 0x22, parts.len() as u8 - 1]);
-    for k in [0x54, 0x55] {
-        for axis in [0, 1] {
-            o.c(&[0xE7, k, axis]).c(&num5(0));
-        }
+    for axis in [0, 1] {
+        o.c(&[0xE7, 0x54, axis]).c(&num5(0));
     }
+    o.c(&[0xE7, 0x55, 0]).c(&snum5(off_x)).c(&[0xE7, 0x55, 1]).c(&snum5(off_y));
     o.xy(&[0xF1, 0x03], 0, 0);
     o.c(&[0xEA, 0]).c(&[0xE7, 0x60, 0]);
     o.xy(&[0xE7, 0x13], all.x0, all.y0).xy(&[0xE7, 0x17], all.x1, all.y1);
@@ -365,7 +384,8 @@ pub fn commands(job: &Job, m: &Machine) -> Result<Vec<u8>, String> {
             Work::ScanY => 3,
         };
         o.c(&[0xCA, 0x01, mode]).c(&[0xCA, 0x02, i as u8]);
-        o.c(&[0xCA, 0x01, 0x30]).c(&[0xCA, 0x01, 0x10]).c(&[0xCA, 0x01, if p.air { 0x13 } else { 0x12 }]);
+        // CA 01 31 when only tube 2 burns; CA 01 30 for tube 1 or both (matches LightBurn & RDWorks captures)
+        o.c(&[0xCA, 0x01, if p.tubes == 2 { 0x31 } else { 0x30 }]).c(&[0xCA, 0x01, 0x10]).c(&[0xCA, 0x01, if p.air { 0x13 } else { 0x12 }]);
         o.c(&[0xC9, 0x02]).c(&num5(p.speed));
         // laser on / off delays
         o.c(&[0xC6, 0x12]).c(&num5(0)).c(&[0xC6, 0x13]).c(&num5(0));
@@ -629,15 +649,43 @@ mod tests {
         let l = |source: &str| Layer { power_max: 20.0, corner_power: Some(10.0), power2: Some(30.0), corner_power2: Some(15.0), laser_source: source.into(), ..line() };
         // the powers of a file saved for a laser with two tubes: 10-20 % on the first, 15-30 % on the second
         assert_eq!(got(&two, l("both")), (3, [100, 200, 150, 300]));
-        // one alone has the layer's power in both places, as in that file
-        assert_eq!(got(&two, l("")), (1, [100, 200, 100, 200]));
-        assert_eq!(got(&two, l("2")), (2, [100, 200, 100, 200]));
+        // each tube keeps its own independent powers even when the other is off
+        assert_eq!(got(&two, l("")), (1, [100, 200, 150, 300]));
+        assert_eq!(got(&two, l("2")), (2, [100, 200, 150, 300]));
+        // CA 01 31 when only tube 2 burns; CA 01 30 for tube 1 or both
+        let t2_cmds = commands(&job(vec![(l("2"), cut())]), &two).unwrap();
+        assert!(split(&t2_cmds).iter().any(|c| *c == [0xCA, 0x01, 0x31]));
+        let both_cmds = commands(&job(vec![(l("both"), cut())]), &two).unwrap();
+        assert!(split(&both_cmds).iter().any(|c| *c == [0xCA, 0x01, 0x30]));
         assert_eq!(got(&two, l("mopa")).0, 1, "another laser's source is the first tube");
         let same = Layer { power2: None, corner_power2: None, ..l("both") };
         assert_eq!(got(&two, same), (3, [100, 200, 200, 200]), "not set: the first's power, steady");
         assert_eq!(got(&two, Layer { power2: Some(250.0), ..l("both") }).1[3], 1000, "never above full power");
         // a laser with one keeps what it has always been sent
         assert_eq!(got(&one, l("both")), (0x0F, [100, 200, 100, 200]));
+    }
+
+    #[test]
+    fn head2_offset_applies_only_to_tube2_alone() {
+        let mut two = laser();
+        two.options.insert("tubes".into(), "2".into());
+        two.options.insert("head2OffsetOn".into(), "1".into());
+        two.options.insert("head2OffsetX".into(), "66.4".into());
+        two.options.insert("head2OffsetY".into(), "-0.38".into());
+        let cut = || vec![rapid(100.0, 100.0), mv(120.0, 100.0, 0.2, 20.0)];
+        let l = |src: &str| Layer { power_max: 20.0, laser_source: src.into(), ..line() };
+        let t1 = read(&commands(&job(vec![(l(""), cut())]), &two).unwrap()).unwrap();
+        let t2 = read(&commands(&job(vec![(l("2"), cut())]), &two).unwrap()).unwrap();
+        let both = read(&commands(&job(vec![(l("both"), cut())]), &two).unwrap()).unwrap();
+        // Tube 1 and Both stay unshifted; Tube 2 subtracts (66.4, -0.38) in machine coords
+        let (x1, y1, _) = t1.parts[0].moves[0];
+        let (x2, y2, _) = t2.parts[0].moves[0];
+        let (xb, yb, _) = both.parts[0].moves[0];
+        assert!((x2 - (x1 - 66.4)).abs() < 1e-3 && (y2 - (y1 + 0.38)).abs() < 1e-3);
+        assert!((xb - x1).abs() < 1e-3 && (yb - y1).abs() < 1e-3);
+        // E7 55 encodes true signed 35-bit offset for Tube 2 (matching RDWorks)
+        assert_eq!(snum5(66_400), [0x00, 0x00, 0x04, 0x06, 0x60]);
+        assert_eq!(snum5(-380), [0x7F, 0x7F, 0x7F, 0x7D, 0x04]);
     }
 
     #[test]

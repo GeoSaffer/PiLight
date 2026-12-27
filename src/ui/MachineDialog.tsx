@@ -455,18 +455,53 @@ function MakerValues({ m, up }: DeviceTabProps) {
 
 const choicesOf = (m: Machine) => Object.entries(driverOf(m)?.options ?? {}).filter(([, o]) => o.user);
 
-/** The driver's options the user may choose (a Ruida's: how Start works, the controller's key). */
+/** The driver's options the user may choose (a Ruida's: how Start works, the controller's key, laser tubes + head 2 offset). */
 function DriverChoices({ m, up }: DeviceTabProps) {
   const d = driverOf(m);
   const shown = choicesOf(m);
   if (!d || !shown.length) return null;
+  const dualRuida = m.controller === "ruida" && m.options?.tubes === "2";
+  const offOn = m.options?.head2OffsetOn === "1";
+  const offX = Number(m.options?.head2OffsetX ?? "0") || 0;
+  const offY = Number(m.options?.head2OffsetY ?? "0") || 0;
+  const setOpt = (patch: Record<string, string>) => up({ options: { ...driverOptions(d, m.profile), ...m.options, ...patch } });
   return (
     <section>
       <h3>{d.label}{" "}{t("controller")}</h3>
       {shown.map(([k, o]) => (
-        <Select<string> key={k} label={o.user!.label} hint={o.hint} value={m.options?.[k] ?? o.default} onChange={(v) => up({ options: { ...driverOptions(d, m.profile), ...m.options, [k]: v } })}
+        <Select<string> key={k} label={o.user!.label} hint={o.hint} value={m.options?.[k] ?? o.default} onChange={(v) => setOpt({ [k]: v })}
           options={o.values.map((v) => [v, o.user!.values[v] ?? v])} />
       ))}
+      {dualRuida && (
+        <>
+          <Toggle
+            label={t("Laser 2 offset")}
+            value={offOn}
+            onChange={(on) => setOpt({ head2OffsetOn: on ? "1" : "0" })}
+            hint={t("Distance from Laser 1 to Laser 2 (machine coordinates). Applied to Tube 2 jobs and frames; automatically ignored when both tubes burn together.")}
+          />
+          {offOn && (
+            <div className="grid2">
+              <Num
+                label={t("X offset")}
+                unit="mm"
+                value={offX}
+                step={0.1}
+                onChange={(v) => setOpt({ head2OffsetX: String(v) })}
+                hint={t("Subtracted from Tube 2's machine X position (e.g. 66.4 shifts Tube 2 by −66.4 mm)")}
+              />
+              <Num
+                label={t("Y offset")}
+                unit="mm"
+                value={offY}
+                step={0.1}
+                onChange={(v) => setOpt({ head2OffsetY: String(v) })}
+                hint={t("Subtracted from Tube 2's machine Y position (e.g. −0.38 shifts Tube 2 by +0.38 mm)")}
+              />
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
