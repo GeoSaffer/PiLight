@@ -1,4 +1,5 @@
 import { dropTaker, isPluginFile } from "./lib/dropTarget";
+import { enableResizableModals } from "./lib/resizableModals";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -345,6 +346,7 @@ export default function App() {
       d.addEventListener("paste", paste);
       d.addEventListener("contextmenu", noBrowserMenu);
       const offModals = enableDraggableModals(w);
+      const unResize = enableResizableModals(w);
       return () => {
         w.removeEventListener("keydown", laserKeys);
         d.removeEventListener("copy", copy);
@@ -352,6 +354,7 @@ export default function App() {
         d.removeEventListener("paste", paste);
         d.removeEventListener("contextmenu", noBrowserMenu);
         offModals();
+        unResize();
       };
     };
     const unListen = listenOn(window);

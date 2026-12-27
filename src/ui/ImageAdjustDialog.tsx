@@ -58,6 +58,9 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
   const [error, setError] = useState("");
   const [mode, setMode] = useState<ViewMode>("side");
   const [material, setMaterial] = useState<Material>(() => (localStorage.getItem("pilight.imgadj.material") as Material) || "light");
+  const [maximized, setMaximized] = useState<boolean>(() => {
+    try { return localStorage.getItem("pilight.imgadj.maximized") === "1"; } catch { return false; }
+  });
   const others = useStore((s) => s.doc.items.filter((i) => i.layerId === originalLayer.id && i.kind === "image" && i.id !== original.id).length);
   const up = (p: Partial<ImageItem>) => setIm((v) => ({ ...v, ...p }));
   const upL = (p: Partial<Layer>) => setLy((v) => ({ ...v, ...p }));
@@ -72,6 +75,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
     close();
   };
   useEffect(() => { try { localStorage.setItem("pilight.imgadj.material", material); } catch { /* private mode */ } }, [material]);
+  useEffect(() => { try { localStorage.setItem("pilight.imgadj.maximized", maximized ? "1" : "0"); } catch { /* private mode */ } }, [maximized]);
 
   // live preview: redraw as fast as previews can be made. While a control moves, previews use
   // fewer dots so they keep up; once it has been still for a moment, one full-detail preview.
@@ -133,10 +137,27 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
   const dpi = 25.4 / ly.interval;
   return (
     <div className="modal-back">
-      <div className="modal imgadj">
+      <div className={`modal imgadj${maximized ? " modal-maximized" : ""}`}>
         <header>
           <h2>{tr("Adjust Image")}</h2>
           <span className="muted-text imgadj-name">{im.name}</span>
+          <button
+            className="icon-btn"
+            onClick={() => setMaximized((v) => !v)}
+            title={maximized ? tr("Restore size") : tr("Maximize")}
+            aria-label={maximized ? tr("Restore size") : tr("Maximize")}
+          >
+            {maximized ? (
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <rect x="1.5" y="4" width="7.5" height="7.5" rx="1" />
+                <path d="M4 4V2.5a1 1 0 0 1 1-1h5.5a1 1 0 0 1 1 1V8a1 1 0 0 1-1 1H9" />
+              </svg>
+            ) : (
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <rect x="1.8" y="1.8" width="9.4" height="9.4" rx="1.2" />
+              </svg>
+            )}
+          </button>
           <button className="icon-btn" onClick={close} title={tr("Cancel (Esc)")}>✕</button>
         </header>
         <div className="imgadj-body">
