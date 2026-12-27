@@ -342,7 +342,7 @@ function ImportFor({ file, count, skipped, onImport, onCancel }: { file: string;
           <div className="muted-text">{tr("Every laser you have of this model lists them, including ones you add later.")}</div>
           <div className="row">
             <span className="spacer" />
-            <button className="btn" onClick={onCancel}>{tr("Cancel")}</button>
+            <button className="btn" data-modal-cancel onClick={onCancel}>{tr("Cancel")}</button>
             <button className="btn primary" onClick={() => onImport(maker, cur.model)}>{tr("Import")}</button>
           </div>
         </div>

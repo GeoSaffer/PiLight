@@ -1,5 +1,6 @@
 // Makes every `.modal` dialog draggable by its `<header>` or direct `<h2>` title bar,
-// keeping the title reachable inside the window. Double-click the title bar to re-center.
+// keeping the title reachable inside the window (double-click to re-center), and lets
+// Escape close the topmost dismissible `.modal-back` dialog like clicking its close/cancel button.
 
 const INTERACTIVE = 'button, input, select, textarea, a, label, [role="button"], [contenteditable="true"]';
 const MIN_VISIBLE_X = 80;
@@ -142,11 +143,42 @@ export function enableDraggableModals(w: Window): () => void {
     }
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const HtmlEl = (w as unknown as { HTMLElement: typeof HTMLElement }).HTMLElement;
+    const Btn = (w as unknown as { HTMLButtonElement: typeof HTMLButtonElement }).HTMLButtonElement;
+    // Pick the topmost `.modal-back` (by computed z-index, breaking ties by DOM order)
+    let top: HTMLElement | null = null;
+    let topZ = -Infinity;
+    for (const el of doc.querySelectorAll(".modal-back")) {
+      if (!(el instanceof HtmlEl)) continue;
+      const z = Number.parseInt(w.getComputedStyle(el).zIndex, 10);
+      const rank = Number.isFinite(z) ? z : 0;
+      if (rank >= topZ) {
+        topZ = rank;
+        top = el;
+      }
+    }
+    if (!top) return;
+    const modal = top.querySelector(".modal");
+    if (!(modal instanceof HtmlEl)) return;
+    // Close via the dialog's own close/cancel button so busy/running guards still apply
+    const closeBtn =
+      modal.querySelector(":scope > header .icon-btn:last-of-type") ??
+      modal.querySelector(":scope > .about-x") ??
+      modal.querySelector("[data-modal-cancel]");
+    if (closeBtn instanceof Btn && !closeBtn.disabled) {
+      e.preventDefault();
+      closeBtn.click();
+    }
+  };
+
   doc.addEventListener("pointerdown", onDown);
   w.addEventListener("pointermove", onMove);
   w.addEventListener("pointerup", onUp);
   w.addEventListener("pointercancel", onUp);
   doc.addEventListener("dblclick", onDblClick);
+  w.addEventListener("keydown", onKeyDown);
   w.addEventListener("blur", stop);
   w.addEventListener("resize", onResize);
 
@@ -157,6 +189,7 @@ export function enableDraggableModals(w: Window): () => void {
     w.removeEventListener("pointerup", onUp);
     w.removeEventListener("pointercancel", onUp);
     doc.removeEventListener("dblclick", onDblClick);
+    w.removeEventListener("keydown", onKeyDown);
     w.removeEventListener("blur", stop);
     w.removeEventListener("resize", onResize);
   };
