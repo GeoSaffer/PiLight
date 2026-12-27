@@ -194,8 +194,9 @@ fn frames_corner_to_corner_with_the_laser_off() {
     r.wait("laser-console", "Framing done.");
     {
         let s = r.sim.state.lock().unwrap();
-        assert_eq!(s.orders.len(), 6, "to the first corner one axis at a time, then four sides");
-        assert!(s.orders.iter().all(|o| o[2] == 2 && matches!(o[1], 0 | 1)), "only the jog buttons' laser-off moves");
+        assert_eq!(s.orders.len(), 5, "diagonally to the first corner, then four sides");
+        assert!(s.orders[0][..3] == [0xD9, 0x10, 0x00], "diagonal laser-off move to first corner");
+        assert!(s.orders[1..].iter().all(|o| o[2] == 2 && matches!(o[1], 0 | 1)), "axis-aligned sides use laser-off moves");
         let at = s.at();
         assert!((at.0 - 50_000.0).abs() <= 100.0 && (at.1 - 10_000.0).abs() <= 100.0, "back at the first corner: {at:?}");
         assert!(s.ran.is_empty());
@@ -206,7 +207,7 @@ fn frames_corner_to_corner_with_the_laser_off() {
     r.wait("laser-alert", "off the work area");
     // Stop in the middle of a long one
     r.send(Cmd::FrameV2(vec![(0.0, 0.0), (900.0, 600.0)], Box::new(laser(false)), 0.0));
-    r.wait_for("the long frame under way", || r.sim.state.lock().unwrap().orders.len() == 7);
+    r.wait_for("the long frame under way", || r.sim.state.lock().unwrap().orders.len() == 6);
     r.send(Cmd::Stop);
     r.wait("laser-console", "Stopped.");
     std::thread::sleep(Duration::from_millis(300));
@@ -422,7 +423,7 @@ fn an_outline_frame_goes_one_axis_at_a_time_when_the_laser_wants_that() {
     let r = rig(0x88);
     r.send(Cmd::FrameV2(slope(), Box::new(laser(false)), 0.0));
     r.wait("laser-console", "Framing done.");
-    assert_eq!(r.sim.state.lock().unwrap().orders.iter().filter(|o| o[..3] == [0xD9, 0x10, 0x00]).count(), 2, "both slanted sides");
+    assert_eq!(r.sim.state.lock().unwrap().orders.iter().filter(|o| o[..3] == [0xD9, 0x10, 0x00]).count(), 3, "diagonal to first corner plus both slanted sides");
     r.end();
     let r = rig(0x88);
     r.sim.state.lock().unwrap().no_xy = true;

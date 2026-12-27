@@ -30,8 +30,8 @@ use pilight_core::ruida_job::{num5, read5, split};
 const ACK_WAIT: Duration = Duration::from_secs(4);
 /// The same for a question or an order.
 const QUICK: Duration = Duration::from_millis(600);
-/// Frames run at this speed, mm/s.
-const FRAME_SPEED: f64 = 100.0;
+/// Frames run at this speed, mm/s (capped by the machine's max rate).
+const FRAME_SPEED: f64 = 300.0;
 /// The head is at a corner of the frame when this near it, µm.
 const FRAME_NEAR: i64 = 100;
 /// A frame's move is over, wherever it ended, once the head hasn't moved for this long.
@@ -633,7 +633,7 @@ impl RuidaSession {
         };
         let mut c = vec![0xC9, 0x02];
         c.extend(num5((f.speed * 1000.0) as i64));
-        f.slanted = f.begun && !f.one_axis && !near(p.0, x) && !near(p.1, y);
+        f.slanted = !f.one_axis && !near(p.0, x) && !near(p.1, y);
         let to = if f.slanted {
             // 00: laser off, to a position on the work area
             c.extend([0xD9, 0x10, 0x00]);
@@ -777,9 +777,12 @@ impl<R: Runtime> Session<R> for RuidaSession {
         if pts.is_empty() || pts.iter().any(|&(x, y)| !(x > -0.01 && y > -0.01 && x < m.bed_w + 0.01 && y < m.bed_h + 0.01)) {
             return h.alert(format!("The frame runs off the work area, so the laser didn't move. {}.", m.how_to_move_in()));
         }
-        // then back where the head was, or to the finish position (one past the edge is left out)
-        let back = m.rest_at(pilight_core::model::Pt::new(0.0, 0.0)).filter(|&(x, y)| x > -0.01 && y > -0.01 && x < m.bed_w + 0.01 && y < m.bed_h + 0.01);
-        let to = pts.iter().chain(&back).map(|&(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64)).collect();
+        // then back where the head started, or to the configured finish position (one past the edge is left out)
+        let back = m.rest_at(pilight_core::model::Pt::new(0.0, 0.0))
+            .filter(|&(x, y)| x > -0.01 && y > -0.01 && x < m.bed_w + 0.01 && y < m.bed_h + 0.01)
+            .map(|(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64))
+            .or(self.pos);
+        let to = pts.iter().map(|&(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64)).chain(back).collect();
         self.frame = Some(Frame { to, speed: FRAME_SPEED.min(m.max_rate / 60.0).max(1.0), sent: None, slanted: false, begun: false, one_axis: false, at: ((i64::MIN, 0), Instant::now()) });
         self.m = m;
         h.console("info", "Framing (laser off)…".into());
