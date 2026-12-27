@@ -16,7 +16,7 @@ import { getPrefs } from "../prefs";
 import { t } from "../i18n";
 import { pickSerialPort } from "../serialPorts";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
-import { api } from "../api";
+import { api, events } from "../api";
 import { unionBox } from "../geom";
 import { getState, packedPreview, holdTab, inTab, newSessionId, setState, tabLocal, toast, log, type AppState, type ConnKind } from "../store";
 import { jobLost, jobStarted, jobStopping } from "../jobLog";
@@ -477,6 +477,150 @@ export const startNextRun = () => holdTab(async () => {
   }
 });
 
+/** Pre-flight checks and job generation shared by Start and Ruida Send. */
+async function prepareJobRun(before: number): Promise<{ doc: import("../types").Doc; out: Output } | null> {
+  const s = getState();
+  const stopped = () => {
+    if (stops === before) return false;
+    toast(t("Stopped: the job wasn't sent."), "info");
+    return true;
+  };
+  if (pluginFocusing() || noneSelected()) return null;
+  if (!s.connected) {
+    toast(t("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser."), "error");
+    return null;
+  }
+  if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine)) {
+    toast(t("PiLight doesn't know how this laser's card sets the power of its {v} source yet, so it won't burn with it (framing works). It still has to be learned from the manufacturer's software.", { v: String(s.machine.kind === "mopa" ? t("MOPA") : s.machine.kind) }), "error");
+    return null;
+  }
+  if (rotaryRefused(s)) {
+    toast(ROTARY_REFUSED, "error");
+    return null;
+  }
+  if (startMode(s.machine) === "current" && !s.status?.hasPos) {
+    toast(t("Start From is set to Current position, but the laser hasn't reported where the head is yet."), "error");
+    return null;
+  }
+  // a frame still running (galvos loop theirs until stopped) is stopped first, and the job waits for the laser to
+  // stop (the user, 2026-12-11). Not through stopLaser: that also ends a series and logs a stopped job.
+  if (s.framing && !(await endFrame(s.session))) {
+    toast(t("The laser is still framing. Press Stop, then Start again."), "error");
+    return null;
+  }
+  if (stopped()) return null;
+  if (!(await heightReady())) return null;
+  await textsDrawn(); // words just typed
+  if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
+  // the selection may have changed while that was asked or drawn
+  if (noneSelected()) return null;
+  const doc = runDoc(getState().doc, getState()); // the design as it burns, with that text
+  const out = await generateNow();
+  if (!out || stopped()) return null;
+  if (!out.stats.moves) {
+    toast(t("Nothing to burn — add shapes and enable a layer."), "error");
+    return null;
+  }
+  // values outside what this laser takes go at its limit: say which
+  const held = s.machine ? heldToRanges(doc.layers, s.machine).held : [];
+  if (held.length) {
+    log({ dir: "info", text: t("Outside this laser's range, sent at its limit: {v}.", { v: String(held.join("; ")) }) });
+    toast(t("{v} outside this laser's range and will be sent at its limit: {v2}{v3}", { v: String(held.length === 1 ? t("One setting is") : t("{length} settings are", { length: String(held.length) })), v2: String(held.slice(0, 3).join("; ")), v3: String(held.length > 3 ? "…" : "") }), "info");
+  }
+  // cut off at the edge of the work area, or running up past it: said, not stopped
+  if (out.offBed) {
+    log({ dir: "error", text: out.offBed });
+    toast(out.offBed, "error");
+  }
+  return { doc, out };
+}
+
+/** Store the current job in a Ruida controller's memory under a custom (or auto-generated) filename without running it. */
+export async function storeRuidaJob(name: string): Promise<boolean> {
+  if (nestShowing()) return false;
+  return holdTab(async () => {
+    if (starting) {
+      toast(t("The job is already on its way to the laser."), "info");
+      return false;
+    }
+    const s = getState();
+    if (!s.connected || !s.machine || !linkCaps(s).fileList) {
+      toast(t("Connect to a Ruida laser first."), "error");
+      return false;
+    }
+    if (s.upload) {
+      toast(t("The job is still on its way to the laser."), "info");
+      return false;
+    }
+    if (s.progress?.running && !s.framing) {
+      toast(t("The laser is still running a job. Stop it or wait for it to finish."), "info");
+      return false;
+    }
+    starting = true;
+    const before = stops;
+    try {
+      const prepared = await prepareJobRun(before);
+      if (!prepared) return false;
+      const { doc } = prepared;
+      const cur = getState();
+      if (!cur.machine) return false;
+      const jobDoc = await laserDoc(doc, cur.machine);
+      const placed = placedMachine(cur.machine);
+      const session = cur.session;
+      const thickness = cur.materialHeight;
+
+      const sendOnce = async (targetName: string, overwrite: boolean): Promise<{ state: "stored" | "exists" | "failed"; name: string }> => {
+        setState({ upload: { state: "preparing", since: Date.now() } });
+        let storeMsg: { state: "stored" | "exists"; name: string } | null = null;
+        let done!: (r: { state: "stored" | "exists" | "failed"; name: string }) => void;
+        const p = new Promise<{ state: "stored" | "exists" | "failed"; name: string }>((r) => { done = r; });
+        const offStore = await events.ruidaStore((m, sid) => {
+          if (sid === session) storeMsg = m;
+        });
+        const offUp = await events.upload((u, sid) => {
+          if (sid !== session || u.state === "sending") return;
+          offStore();
+          offUp();
+          if (storeMsg?.state === "exists") return done({ state: "exists", name: storeMsg.name });
+          if (u.state === "done") return done({ state: "stored", name: storeMsg?.name ?? targetName.trim().toUpperCase() });
+          done({ state: "failed", name: targetName });
+        });
+        try {
+          await api.ruidaStoreJob(session, jobDoc, placed, thickness, targetName, overwrite);
+        } catch (e) {
+          offStore();
+          offUp();
+          setState({ upload: null });
+          toast(String(e), "error");
+          return { state: "failed", name: targetName };
+        }
+        return p;
+      };
+
+      const autoOverwrite = cur.machine.options?.overwriteFiles === "1";
+      let res = await sendOnce(name, autoOverwrite);
+      if (res.state === "exists") {
+        const ok = await ask(
+          t("A file named “{name}” already exists in the controller's memory. Overwrite it?", { name: res.name }),
+          { title: t("File already exists"), kind: "warning", okLabel: t("Overwrite"), cancelLabel: t("Cancel") },
+        );
+        if (!ok) {
+          toast(t("Cancelled — enter a different file name."), "info");
+          return false;
+        }
+        res = await sendOnce(res.name, true);
+      }
+      if (res.state !== "stored") return false;
+      setState({ heightOk: false });
+      toast(t("Sent “{name}” to controller memory.", { name: res.name }));
+      if (hasVariableText(doc)) await advanceVars();
+      return true;
+    } finally {
+      starting = false;
+    }
+  });
+}
+
 async function startJobNow() {
   const s = getState();
   const before = stops;
@@ -489,37 +633,9 @@ async function startJobNow() {
   if (s.upload) return toast(t("The job is still on its way to the laser."), "info");
   if (s.connected && s.progress?.running && !s.framing) return toast(t("The laser is still running a job. Stop it or wait for it to finish."), "info");
   if (s.connKind === "file" && !s.connected) return exportMachineFile();
-  if (pluginFocusing() || noneSelected()) return;
-  if (!s.connected) return toast(t("Press Connect in the Laser panel first. To try it without the laser, choose View ▸ Virtual Laser."), "error");
-  if (s.machine && s.connKind !== "virtual" && galvoPowerUnknown(s.machine))
-    return toast(t("PiLight doesn't know how this laser's card sets the power of its {v} source yet, so it won't burn with it (framing works). It still has to be learned from the manufacturer's software.", { v: String(s.machine.kind === "mopa" ? t("MOPA") : s.machine.kind) }), "error");
-  if (rotaryRefused(s)) return toast(ROTARY_REFUSED, "error");
-  if (startMode(s.machine) === "current" && !s.status?.hasPos)
-    return toast(t("Start From is set to Current position, but the laser hasn't reported where the head is yet."), "error");
-  // a frame still running (galvos loop theirs until stopped) is stopped first, and the job waits for the laser to
-  // stop (the user, 2026-12-11). Not through stopLaser: that also ends a series and logs a stopped job.
-  if (s.framing && !(await endFrame(s.session))) return toast(t("The laser is still framing. Press Stop, then Start again."), "error");
-  if (stopped()) return;
-  if (!(await heightReady())) return;
-  await textsDrawn(); // words just typed
-  if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
-  // the selection may have changed while that was asked or drawn
-  if (noneSelected()) return;
-  const doc = runDoc(getState().doc, getState()); // the design as it burns, with that text
-  const out = await generateNow();
-  if (!out || stopped()) return;
-  if (!out.stats.moves) return toast(t("Nothing to burn — add shapes and enable a layer."), "error");
-  // values outside what this laser takes go at its limit: say which
-  const held = s.machine ? heldToRanges(doc.layers, s.machine).held : [];
-  if (held.length) {
-    log({ dir: "info", text: t("Outside this laser's range, sent at its limit: {v}.", { v: String(held.join("; ")) }) });
-    toast(t("{v} outside this laser's range and will be sent at its limit: {v2}{v3}", { v: String(held.length === 1 ? t("One setting is") : t("{length} settings are", { length: String(held.length) })), v2: String(held.slice(0, 3).join("; ")), v3: String(held.length > 3 ? "…" : "") }), "info");
-  }
-  // cut off at the edge of the work area, or running up past it: said, not stopped
-  if (out.offBed) {
-    log({ dir: "error", text: out.offBed });
-    toast(out.offBed, "error");
-  }
+  const prepared = await prepareJobRun(before);
+  if (!prepared) return;
+  const { doc, out } = prepared;
   let gcode = out.gcode;
   if (simulating(s)) {
     await openSimWindow(); // watch it burn, from the first move

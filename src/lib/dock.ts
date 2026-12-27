@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
 export type OwnPane = "layers" | "laser" | "console" | "move" | "job" | "history" | "printcut" | "rotary";
-/** PiLight's own, or a feature plugin's panel ("plugin:<its id>:<panel>") */
-export type PaneId = OwnPane | `plugin:${string}`;
+/** PiLight's own, a controller-specific panel ("files" for Ruida), or a feature plugin's panel ("plugin:<its id>:<panel>") */
+export type PaneId = OwnPane | "files" | `plugin:${string}`;
 export type Where = "top" | "bottom";
 
 export const PANES: Record<OwnPane, { title: string; hint: string }> = {
@@ -19,11 +19,15 @@ export const PANES: Record<OwnPane, { title: string; hint: string }> = {
   printcut: { title: t("Print & Cut"), hint: t("Line up cuts with printed artwork") },
   rotary: { title: t("Rotary"), hint: t("Rotary attachment for cylinders") },
 };
+/** Controller-specific Files panel (shown only when the active machine is a Ruida). */
+const FILES_PANE = { title: t("Files"), hint: t("Files stored in the controller's memory") };
+let showFilesPane = false;
 /** the panels of the plugins that are on (plugins/host.ts) */
 let pluginPanes: { id: PaneId; title: string; hint: string }[] = [];
 const isPlugin = (id: PaneId): id is `plugin:${string}` => id.startsWith("plugin:");
-export const paneIds = (): PaneId[] => [...(Object.keys(PANES) as PaneId[]), ...pluginPanes.map((p) => p.id)];
-export const paneInfo = (id: PaneId): { title: string; hint: string } | undefined => (isPlugin(id) ? pluginPanes.find((p) => p.id === id) : Object.prototype.hasOwnProperty.call(PANES, id) ? PANES[id] : undefined);
+export const paneIds = (): PaneId[] => [...(Object.keys(PANES) as PaneId[]), ...(showFilesPane ? (["files"] as PaneId[]) : []), ...pluginPanes.map((p) => p.id)];
+export const paneInfo = (id: PaneId): { title: string; hint: string } | undefined =>
+  id === "files" ? (showFilesPane ? FILES_PANE : undefined) : isPlugin(id) ? pluginPanes.find((p) => p.id === id) : Object.prototype.hasOwnProperty.call(PANES, id) ? PANES[id] : undefined;
 
 /** A pane's title for the machine on the open tab: a plasma cutter's Laser pane is its Cutter pane (the user, 2026-12-21). */
 export const paneTitle = (id: PaneId, kind?: string): string => (id === "laser" && (kind === "plasma" || kind === "blade") ? t("Cutter") : paneInfo(id)?.title ?? "");
@@ -46,7 +50,7 @@ export const ALWAYS: readonly PaneId[] = ["layers"];
 
 export const DEFAULT_LAYOUT: DockLayout = {
   top: { tabs: ["layers", "console"], active: "layers" },
-  bottom: { tabs: ["laser", "job", "move", "rotary", "history"], active: "laser" },
+  bottom: { tabs: ["laser", "job", "move", "rotary", "files", "history"], active: "laser" },
   floating: [],
   split: 0.82, // the top group gets about four fifths
   width: 380,
@@ -70,7 +74,7 @@ export function sanitize(raw: unknown): DockLayout {
   if (!raw || typeof raw !== "object") return d;
   const r = raw as Partial<DockLayout>;
   const seen = new Set<PaneId>();
-  const ok = (id: unknown): id is PaneId => typeof id === "string" && (id in PANES || /^plugin:[a-z0-9.-]{3,250}:[a-zA-Z0-9-]{1,41}$/.test(id)) && !seen.has(id as PaneId) && !!seen.add(id as PaneId);
+  const ok = (id: unknown): id is PaneId => typeof id === "string" && (id in PANES || id === "files" || /^plugin:[a-z0-9.-]{3,250}:[a-zA-Z0-9-]{1,41}$/.test(id)) && !seen.has(id as PaneId) && !!seen.add(id as PaneId);
   for (const w of ["top", "bottom"] as const) {
     const g = r[w];
     const tabs = Array.isArray(g?.tabs) ? g!.tabs.filter(ok) : [];
@@ -150,6 +154,10 @@ export const saveLayout = () => set(layout);
 /** Panes that are open (docked as a tab or floating), for the View menu ticks. */
 export const openPanes = (d: DockLayout): PaneId[] => paneIds().filter((id) => placeOf(d, id) != null);
 
+/** Whether a pane is currently visible on screen (active tab in its dock group, or floating). */
+export const isPaneVisible = (d: DockLayout, id: PaneId): boolean =>
+  d.top.active === id || d.bottom.active === id || d.floating.some((f) => f.id === id);
+
 /** Where a pane is now. */
 export function placeOf(d: DockLayout, id: PaneId): Where | "float" | null {
   if (d.top.tabs.includes(id)) return "top";
@@ -191,6 +199,13 @@ export const dockPane = (id: PaneId, where: Where, index?: number | null) => upd
   const next = index == null ? undefined : view[where].tabs.filter((x) => x !== id)[index], at = next ? d[where].tabs.filter((x) => x !== id).indexOf(next) : null;
   dockIn(d, id, where, at);
 });
+/** Show or hide the Ruida controller Files panel without losing its saved placement when switching lasers. */
+export function setFilesPaneEnabled(on: boolean) {
+  if (showFilesPane === on) return;
+  showFilesPane = on;
+  view = shown({ ...layout });
+  emit();
+}
 /** The panels of the plugins that are on now. */
 export function setPluginPanes(l: typeof pluginPanes) {
   if (JSON.stringify(l) === JSON.stringify(pluginPanes)) return;

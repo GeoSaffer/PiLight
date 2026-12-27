@@ -604,6 +604,59 @@ fn rotary_turn(state: State<'_, AppState>, session: u64, steps: i64, per_rotatio
     send(&state, session, Cmd::RotaryTurn(steps, per_rotation))
 }
 
+/// Ruida controller memory: list stored files (result arrives as a `ruida-files` event).
+#[tauri::command]
+fn ruida_list_files(state: State<'_, AppState>, session: u64) -> R<()> {
+    send(&state, session, Cmd::ListFiles)
+}
+
+/// Ruida controller memory: calculate estimated run time of stored file `index` (1-indexed).
+#[tauri::command]
+fn ruida_file_calc_time(state: State<'_, AppState>, session: u64, index: u8) -> R<()> {
+    send(&state, session, Cmd::FileCalcTime(index))
+}
+
+#[derive(serde::Deserialize)]
+struct RuidaFileRef {
+    index: u8,
+    name: String,
+}
+
+/// Ruida controller memory: start running stored file `index` (1-indexed) after verifying its name matches.
+#[tauri::command]
+fn ruida_file_start(state: State<'_, AppState>, session: u64, index: u8, name: String) -> R<()> {
+    send(&state, session, Cmd::FileStart(index, name))
+}
+
+/// Ruida controller memory: delete stored file `index` (1-indexed) after verifying its name matches.
+#[tauri::command]
+fn ruida_file_delete(state: State<'_, AppState>, session: u64, index: u8, name: String) -> R<()> {
+    send(&state, session, Cmd::FileDelete(index, name))
+}
+
+/// Ruida controller memory: delete multiple stored files (1-indexed; sorted descending and verified one by one).
+#[tauri::command]
+fn ruida_file_delete_many(state: State<'_, AppState>, session: u64, files: Vec<RuidaFileRef>) -> R<()> {
+    send(&state, session, Cmd::FileDeleteMany(files.into_iter().map(|f| (f.index, f.name)).collect()))
+}
+
+/// Ruida controller memory: store the planned job under a custom (or auto-generated) filename without running it.
+#[tauri::command]
+async fn ruida_store_job(state: State<'_, AppState>, session: u64, doc: Doc, machine: Machine, thickness: f64, name: String, overwrite: bool) -> R<()> {
+    if let Some(why) = pilight_core::plugin::plugin_for(&machine).no_rotary(&machine) {
+        return Err(why);
+    }
+    let images = state.images.clone();
+    let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
+        let store = images.lock().unwrap();
+        let job = pilight_core::plan::plan(&doc, &machine, &store)?;
+        Ok((job, machine))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    send(&state, session, Cmd::StoreNamed(Box::new(job), Box::new(machine), thickness, name, overwrite))
+}
+
 /// xTool V2: move the head over a design point (laser off) and take a close-up with the
 /// head camera; the result arrives as an `xtool-photo` event with camera "near".
 #[tauri::command]
@@ -1753,9 +1806,17 @@ fn set_sim_speed(state: State<AppState>, session: Option<u64>, speed: f64) {
     }
 }
 
-/// The UI tells us which dock panes are open so the View menu can tick them.
+/// The UI tells us which dock panes are open so the View menu can tick them (and whether View ▸ Files should show).
 #[tauri::command]
-fn set_open_panels(app: AppHandle, panes: Vec<String>) {
+fn set_open_panels(app: AppHandle, panes: Vec<String>, show_files: Option<bool>) {
+    if let Some(show) = show_files {
+        let prev = menu::SHOW_FILES_PANEL.swap(show, Ordering::Relaxed);
+        if prev != show {
+            if let Ok(m) = menu::build(&app) {
+                let _ = app.set_menu(m);
+            }
+        }
+    }
     menu::set_open_panes(&app, panes);
 }
 
@@ -2078,6 +2139,12 @@ fn main() {
             find_link,
             laser_prompt_ok,
             rotary_turn,
+            ruida_list_files,
+            ruida_file_calc_time,
+            ruida_file_start,
+            ruida_file_delete,
+            ruida_file_delete_many,
+            ruida_store_job,
             find_network_lasers,
             recorder_start,
             recorder_stop,

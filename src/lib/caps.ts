@@ -123,7 +123,7 @@ export function capsFor(m: M | null | undefined): Caps {
 
 /** What a connection does (by `connKind`): a laser that takes the whole job as a file (Start uploads it first),
  *  whose button resumes a paused job, and over which the driver's tools (Measure, the head camera) work. */
-const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; noPause?: boolean; noJog?: boolean; noHome?: boolean; stopsFrames?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean }> = {
+const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; controlsOnLaser?: boolean; noPause?: boolean; noJog?: boolean; noHome?: boolean; stopsFrames?: boolean; tools?: boolean; autoFocus?: boolean; plannedJob?: boolean; fileList?: boolean }> = {
   "xtool-v2": { upload: true, buttonResumes: true, noJog: true, tools: true, plannedJob: true },
   "xtool-wifi": { upload: true },
   // Aliencell on Wi-Fi: the planned job goes up as an .al file, framed and started on the laser itself; its bed photo
@@ -132,7 +132,7 @@ const LINKS: Record<string, { upload?: boolean; buttonResumes?: boolean; control
   // a WeCreat Lumos on Wi-Fi: the planned job goes up as a file., and its button starts it
   wecreat: { upload: true, plannedJob: true, noJog: true },
   // a Ruida on the network or its USB cable: the planned job goes up as its own file
-  ruida: { upload: true, plannedJob: true, autoFocus: true },
+  ruida: { upload: true, plannedJob: true, autoFocus: true, fileList: true },
   // a TopWisdom on its USB cable: how it's paused, stopped or homed was never recorded (PiLight#152), so only its own
   // buttons do; frames go move by move, so PiLight can end those
   topwisdom: { upload: true, plannedJob: true, controlsOnLaser: true, stopsFrames: true, noHome: true },
@@ -159,6 +159,8 @@ export interface LinkCaps {
   autoFocus: boolean;
   /** Start and Frame hand the session the planned job (it builds the laser's file or moves), not G-code lines */
   plannedJob: boolean;
+  /** The controller supports listing, timing, starting, deleting and naming stored files (Ruida) */
+  fileList: boolean;
   /** PiLight can't move the head over it: no jog or home buttons (the xTool V2 and Aliencell Wi-Fi connections) */
   noJog: boolean;
 }
@@ -180,6 +182,7 @@ export function linkCaps(s: { connKind?: string | null; machine?: Machine | null
     autoFocus: !!l.autoFocus && !!m && capsFor(m).autoFocusSetting && !!m.autoFocus,
     // only on a connection the laser's driver offers (an xTool D can't take the V2's planned job)
     plannedJob: !!l.plannedJob && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
+    fileList: !!l.fileList && !!m && connKindsFor(m).some(([k]) => k === s.connKind),
   };
 }
 

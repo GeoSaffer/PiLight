@@ -41,6 +41,14 @@ pub const MEM_Z: u16 = 0x0441;
 pub const MEM_BED_X: u16 = 0x0026;
 pub const MEM_BED_Y: u16 = 0x0036;
 pub const MEM_CARD: u16 = 0x057E;
+/// Number of files stored in controller memory (`DA 00 04 05`).
+pub const MEM_FILE_COUNT: u16 = 0x0405;
+/// Free/total memory reported before storing a file (`DA 00 04 07`).
+pub const MEM_FILE_FREE: u16 = 0x0407;
+/// Estimated run time (ms) of stored file `index` (1-indexed, verified for 1..=20).
+pub const fn mem_file_time(index: u8) -> u16 {
+    0x0710 + index as u16
+}
 /// Auto focus: the controller moves Z to its focus switch, then to the focus height set in it (named in the public lists).
 pub const FOCUS: [u8; 2] = [0xD8, 0x2E];
 /// Bits of `MEM_STATUS`.
@@ -80,6 +88,49 @@ pub fn key_from_ack(b: u8) -> Option<u8> {
 /// The command that asks for a value.
 pub fn ask(mem: u16) -> [u8; 4] {
     [0xDA, 0x00, (mem >> 8) as u8, mem as u8]
+}
+
+/// Normalize a filename for controller memory: uppercase ASCII (`A-Z`, `0-9`, `-`, `_`), at most 8 chars.
+pub fn sanitize_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(8)
+        .collect();
+    if cleaned.is_empty() { "PILIGHT".into() } else { cleaned }
+}
+
+/// Delete stored file `index` (1-indexed). Repeats the index as two 16-bit big-endian values.
+pub fn cmd_file_delete(index: u8) -> [u8; 6] {
+    [0xE8, 0x00, 0x00, index, 0x00, index]
+}
+
+/// Ask for stored file `index`'s name (1-indexed). Answered with `E8 01 00 <index> <ASCII>\0`.
+pub fn cmd_file_name(index: u8) -> [u8; 4] {
+    [0xE8, 0x01, 0x00, index]
+}
+
+/// Prefix that stores the following `.rd` commands in controller memory under `name`.
+pub fn cmd_file_store(name: &str) -> Vec<u8> {
+    let clean = sanitize_file_name(name);
+    let mut out = Vec::with_capacity(5 + clean.len());
+    out.extend_from_slice(&[0xE8, 0x02, 0xE7, 0x01]);
+    out.extend_from_slice(clean.as_bytes());
+    out.push(0);
+    out
+}
+
+/// Start running stored file `index` (1-indexed).
+pub fn cmd_file_start(index: u8) -> [u8; 4] {
+    [0xE8, 0x03, 0x00, index]
+}
+
+/// Ask the controller to calculate stored file `index`'s estimated run time (1-indexed).
+/// Answered only with ACK; read `mem_file_time(index)` afterwards.
+pub fn cmd_file_calc_time(index: u8) -> [u8; 4] {
+    [0xE8, 0x04, 0x00, index]
 }
 
 fn swap_bits_7_0(b: u8) -> u8 {
@@ -190,5 +241,17 @@ mod tests {
             assert_eq!(guess_magic(bodies.iter().copied()), magic, "magic {magic:#x}");
             assert_eq!(unscramble_all(&packets[0][2..], magic), cmds[0]);
         }
+    }
+
+    #[test]
+    fn file_commands_match_captured_bytes() {
+        assert_eq!(cmd_file_delete(0x0F), [0xE8, 0x00, 0x00, 0x0F, 0x00, 0x0F]);
+        assert_eq!(cmd_file_name(0x01), [0xE8, 0x01, 0x00, 0x01]);
+        assert_eq!(cmd_file_store("prueba"), b"\xe8\x02\xe7\x01PRUEBA\x00".to_vec());
+        assert_eq!(cmd_file_store("mi archivo largo!"), b"\xe8\x02\xe7\x01MIARCHIV\x00".to_vec());
+        assert_eq!(cmd_file_store("   "), b"\xe8\x02\xe7\x01PILIGHT\x00".to_vec());
+        assert_eq!(cmd_file_start(0x0F), [0xE8, 0x03, 0x00, 0x0F]);
+        assert_eq!(cmd_file_calc_time(0x14), [0xE8, 0x04, 0x00, 0x14]);
+        assert_eq!(mem_file_time(0x14), 0x0724);
     }
 }

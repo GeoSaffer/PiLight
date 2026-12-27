@@ -404,6 +404,41 @@ impl Link_ {
         }
     }
 
+    /// Ask for stored file `index`'s name (`E8 01 00 <index>` → `E8 01 00 <index> <ASCII>\0`).
+    fn get_file_name(&mut self, index: u8) -> Result<String, Fail> {
+        self.hush();
+        let q = ruida::cmd_file_name(index);
+        self.send(&q, QUICK)?;
+        let end = Instant::now() + QUICK;
+        let usb = matches!(self.wire, Wire::Usb { .. });
+        let mut got = Vec::new();
+        loop {
+            let d = match self.early.pop() {
+                Some(d) => d,
+                None => self.hear(end.saturating_duration_since(Instant::now()))?.ok_or(Fail::Silent)?,
+            };
+            if usb {
+                got.extend(d);
+                let un = ruida::unscramble_all(&got, self.key);
+                if let Some(at) = un.windows(4).position(|w| w == q) {
+                    let rest = &un[at + 4..];
+                    if let Some(nul) = rest.iter().position(|&b| b == 0) {
+                        return Ok(String::from_utf8_lossy(&rest[..nul]).to_string());
+                    }
+                }
+                continue;
+            }
+            let un = ruida::unscramble_all(&d, self.key);
+            for at in [0, 2] {
+                if un.len() >= at + 5 && un[at..at + 4] == q {
+                    let rest = &un[at + 4..];
+                    let end_idx = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+                    return Ok(String::from_utf8_lossy(&rest[..end_idx]).to_string());
+                }
+            }
+        }
+    }
+
     /// Which key this controller scrambles with: its acknowledgement of "are you there?" shows it.
     fn find_key(&mut self) -> Result<(), String> {
         let mut odd = None;
@@ -791,58 +826,148 @@ impl<R: Runtime> Session<R> for RuidaSession {
     }
 
     fn planned_job(&mut self, h: &Host<R>, job: Box<pilight_core::plan::Job>, m: Box<Machine>, thickness: f64, _task: String) -> Next {
-        let ctx = pilight_core::plugin::JobCtx { thickness, ..Default::default() };
-        let built = match self.not_ready() {
-            Some(why) => Err(why),
-            None => pilight_core::plugin::plugin_for(&m).job_file(&job, &m, &ctx),
-        };
-        let commands = match built {
-            Ok(pilight_core::plugin::JobFile::Upload(b)) => b,
-            r => {
-                upload_event(h.app, "failed", 0);
-                h.alert(r.err().unwrap_or_else(|| "PiLight couldn't build the job.".into()));
-                return Next::Go;
-            }
-        };
-        let est_s = pilight_core::gcode::estimate(&job, &m).time_s;
-        let runs = m.option("jobStart") == "run";
-        self.m = m;
-        // a name of its own each time, so an older job on the controller is never taken for this one
-        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let name = format!("PL{:06}", secs % 1_000_000);
-        let file = if runs {
-            commands
-        } else {
-            let mut f = vec![0xE8, 0x02, 0xE7, 0x01];
-            f.extend(name.bytes());
-            f.push(0);
-            f.extend(commands);
-            f
-        };
-        h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
-        upload_event(h.app, "sending", file.len());
-        let mut quit = false;
-        let sent = self.upload(h, &file, runs, &mut quit);
-        upload_event(h.app, if sent == Ok(true) { "done" } else { "failed" }, 0);
-        match sent {
-            Ok(true) if runs => {
-                h.console("info", "The laser has the job and starts it by itself.".into());
-                self.job = Job::Sent { since: Instant::now(), est_s };
-            }
-            Ok(true) => {
-                h.console("info", format!("The job is stored on the laser as {name} ✓ Choose it under File on the laser's panel and press Start there."));
-                self.job = Job::Stored { name, est_s };
-            }
-            Ok(false) if runs => h.console("info", "Stopped.".into()),
-            Ok(false) => h.console("info", format!("Stopped. The job was already on its way, so the laser has it as {name}; it won't run unless you start it at the panel.")),
-            Err(e) => {
-                h.alert(format!("The job didn't get through: {e}. Don't run it from the panel: delete it there and send it again."));
-                if runs {
-                    self.halt(h);
+        self.upload_planned_job(h, job, m, thickness, None, false)
+    }
+
+    fn store_named(&mut self, h: &Host<R>, job: Box<pilight_core::plan::Job>, m: Box<Machine>, thickness: f64, name: String, overwrite: bool) -> Next {
+        self.upload_planned_job(h, job, m, thickness, Some(name), overwrite)
+    }
+
+    fn list_files(&mut self, h: &Host<R>) {
+        if let Some(why) = self.not_ready() {
+            h.console("error", why.clone());
+            return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(why) });
+        }
+        self.emit_files(h);
+    }
+
+    fn file_calc_time(&mut self, h: &Host<R>, index: u8) {
+        if let Some(why) = self.not_ready() {
+            h.console("error", why.clone());
+            return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(why) });
+        }
+        if index == 0 {
+            return;
+        }
+        self.link.hush();
+        if let Err(e) = self.link.order(&ruida::cmd_file_calc_time(index)) {
+            let msg = format!("Couldn't calculate time: {}.", e.text());
+            h.console("error", msg.clone());
+            return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(msg) });
+        }
+        self.heard = Instant::now();
+        // Wait briefly for the controller to compute the estimate (measured ~360–500 ms on real hardware)
+        let mut ms = 0i64;
+        for wait_ms in [500u64, 1000] {
+            std::thread::sleep(Duration::from_millis(wait_ms));
+            if let Ok(v) = self.link.get(ruida::mem_file_time(index)) {
+                ms = v;
+                if v > 0 {
+                    break;
                 }
             }
         }
-        if quit { Next::Quit } else { Next::Go }
+        if ms > 0 {
+            h.console("info", format!("Calculated run time for file #{index}: {:.3} s.", ms as f64 / 1000.0));
+        }
+        self.emit_files(h);
+    }
+
+    fn file_start(&mut self, h: &Host<R>, index: u8, expected: String) {
+        if let Some(why) = self.not_ready() {
+            return h.alert(why);
+        }
+        if index == 0 {
+            return;
+        }
+        let name = match self.verify_file_name(index, &expected) {
+            Ok(name) => name,
+            Err(msg) => {
+                h.alert(msg.clone());
+                self.emit_files_with_error(h, msg);
+                return;
+            }
+        };
+        let est_s = self.link.get(ruida::mem_file_time(index)).ok().filter(|&v| v > 0).map_or(0.0, |v| v as f64 / 1000.0);
+        self.link.hush();
+        if let Err(e) = self.link.order(&ruida::cmd_file_start(index)) {
+            return h.alert(format!("Couldn't start {name}: {}.", e.text()));
+        }
+        self.heard = Instant::now();
+        h.console("info", format!("Started stored file {name} (#{index})."));
+        self.job = Job::Sent { since: Instant::now(), est_s };
+        self.status(h);
+    }
+
+    fn file_delete(&mut self, h: &Host<R>, index: u8, expected: String) {
+        if let Some(why) = self.not_ready() {
+            h.console("error", why.clone());
+            return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(why) });
+        }
+        if index == 0 {
+            return;
+        }
+        let name = match self.verify_file_name(index, &expected) {
+            Ok(name) => name,
+            Err(msg) => {
+                h.console("error", msg.clone());
+                return self.emit_files_with_error(h, msg);
+            }
+        };
+        self.link.hush();
+        if let Err(e) = self.link.order(&ruida::cmd_file_delete(index)) {
+            let msg = format!("Couldn't delete “{name}” (#{index}): {}.", e.text());
+            h.console("error", msg.clone());
+            return self.emit_files_with_error(h, msg);
+        }
+        self.heard = Instant::now();
+        h.console("info", format!("Deleted stored file “{name}” (#{index})."));
+        // Controller compacts indices after Delete; give it a moment then refresh
+        std::thread::sleep(Duration::from_millis(350));
+        self.emit_files(h);
+    }
+
+    fn file_delete_many(&mut self, h: &Host<R>, mut files: Vec<(u8, String)>) {
+        if let Some(why) = self.not_ready() {
+            h.console("error", why.clone());
+            return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(why) });
+        }
+        // Delete from highest index down so earlier deletions never shift remaining indices
+        files.retain(|(i, _)| *i > 0);
+        files.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        files.dedup_by_key(|(i, _)| *i);
+        if files.is_empty() {
+            return;
+        }
+        let mut deleted = 0usize;
+        for (idx, expected) in files {
+            let name = match self.verify_file_name(idx, &expected) {
+                Ok(name) => name,
+                Err(why) => {
+                    let msg = if deleted > 0 { format!("Deleted {deleted} file(s), then stopped: {why}") } else { why };
+                    h.console("error", msg.clone());
+                    if deleted > 0 {
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    return self.emit_files_with_error(h, msg);
+                }
+            };
+            self.link.hush();
+            if let Err(e) = self.link.order(&ruida::cmd_file_delete(idx)) {
+                let why = format!("Couldn't delete “{name}” (#{idx}): {}.", e.text());
+                let msg = if deleted > 0 { format!("Deleted {deleted} file(s), then stopped: {why}") } else { why };
+                h.console("error", msg.clone());
+                if deleted > 0 {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                return self.emit_files_with_error(h, msg);
+            }
+            self.heard = Instant::now();
+            deleted += 1;
+        }
+        h.console("info", format!("Deleted {deleted} stored file(s)."));
+        std::thread::sleep(Duration::from_millis(350));
+        self.emit_files(h);
     }
 
     fn stop(&mut self, h: &Host<R>) {
@@ -918,6 +1043,168 @@ impl<R: Runtime> Session<R> for RuidaSession {
 }
 
 impl RuidaSession {
+    /// Re-read stored file `index`'s name right before acting on it so a panel change can't start or delete the wrong file.
+    fn verify_file_name(&mut self, index: u8, expected: &str) -> Result<String, String> {
+        let actual = self.link.get_file_name(index).map_err(|e| format!("Couldn't verify file #{index} (“{expected}”): {}.", e.text()))?;
+        self.heard = Instant::now();
+        if !actual.trim().eq_ignore_ascii_case(expected.trim()) {
+            return Err(format!("File #{index} on the controller is now “{actual}”, not “{expected}”. The list has been refreshed."));
+        }
+        Ok(actual)
+    }
+
+    /// Read stored `(index, name)` pairs without querying run times (used for duplicate checks before storing).
+    fn read_file_names(&mut self) -> Result<Vec<(u8, String)>, Fail> {
+        let _ = self.link.get(ruida::MEM_CARD)?;
+        let count = self.link.get(ruida::MEM_FILE_COUNT)?;
+        let n = count.clamp(0, 111) as u8;
+        let mut files = Vec::with_capacity(n as usize);
+        for index in 1..=n {
+            let name = self.link.get_file_name(index)?;
+            files.push((index, name));
+        }
+        self.heard = Instant::now();
+        Ok(files)
+    }
+
+    fn upload_planned_job<R: Runtime>(&mut self, h: &Host<R>, job: Box<pilight_core::plan::Job>, m: Box<Machine>, thickness: f64, store_name: Option<String>, overwrite: bool) -> Next {
+        let ctx = pilight_core::plugin::JobCtx { thickness, ..Default::default() };
+        let built = match self.not_ready() {
+            Some(why) => Err(why),
+            None => pilight_core::plugin::plugin_for(&m).job_file(&job, &m, &ctx),
+        };
+        let commands = match built {
+            Ok(pilight_core::plugin::JobFile::Upload(b)) => b,
+            r => {
+                upload_event(h.app, "failed", 0);
+                h.alert(r.err().unwrap_or_else(|| "PiLight couldn't build the job.".into()));
+                return Next::Go;
+            }
+        };
+        let est_s = pilight_core::gcode::estimate(&job, &m).time_s;
+        let storing_only = store_name.is_some();
+        let runs = !storing_only && m.option("jobStart") == "run";
+        self.m = m;
+        // Custom name (Send with a name), or a unique PLXXXXXX name (Start in panel mode, or Send with an empty field)
+        let explicit = store_name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(ruida::sanitize_file_name);
+        let name = match explicit {
+            Some(target) => {
+                // Ruida stores a duplicate if a file with the same name already exists: check first
+                let existing = match self.read_file_names() {
+                    Ok(list) => list,
+                    Err(e) => {
+                        upload_event(h.app, "failed", 0);
+                        h.alert(format!("Couldn't check existing files on the laser: {}.", e.text()));
+                        return Next::Go;
+                    }
+                };
+                let matches: Vec<u8> = existing.into_iter().filter(|(_, n)| n.trim().eq_ignore_ascii_case(&target)).map(|(i, _)| i).collect();
+                if !matches.is_empty() {
+                    if !overwrite {
+                        super::emit(h.app, "ruida-store", RuidaStoreMsg { state: "exists", name: target });
+                        upload_event(h.app, "failed", 0);
+                        return Next::Go;
+                    }
+                    // Delete matching entries from highest index down before uploading the replacement
+                    for idx in matches.into_iter().rev() {
+                        if let Err(msg) = self.verify_file_name(idx, &target) {
+                            upload_event(h.app, "failed", 0);
+                            h.alert(msg);
+                            return Next::Go;
+                        }
+                        self.link.hush();
+                        if let Err(e) = self.link.order(&ruida::cmd_file_delete(idx)) {
+                            upload_event(h.app, "failed", 0);
+                            h.alert(format!("Couldn't replace existing “{target}” (#{idx}): {}.", e.text()));
+                            return Next::Go;
+                        }
+                        self.heard = Instant::now();
+                    }
+                    h.console("info", format!("Replacing existing “{target}” on the laser…"));
+                    std::thread::sleep(Duration::from_millis(350));
+                }
+                target
+            }
+            None => {
+                let mut secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                if storing_only {
+                    // Ensure auto-generated Send names never collide with an existing file even on rapid consecutive sends
+                    if let Ok(existing) = self.read_file_names() {
+                        while existing.iter().any(|(_, n)| n.trim().eq_ignore_ascii_case(&format!("PL{:06}", secs % 1_000_000))) {
+                            secs += 1;
+                        }
+                    }
+                }
+                format!("PL{:06}", secs % 1_000_000)
+            }
+        };
+        let file = if runs {
+            commands
+        } else {
+            let mut f = ruida::cmd_file_store(&name);
+            f.extend(commands);
+            f
+        };
+        h.console("info", format!("Sending the job ({:.1} KB)…", file.len() as f64 / 1024.0));
+        upload_event(h.app, "sending", file.len());
+        let mut quit = false;
+        let sent = self.upload(h, &file, runs, &mut quit);
+        if sent == Ok(true) && !runs {
+            super::emit(h.app, "ruida-store", RuidaStoreMsg { state: "stored", name: name.clone() });
+        }
+        upload_event(h.app, if sent == Ok(true) { "done" } else { "failed" }, 0);
+        match sent {
+            Ok(true) if runs => {
+                h.console("info", "The laser has the job and starts it by itself.".into());
+                self.job = Job::Sent { since: Instant::now(), est_s };
+            }
+            Ok(true) => {
+                h.console("info", format!("The job is stored on the laser as {name} ✓ Choose it under File on the laser's panel and press Start there."));
+                self.job = Job::Stored { name, est_s };
+            }
+            Ok(false) if runs => h.console("info", "Stopped.".into()),
+            Ok(false) => h.console("info", format!("Stopped. The job was already on its way, so the laser has it as {name}; it won't run unless you start it at the panel.")),
+            Err(e) => {
+                h.alert(format!("The job didn't get through: {e}. Don't run it from the panel: delete it there and send it again."));
+                if runs {
+                    self.halt(h);
+                }
+            }
+        }
+        if quit { Next::Quit } else { Next::Go }
+    }
+
+    fn read_files(&mut self) -> Result<Vec<RuidaFile>, Fail> {
+        let _ = self.link.get(ruida::MEM_CARD)?;
+        let count = self.link.get(ruida::MEM_FILE_COUNT)?;
+        let n = count.clamp(0, 111) as u8;
+        let mut files = Vec::with_capacity(n as usize);
+        for index in 1..=n {
+            let name = self.link.get_file_name(index)?;
+            let time_ms = self.link.get(ruida::mem_file_time(index)).unwrap_or(0).max(0) as u64;
+            files.push(RuidaFile { index, name, time_ms });
+        }
+        self.heard = Instant::now();
+        Ok(files)
+    }
+
+    fn emit_files<R: Runtime>(&mut self, h: &Host<R>) {
+        let msg = match self.read_files() {
+            Ok(files) => RuidaFilesMsg { files: Some(files), error: None },
+            Err(e) => {
+                let text = format!("Couldn't read the laser's files: {}.", e.text());
+                h.console("error", text.clone());
+                RuidaFilesMsg { files: None, error: Some(text) }
+            }
+        };
+        super::emit(h.app, "ruida-files", msg);
+    }
+
+    fn emit_files_with_error<R: Runtime>(&mut self, h: &Host<R>, error: String) {
+        let files = self.read_files().ok();
+        super::emit(h.app, "ruida-files", RuidaFilesMsg { files, error: Some(error) });
+    }
+
     /// Focusing is over once nothing moves: not the head, and not Z, which the "moving" bit may not cover.
     fn follow_focus<R: Runtime>(&mut self, h: &Host<R>) {
         if self.focus.is_none() {

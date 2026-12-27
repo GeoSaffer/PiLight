@@ -14,6 +14,8 @@ use pilight_core::ruida_job::{num5, read, read5, split};
 pub struct State {
     /// files stored, by name
     pub files: Vec<(String, Vec<u8>)>,
+    /// calculated run time (ms) for each file in `files` (0 until `E8 04`)
+    pub file_times: Vec<i64>,
     /// files run, in order
     pub ran: Vec<Vec<u8>>,
     /// realtime commands taken (D8 …, D9 …), unscrambled
@@ -95,6 +97,7 @@ impl State {
                 let (name, data) = self.receiving.take().unwrap();
                 if self.store {
                     self.files.push((name.unwrap_or_default(), data));
+                    self.file_times.push(0);
                 } else {
                     self.run(data, 1.0);
                 }
@@ -105,6 +108,44 @@ impl State {
         if c.starts_with(&[0xE8, 0x02]) {
             self.store = true;
             self.receiving = Some((None, Vec::new()));
+            return None;
+        }
+        if c.starts_with(&[0xE8, 0x00]) && c.len() == 6 {
+            let idx = c[3] as usize;
+            if idx >= 1 && idx <= self.files.len() {
+                self.files.remove(idx - 1);
+                if idx <= self.file_times.len() {
+                    self.file_times.remove(idx - 1);
+                }
+            }
+            return None;
+        }
+        if c.starts_with(&[0xE8, 0x01]) && c.len() == 4 {
+            let idx = c[3] as usize;
+            if let Some((name, _)) = idx.checked_sub(1).and_then(|i| self.files.get(i)) {
+                let mut r = vec![0xE8, 0x01, 0x00, c[3]];
+                r.extend_from_slice(name.as_bytes());
+                r.push(0);
+                return Some(r);
+            }
+            return None;
+        }
+        if c.starts_with(&[0xE8, 0x03]) && c.len() == 4 {
+            let idx = c[3] as usize;
+            if let Some((_, data)) = idx.checked_sub(1).and_then(|i| self.files.get(i)) {
+                let data = data.clone();
+                self.run(data, 1.0);
+            }
+            return None;
+        }
+        if c.starts_with(&[0xE8, 0x04]) && c.len() == 4 {
+            let idx = c[3] as usize;
+            if let Some((_, data)) = idx.checked_sub(1).and_then(|i| self.files.get(i)) {
+                while self.file_times.len() < self.files.len() {
+                    self.file_times.push(0);
+                }
+                self.file_times[idx - 1] = 1000 + (data.len() as i64 * 10);
+            }
             return None;
         }
         if opens_file {
@@ -123,6 +164,12 @@ impl State {
                     MEM_BED_X => (bed.0 * 1000.0) as i64,
                     MEM_BED_Y => (bed.1 * 1000.0) as i64,
                     MEM_CARD => 0x6510_6510,
+                    MEM_FILE_COUNT => self.files.len() as i64,
+                    MEM_FILE_FREE => 97_591_296,
+                    0x0711..=0x077F => {
+                        let idx = (mem - 0x0710) as usize;
+                        idx.checked_sub(1).and_then(|i| self.file_times.get(i)).copied().unwrap_or(0)
+                    }
                     _ => 0,
                 };
                 let mut r = vec![0xDA, 0x01, c[2], c[3]];

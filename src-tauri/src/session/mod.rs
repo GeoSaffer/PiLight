@@ -111,6 +111,18 @@ pub enum Cmd {
     PromptOk,
     /// turn the rotary by this many motor steps (negative: the other way), and its steps per rotation; laser off
     RotaryTurn(i64, f64),
+    /// Ruida controller memory: list stored files (emits `ruida-files`)
+    ListFiles,
+    /// Ruida controller memory: calculate estimated run time of stored file `index` (1-indexed)
+    FileCalcTime(u8),
+    /// Ruida controller memory: start running stored file `index` (1-indexed) after verifying its name matches
+    FileStart(u8, String),
+    /// Ruida controller memory: delete stored file `index` (1-indexed) after verifying its name matches
+    FileDelete(u8, String),
+    /// Ruida controller memory: delete multiple stored files `(index, expected_name)` (session sorts descending and checks each)
+    FileDeleteMany(Vec<(u8, String)>),
+    /// Ruida controller memory: store a planned job under an optional custom filename (`""` = auto `PLXXXXXX`); `overwrite` replaces matching name(s)
+    StoreNamed(Box<pilight_core::plan::Job>, Box<Machine>, f64, String, bool),
     /// xTool V2: move the head (laser off) so the beam is over this point (machine mm,
     /// bed size for limits), then take a close-up with the head camera
     LookAt { x: f64, y: f64, bed_w: f64, bed_h: f64 },
@@ -236,6 +248,15 @@ pub trait Session<R: Runtime = Wry> {
     }
     /// its work area, origin, scale or offset changed (`take_place`), for lasers that say where the head is
     fn place(&mut self, _m: &Machine) {}
+    /// Ruida controller memory file management
+    fn list_files(&mut self, _h: &Host<R>) {}
+    fn file_calc_time(&mut self, _h: &Host<R>, _index: u8) {}
+    fn file_start(&mut self, _h: &Host<R>, _index: u8, _expected: String) {}
+    fn file_delete(&mut self, _h: &Host<R>, _index: u8, _expected: String) {}
+    fn file_delete_many(&mut self, _h: &Host<R>, _files: Vec<(u8, String)>) {}
+    fn store_named(&mut self, _h: &Host<R>, _job: Box<pilight_core::plan::Job>, _m: Box<Machine>, _thickness: f64, _name: String, _overwrite: bool) -> Next {
+        Next::Go
+    }
     fn stop(&mut self, _h: &Host<R>) {}
     /// between commands: send ahead, listen to the laser, keep the link alive. `Quit` when the connection is
     /// lost (the session says why in the Console).
@@ -266,6 +287,12 @@ pub fn run<R: Runtime>(app: &AppHandle<R>, rx: &Receiver<Cmd>, s: &mut dyn Sessi
                 Ok(Cmd::PromptOk) => { s.prompt_ok(&h); Next::Go }
                 Ok(Cmd::RotaryTurn(steps, per)) => { s.rotary_turn(&h, steps, per); Next::Go }
                 Ok(Cmd::Place(m)) => { s.place(&m); Next::Go }
+                Ok(Cmd::ListFiles) => { s.list_files(&h); Next::Go }
+                Ok(Cmd::FileCalcTime(i)) => { s.file_calc_time(&h, i); Next::Go }
+                Ok(Cmd::FileStart(i, name)) => { s.file_start(&h, i, name); Next::Go }
+                Ok(Cmd::FileDelete(i, name)) => { s.file_delete(&h, i, name); Next::Go }
+                Ok(Cmd::FileDeleteMany(v)) => { s.file_delete_many(&h, v); Next::Go }
+                Ok(Cmd::StoreNamed(job, m, thickness, name, overwrite)) => s.store_named(&h, job, m, thickness, name, overwrite),
                 Ok(Cmd::Stop) => { s.stop(&h); Next::Go }
             };
             if next == Next::Quit {
@@ -313,6 +340,28 @@ pub enum MeasureHow {
 pub struct ConsoleMsg {
     pub dir: &'static str,
     pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RuidaFile {
+    pub index: u8,
+    pub name: String,
+    pub time_ms: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuidaFilesMsg {
+    pub files: Option<Vec<RuidaFile>>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuidaStoreMsg {
+    pub state: &'static str,
+    pub name: String,
 }
 
 #[derive(Clone, Serialize, Default)]

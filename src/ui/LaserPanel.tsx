@@ -5,7 +5,7 @@ import { MacroButton } from "./Macros";
 import { focusMacro, takesGcode } from "../lib/macros";
 import { runKey } from "../lib/runOnly";
 import { clearConsole, getState, setSelectedOnly, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser } from "../lib/actions";
+import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser, storeRuidaJob } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { bedUpY } from "../lib/coords";
@@ -13,6 +13,7 @@ import { bedUpY } from "../lib/coords";
 // design points shown with 0,0 at the lower left
 const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? t("{v}, {v2} in", { v: String((x / 25.4).toFixed(2)), v2: String((bedUpY(y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(x.toFixed(1)), v2: String(bedUpY(y).toFixed(1)) }));
 import { CameraRow } from "./CameraRow";
+import { sanitizeRuidaName } from "./RuidaFilesDialog";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, ownJobFile, simulating } from "../lib/connKinds";
@@ -463,6 +464,13 @@ export function JobPane() {
   const sim = useStore(simulating);
   const noFrame = !!machine && capsFor(machine).noFrame && !sim;
   const redDot = !!machine && holdsRedDot(machine);
+  const fileList = useStore((s) => linkCaps(s).fileList);
+  const [jobName, setJobName] = useState("");
+  const sendNamed = async () => {
+    const clean = sanitizeRuidaName(jobName);
+    if (clean !== jobName) setJobName(clean);
+    await storeRuidaJob(clean);
+  };
   return (
       <Section>
         <div className="job-estimate" title={t("How long the job should take on this machine, from its speeds and acceleration")}>
@@ -515,6 +523,26 @@ export function JobPane() {
           )}
           {!onLaser && <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>}
         </div>}
+        {!toFile && fileList && (
+          <div className="job-buttons ruida-send-row">
+            <input
+              className="mono"
+              maxLength={8}
+              value={jobName}
+              onChange={(e) => setJobName(sanitizeRuidaName(e.target.value))}
+              placeholder={t("Auto (PL…)")}
+              title={t("Filename to store in controller memory (max 8 ASCII chars; leave empty for a unique PL… name)")}
+            />
+            <button
+              className="btn"
+              disabled={!connected || running || uploading}
+              onClick={sendNamed}
+              title={t("Send the current job to the controller's memory without starting it")}
+            >
+              {t("Send")}
+            </button>
+          </div>
+        )}
         {!toFile && onLaser && !stopsFrames && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
         {!toFile && stopsFrames && (
           <div className={running ? "warning" : "muted-text"}>

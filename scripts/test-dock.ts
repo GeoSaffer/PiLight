@@ -10,7 +10,7 @@ const kept: Record<string, string> = {};
 // an older version's layout: nothing about a window in it
 kept["pilight.dock"] = JSON.stringify({ top: { tabs: ["layers"], active: "layers" }, bottom: { tabs: ["laser", "job"], active: "job" }, floating: [], split: 0.5, width: 400 });
 
-const { closePane, dockPane, getLayout, dockWidth, openPanes, placeOf, resetLayout, setDetached, setTabsWidth, setWidth, showPane } = await import("../src/lib/dock");
+const { closePane, dockPane, getLayout, dockWidth, isPaneVisible, openPanes, placeOf, resetLayout, setDetached, setFilesPaneEnabled, setTabsWidth, setWidth, showPane } = await import("../src/lib/dock");
 
 let failed = 0;
 let checks = 0;
@@ -69,6 +69,18 @@ closePane("job"); showPane("job");
 check(placeOf(getLayout(), "job") === "bottom", "the Job panel reopens at the bottom");
 showPane("printcut");
 check(placeOf(getLayout(), "printcut") === "top" && getLayout().top.active === "printcut", "Print & Cut opens at the top");
+
+// Ruida-only Files panel: hidden for other lasers, restored in place when enabled
+check(!openPanes(getLayout()).includes("files") && placeOf(getLayout(), "files") === null, "Files pane is hidden on non-Ruida lasers");
+setFilesPaneEnabled(true);
+check(openPanes(getLayout()).includes("files") && placeOf(getLayout(), "files") === "bottom", "Files pane appears for Ruida lasers");
+check(!isPaneVisible(getLayout(), "files"), "Files pane is not visible while another tab is active");
+showPane("files");
+check(isPaneVisible(getLayout(), "files"), "Files pane becomes visible when activated");
+setFilesPaneEnabled(false);
+check(!openPanes(getLayout()).includes("files") && !isPaneVisible(getLayout(), "files"), "switching away from Ruida hides Files pane again");
+setFilesPaneEnabled(true);
+check(openPanes(getLayout()).includes("files"), "switching back to Ruida restores Files pane");
 
 console.log(failed ? `${failed} of ${checks} dock checks failed` : `${checks} dock checks passed`);
 process.exit(failed ? 1 : 0);
