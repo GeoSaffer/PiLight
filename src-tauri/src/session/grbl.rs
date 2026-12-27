@@ -57,6 +57,7 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         off_to_home: false,
         lost: false,
         state: String::new(),
+        work_zero: [0.0; 2],
     };
     // its job was cut off when the connection was lost: the beam may be on this moment, and half a line waiting
     if CUT_OFF.lock().is_ok_and(|mut c| c.remove(&s.machine.id)) {
@@ -120,6 +121,8 @@ struct Grbl {
     lost: bool,
     /// GRBL's state as last reported
     state: String,
+    /// how far its work zero (G54, G92) is from machine zero; GRBL adds it to a report now and then
+    work_zero: [f64; 2],
 }
 
 /// Lasers (`Machine::id`) whose connection was lost during a job. GRBL carries on with the lines it has, and then stands
@@ -193,6 +196,9 @@ impl Grbl {
 }
 
 impl<R: Runtime> Session<R> for Grbl {
+    fn place(&mut self, m: &Machine) {
+        super::take_place(&mut self.machine, m);
+    }
     fn line(&mut self, _h: &Host<R>, line: String) {
         self.manual.push_back(line);
     }
@@ -394,6 +400,13 @@ impl<R: Runtime> Session<R> for Grbl {
             } else if line.starts_with('<') {
                 if let Some(mut st) = parse_status(&line, &self.machine) {
                     self.answered = true;
+                    // jobs are placed from the work zero, so the head is too (PiLight#238)
+                    self.work_zero = work_zero(&line).unwrap_or(self.work_zero);
+                    if line.contains("MPos:") && self.work_zero != [0.0; 2] {
+                        st.mx -= self.work_zero[0];
+                        st.my -= self.work_zero[1];
+                        (st.x, st.y) = self.machine.to_design(st.mx, st.my);
+                    }
                     self.state = st.state.clone();
                     self.overrides = st.overrides.or(self.overrides);
                     st.overrides = self.overrides;
@@ -539,6 +552,13 @@ impl<R: Runtime> Session<R> for Grbl {
 /// The states GRBL 1.1 (and 0.9) begin a status report with.
 const GRBL_STATES: &[&str] = &["Idle", "Run", "Hold", "Jog", "Alarm", "Door", "Check", "Home", "Sleep"];
 
+/// Where the work zero is in machine coordinates, from a report that says so ("WCO:0.000,-225.000,0.000")
+fn work_zero(line: &str) -> Option<[f64; 2]> {
+    let v = line.trim_end_matches('>').split('|').find_map(|p| p.strip_prefix("WCO:"))?;
+    let mut n = v.split(',').map(|x| x.parse::<f64>());
+    Some([n.next()?.ok()?, n.next()?.ok()?])
+}
+
 pub(crate) fn parse_status(line: &str, m: &Machine) -> Option<Status> {
     let body = line.trim_start_matches('<').trim_end_matches('>');
     let mut parts = body.split('|');
@@ -644,6 +664,8 @@ mod status_tests {
             assert_eq!(parse_status(line, &m).unwrap().state, state, "{line}");
         }
         assert!(parse_status("<>", &m).is_none());
+        assert_eq!(work_zero("<Idle|MPos:3.000,-3.000,0.000|FS:0,0|WCO:0.000,-225.000,0.000>"), Some([0.0, -225.0]));
+        assert_eq!(work_zero("<Idle|MPos:3.000,-3.000,0.000|FS:0,0>"), None);
     }
 }
 

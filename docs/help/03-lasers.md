@@ -335,7 +335,8 @@ shows the manufacturer's value; press it to go back to that. When a newer device
 
 ### Work area
 
-- **Width** and **Height**: the area the laser can reach. Designs outside it can't burn.
+- **Width** and **Height**: the area the laser can reach. Designs outside it can't burn. PiLight takes the size a GRBL
+  laser reports when it connects, until you type your own here. **Read from controller ($$)** goes back to the laser's.
 - **Origin (where X0 Y0 is)**: the corner the controller counts from: **Rear left**, **Rear right**, **Front left**
   or **Center**. If designs burn mirrored or in the wrong place, check this first.
 - **Scale X** and **Scale Y** (gantry lasers): if the laser burns sizes wrong, this stretches everything it does. A

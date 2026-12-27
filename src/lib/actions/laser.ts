@@ -215,11 +215,12 @@ async function syncFromController(session: number) {
     if (!Object.keys(d).length) continue;
     const m = getState().machine;
     if (!m || m.id !== m0.id) return;
-    const { patch, changed } = controllerChanges(m, d);
+    const { patch, changed, kept } = controllerChanges(m, d);
     if (Object.keys(patch).length) patchMachine(patch);
     if (changed.length) {
       log({ dir: "info", text: t("Updated from the laser: {v}.", { v: String(changed.join(", ")) }) });
     }
+    if (kept) log({ dir: "info", text: kept });
     // GRBL lasers home here, once PiLight knows whether the laser has homing ($22) switched on
     if (fresh()) unlockAndHome();
     return;

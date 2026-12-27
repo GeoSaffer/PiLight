@@ -3371,6 +3371,7 @@
  "The laser is still running a job. Stop it or wait for it to finish.",
  "The laser needs you",
  "The laser reports an alarm",
+ "The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.",
  "The laser these settings were tuned on (Any laser = they suit every laser)",
  "The laser's cameras",
  "The laser's own",

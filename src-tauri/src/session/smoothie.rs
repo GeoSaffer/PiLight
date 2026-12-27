@@ -356,6 +356,9 @@ impl SmoothieSession {
 }
 
 impl<R: Runtime> Session<R> for SmoothieSession {
+    fn place(&mut self, m: &Machine) {
+        super::take_place(&mut self.machine, m);
+    }
     fn line(&mut self, h: &Host<R>, line: String) {
         let l = line.trim();
         // anything between the lines of a job would move the head from under it

@@ -3371,6 +3371,7 @@
  "The laser is still running a job. Stop it or wait for it to finish.": "El láser aún está ejecutando un trabajo. Detenlo o espera a que termine.",
  "The laser needs you": "El láser te necesita",
  "The laser reports an alarm": "El láser informa de una alarma",
+ "The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.": "El láser indica un área de trabajo de {v} × {v2} mm. PiLight mantiene los {v3} × {v4} mm de Ajustes del dispositivo.",
  "The laser these settings were tuned on (Any laser = they suit every laser)": "El láser en el que se ajustaron (Cualquier láser = valen para todos)",
  "The laser's cameras": "Las cámaras del láser",
  "The laser's own": "La propia del láser",

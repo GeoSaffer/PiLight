@@ -248,6 +248,9 @@ impl Topwisdom {
 }
 
 impl<R: Runtime> Session<R> for Topwisdom {
+    fn place(&mut self, m: &Machine) {
+        super::take_place(&mut self.m, m);
+    }
     fn line(&mut self, h: &Host<R>, l: String) {
         let l = l.trim().to_uppercase();
         if l == "$H" {

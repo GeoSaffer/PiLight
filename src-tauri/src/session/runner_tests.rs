@@ -808,3 +808,33 @@ fn a_beam_found_on_is_reset_once() {
     t.join().unwrap();
     assert_eq!(written.lock().unwrap().iter().filter(|b| **b == 0x18).count(), 1);
 }
+
+/// The head is shown from the laser's work zero, where jobs are placed from, and a changed origin counts at once
+/// (PiLight#238).
+#[test]
+fn the_head_follows_the_work_zero_and_a_changed_origin() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-status"]);
+    let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100,"maxRate":6000,"origin":"rearLeft"}"#).unwrap();
+    let front: Machine = serde_json::from_str(r#"{"bedW":90,"bedH":90,"maxRate":6000,"origin":"frontLeft"}"#).unwrap();
+    let speed = Arc::new(AtomicU64::new(1.0f64.to_bits()));
+    let link: Box<dyn Link> = Box::new(crate::link::VirtualLink::new(100.0, 100.0, 6000.0, speed, Box::new(|_| {})));
+    let (tx, rx) = channel();
+    let h2 = h.clone();
+    let t = std::thread::spawn(move || run_grbl(h2, link, machine, rx, Flow::grbl()));
+    let at = |x: f64, y: f64| {
+        wait_for(&log, |ev| {
+            let last = ev.iter().rev().find(|(n, _)| n == "laser-status").and_then(|(_, p)| serde_json::from_str::<serde_json::Value>(p).ok());
+            last.map(|s| s["data"].clone()).is_some_and(|s| (s["x"].as_f64().unwrap_or(-1.0) - x).abs() < 0.01 && (s["y"].as_f64().unwrap_or(-1.0) - y).abs() < 0.01)
+        })
+    };
+    tx.send(Cmd::Line("$J=G91 G21 X30 Y20 F6000".into())).unwrap();
+    assert!(at(30.0, 20.0));
+    tx.send(Cmd::Place(Box::new(front))).unwrap();
+    assert!(at(30.0, 70.0), "front left, 90 mm deep: 20 mm from the front");
+    tx.send(Cmd::Line("G92 X10 Y5".into())).unwrap();
+    assert!(at(10.0, 85.0), "the work zero moved: a job's X10 Y5 is here");
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+}

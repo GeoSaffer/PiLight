@@ -311,8 +311,8 @@ function MotionPage({ m, up }: DeviceTabProps) {
         <section>
           <h3>{t("Work area")}</h3>
           <div className="grid2">
-            <Num label={t("Width")} unit="mm" value={m.bedW} min={1} step={10} onChange={(bedW) => up({ bedW })} />
-            <Num label={t("Height")} unit="mm" value={m.bedH} min={1} step={10} onChange={(bedH) => up({ bedH })} />
+            <Num label={t("Width")} unit="mm" value={m.bedW} min={1} step={10} onChange={(bedW) => up({ bedW, bedChosen: true })} />
+            <Num label={t("Height")} unit="mm" value={m.bedH} min={1} step={10} onChange={(bedH) => up({ bedH, bedChosen: true })} />
           </div>
           <div className="field">
             <span className="field-label">{t("Origin (where X0 Y0 is)")}</span>
@@ -534,7 +534,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
       if (!r.found.length) {
         setNotes([t("The controller didn't report any settings. Is it a GRBL controller, and idle?")]);
       } else {
-        up(r.patch);
+        up({ ...r.patch, bedChosen: undefined });
         setNotes([`Read ${r.found.join(", ")}.`, ...r.warnings]);
       }
     } catch (e) {

@@ -6,11 +6,12 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
 import { anchorPoint } from "../anchor";
-import { addItems, commit, finishEdit, getState, layerFor, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectedItems, setState, toast, updateItems } from "../store";
 import { isPathText } from "../pathText";
 import { takeTextOffPath } from "./text";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
+import { freeLayerColor, normColor } from "../layerColors";
 import { autoGroupId, freshGroups, isIn, noGroups, objectsOf, pathTo, popGroup, pushGroup, takeOut, unitOf } from "../groups";
 import { imageCache } from "./importing";
 
@@ -35,6 +36,8 @@ export function duplicateSelection() {
 }
 
 let clipboard: Item[] = [];
+/** The layers what's in the clipboard was on */
+let clipLayers: Layer[] = [];
 /** Is there anything to paste? (for menus) */
 export const pasteHasContent = () => clipboard.length > 0;
 
@@ -53,7 +56,29 @@ export function moveSelectionToLayer(layerId: string) {
 }
 export function copySelection() {
   clipboard = selectedItems().map((i) => structuredClone(takeOut(i)));
+  const on = new Set(clipboard.map((i) => i.layerId));
+  clipLayers = getState().doc.layers.filter((l) => on.has(l.id));
   lastPaste = null;
+}
+/** The copied layers in the design being pasted into, another tab's or page's (PiLight#225): the same one, else one of its
+ *  color and type, which keeps its own settings there, else it comes along with its settings. */
+function layersHere(items: Item[]): { items: Item[]; layers: Layer[] } {
+  let { layers } = getState().doc;
+  const to = new Map<string, string>();
+  for (const l of clipLayers) {
+    if (layers.some((x) => x.id === l.id)) continue;
+    let on = layers.find((x) => normColor(x.color) === normColor(l.color) && x.mode === l.mode && !x.hidden && !x.locked);
+    if (!on) {
+      const { id: _id, name, ...settings } = structuredClone(l), n = layers.length;
+      // "Layer 02" there can be another one here: a name of your own stays
+      const taken = layers.some((x) => x.name === name) && Array.from({ length: 100 }, (_, i) => layerName(i)).includes(name);
+      // (a new color for it isn't one the others bring)
+      on = makeLayer(n, { ...settings, ...(taken ? {} : { name }), color: freeLayerColor([...layers, ...clipLayers.filter((x) => x !== l)], l.color) });
+      layers = [...layers, on];
+    }
+    to.set(l.id, on.id);
+  }
+  return { layers, items: to.size ? items.map((i) => (to.has(i.layerId) ? { ...i, layerId: to.get(i.layerId)! } : i)) : items };
 }
 /** Where the pointer is on the design, for Paste; null when it isn't over it. Set by the canvas. */
 let pointer: () => Pt | null = () => null;
@@ -77,10 +102,11 @@ export function pasteClipboard(at: Pt | null = pointer()) {
     dx = at.x - (b.minX + b.maxX) / 2 + 5 * n;
     dy = at.y - (b.minY + b.maxY) / 2 + 5 * n;
   }
-  const items = cloneWithNewGroups(clipboard, dx, dy);
+  const { items, layers } = layersHere(cloneWithNewGroups(clipboard, dx, dy));
   lastPaste = at && b ? { at, n, id: items[0].id } : null;
   clipboard = items.map((i) => structuredClone(i));
-  addItems(items);
+  clipLayers = layers.filter((l) => items.some((i) => i.layerId === l.id));
+  addItems(items, layers);
 }
 
 export function align(how: string) {

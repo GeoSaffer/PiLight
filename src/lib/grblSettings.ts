@@ -52,13 +52,17 @@ export function machineFromDollars(d: Record<number, number>): GrblReading {
 
 /** What the connected controller says that differs from the laser's saved settings: the controller describes the
  *  real machine, so these replace the saved ones (on connect, without asking; the user, 2026-12-05). Only what the
- *  controller reports is touched. `changed` lists them in words (speeds in mm/s, as people read them). */
-export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "axisAccel" | "sMax" | "homeOnConnect" | "homeChosen">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
+ *  controller reports is touched, and a work area typed in Device Settings stays (`kept` says so). `changed` lists them in words (speeds in mm/s, as people read them). */
+export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "axisAccel" | "sMax" | "homeOnConnect" | "homeChosen" | "bedChosen">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[]; kept?: string } {
   const r = machineFromDollars(d).patch;
   const patch: Partial<Machine> = {};
   const changed: string[] = [];
   const differs = (a: number | undefined, b: number | undefined) => a !== undefined && a > 0 && Math.abs(a - (b ?? 0)) > 1e-6 * Math.max(1, a);
-  if (differs(r.bedW, m.bedW) || differs(r.bedH, m.bedH)) {
+  let kept: string | undefined;
+  const area = differs(r.bedW, m.bedW) || differs(r.bedH, m.bedH);
+  // typed in Device Settings: that stays (PiLight#238)
+  if (area && m.bedChosen) kept = t("The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.", { v: String(r.bedW), v2: String(r.bedH), v3: String(m.bedW), v4: String(m.bedH) });
+  else if (area) {
     patch.bedW = r.bedW; patch.bedH = r.bedH;
     changed.push(t("work area {bedW} × {bedH} mm", { bedW: String(r.bedW), bedH: String(r.bedH) }));
   }
@@ -79,5 +83,5 @@ export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" |
       changed.push(home ? t("homes when connected (it has homing switched on)") : t("doesn't home when connected (homing is off on the laser)"));
     }
   }
-  return { patch, changed };
+  return { patch, changed, kept };
 }

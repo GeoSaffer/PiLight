@@ -1683,6 +1683,12 @@ fn send_line(state: State<AppState>, session: u64, line: String) -> R<()> {
     send(&state, session, Cmd::Line(line))
 }
 
+/// The connected laser's work area, origin, scale or offset changed in Device Settings.
+#[tauri::command]
+fn laser_place(state: State<AppState>, session: u64, machine: Machine) -> R<()> {
+    send(&state, session, Cmd::Place(Box::new(machine)))
+}
+
 #[tauri::command]
 fn realtime(state: State<AppState>, session: u64, byte: u8) -> R<()> {
     send(&state, session, Cmd::Realtime(byte))
@@ -2085,6 +2091,7 @@ fn main() {
             connect,
             disconnect,
             send_line,
+            laser_place,
             realtime,
             start_job,
             frame_job,

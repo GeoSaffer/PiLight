@@ -3371,6 +3371,7 @@
  "The laser is still running a job. Stop it or wait for it to finish.": "Лазер всё ещё выполняет задание. Остановите его или дождитесь завершения.",
  "The laser needs you": "Лазеру требуется ваше внимание",
  "The laser reports an alarm": "Лазер сообщает об аварии",
+ "The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.": "Лазер сообщает рабочую область {v} × {v2} мм. PiLight оставляет {v3} × {v4} мм из окна «Настройки устройства».",
  "The laser these settings were tuned on (Any laser = they suit every laser)": "Лазер, для которого были настроены эти параметры (Любой лазер = подходят для любого лазера)",
  "The laser's cameras": "Камеры лазера",
  "The laser's own": "Собственное лазера",

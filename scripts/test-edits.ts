@@ -918,6 +918,26 @@ function check(ok: unknown, what: string) {
       const b = unionBox(getState().selection.map(it))!;
       check(Math.abs((b.minX + b.maxX) / 2 - 100) < 1e-6 && Math.abs((b.minY + b.maxY) / 2 - 100) < 1e-6 && getState().selection.length === 4, "several pasted keep their places round the pointer");
     }
+    // pasted into another design: onto its layer of that color and type, or the layer comes along (PiLight#225)
+    {
+      const L = (id: string, name: string, color: string, mode: "line" | "fill", over = {}) => S.makeLayer(0, { id, name, color, mode, ...over });
+      const sqOn = (id: string, layerId: string) => ({ ...sq(id, 0), layerId }) as any;
+      const go = (layers: any[], items: any[]) => setState({ inGroup: null, selection: items.map((i) => i.id), doc: { layers, items } as any });
+      const from = [L("a1", "Layer 01", "#ff0000", "line", { speed: 5 }), L("a2", "Layer 02", "#00aa00", "fill", { speed: 77 }), L("a3", "Fine lines", "#0000ff", "line", { speed: 9 })];
+      go(from, [sqOn("p", "a1"), sqOn("q", "a2"), sqOn("r", "a3")]); A.copySelection();
+      go([L("b1", "Layer 01", "#FF0000", "line", { speed: 20 }), L("b2", "Layer 02", "#00aa00", "line")], []); A.pasteClipboard();
+      let d = getState().doc; const lay = (k: number) => d.layers.find((l) => l.id === d.items[k].layerId)!;
+      check(lay(0).id === "b1" && lay(0).speed === 20, "another design: its layer of the same color and type");
+      check(d.layers.length === 4 && lay(1).mode === "fill" && lay(1).speed === 77 && lay(1).color !== "#00aa00" && lay(1).name === "Layer 03", `a layer of another type has the color: a new one (${lay(1).name}, ${lay(1).color})`);
+      check(lay(2).name === "Fine lines" && lay(2).color === "#0000ff" && lay(2).speed === 9 && lay(2).id !== "a3", "no such layer: it comes along with its settings");
+      A.pasteClipboard(); d = getState().doc;
+      check(d.items.length === 6 && d.layers.length === 4 && d.items[3].layerId === d.items[0].layerId && d.items[5].layerId === d.items[2].layerId, "pasted again: no more layers");
+      S.undo(); S.undo(); check(getState().doc.layers.length === 2 && !getState().doc.items.length, "one Undo takes the layers back with what was pasted");
+      go(from, []); A.pasteClipboard(); d = getState().doc;
+      check(d.layers.length === 4 && lay(0).id === "a1" && lay(2).id === "a3", "and back where it came from");
+      go([L("b1", "Layer 01", "#ff0000", "line", { locked: true })], []); A.pasteClipboard(); d = getState().doc;
+      check(d.items.every((i) => i.layerId !== "b1"), "never onto a locked layer");
+    }
     // the group goes away
     fresh(); A.enterGroup("g1"); A.enterGroup("g2"); setState({ selection: ["c", "d"] }); A.deleteSelection();
     check(getState().inGroup === "g1", "an emptied group is left for the one round it");
@@ -1689,6 +1709,11 @@ function check(ok: unknown, what: string) {
     check(!Object.keys(controllerChanges({ ...m, ...patch }, d).patch).length, "and nothing changes the next time");
     const same = parseDollars(["$120=240", "$121=240"]);
     check(!Object.keys(controllerChanges(m, same).patch).length, "one acceleration for both: nothing to add");
+    // a work area typed in Device Settings stays (PiLight#238)
+    const big = parseDollars(["$130=240.000", "$131=240.000"]);
+    check(controllerChanges(m, big).patch.bedW === 240, "the laser's own work area is taken");
+    const mine = controllerChanges({ ...m, bedW: 225, bedH: 225, bedChosen: true }, big);
+    check(!("bedW" in mine.patch) && !("bedH" in mine.patch) && !mine.changed.length && /240.*225/.test(mine.kept ?? ""), `one typed by hand stays (${mine.kept})`);
     const back = controllerChanges({ ...m, ...patch }, same);
     check(back.patch.axisAccel?.join() === "240,240" && !back.changed.length, "made the same later: kept without a word");
   }

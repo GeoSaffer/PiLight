@@ -3371,6 +3371,7 @@
  "The laser is still running a job. Stop it or wait for it to finish.": "Laser ajaa vielä työtä. Pysäytä se tai odota, että se valmistuu.",
  "The laser needs you": "Laser tarvitsee sinua",
  "The laser reports an alarm": "Laser ilmoittaa hälytyksestä",
+ "The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.": "Laser ilmoittaa työalueekseen {v} × {v2} mm. PiLight käyttää edelleen kokoa {v3} × {v4} mm (Laiteasetukset).",
  "The laser these settings were tuned on (Any laser = they suit every laser)": "Laser, jolla nämä asetukset haettiin (Mikä tahansa laser = ne sopivat kaikille lasereille)",
  "The laser's cameras": "Laserin kamerat",
  "The laser's own": "Laserin oma",

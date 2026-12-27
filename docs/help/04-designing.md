@@ -874,6 +874,8 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
 - **Cut**, **Copy** and **Paste** (**⌘X**, **⌘C**, **⌘V**; Ctrl+X, Ctrl+C, Ctrl+V). What you paste lands with its
   middle at the mouse pointer, or where you right-clicked. With the pointer away from the design, as when you use the
   Edit menu or the toolbar button, it lands a little below and to the right of the original.
+  You can also paste on another page or in another laser tab: objects go on the layer with the same color and type
+  there, and if there isn't one, their layer comes along with its settings.
 - **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
 
 Copies of grouped objects get groups of their own, so they never join the originals' groups.

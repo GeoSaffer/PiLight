@@ -117,8 +117,16 @@ pub enum Cmd {
     /// xTool V2: red-dot survey — put the dot at each design point (mm) and
     /// look for it near the expected image position (px): (x, y, img_x, img_y)
     LearnCamera(Box<Machine>, Vec<(f64, f64, f64, f64)>),
+    /// the work area, origin, scale or offset was changed in Device Settings: where the head is shown goes by them at once
+    Place(Box<Machine>),
     Stop,
     Disconnect,
+}
+
+/// A connected laser takes a changed work area, origin, scale and offset; the rest of its settings stay until it reconnects.
+pub(crate) fn take_place(m: &mut Machine, new: &Machine) {
+    (m.bed_w, m.bed_h, m.origin) = (new.bed_w, new.bed_h, new.origin);
+    (m.scale_x_pct, m.scale_y_pct, m.offset_x, m.offset_y) = (new.scale_x_pct, new.scale_y_pct, new.offset_x, new.offset_y);
 }
 
 /// What the runner does after a command or a poll: carry on, or end the connection ("Disconnected.").
@@ -226,6 +234,8 @@ pub trait Session<R: Runtime = Wry> {
     fn rotary_turn(&mut self, h: &Host<R>, _steps: i64, _per_rotation: f64) {
         h.console("error", "PiLight can't turn this laser's rotary by itself.".into());
     }
+    /// its work area, origin, scale or offset changed (`take_place`), for lasers that say where the head is
+    fn place(&mut self, _m: &Machine) {}
     fn stop(&mut self, _h: &Host<R>) {}
     /// between commands: send ahead, listen to the laser, keep the link alive. `Quit` when the connection is
     /// lost (the session says why in the Console).
@@ -255,6 +265,7 @@ pub fn run<R: Runtime>(app: &AppHandle<R>, rx: &Receiver<Cmd>, s: &mut dyn Sessi
                 Ok(Cmd::LearnCamera(m, points)) => { s.learn_camera(&h, m, points); Next::Go }
                 Ok(Cmd::PromptOk) => { s.prompt_ok(&h); Next::Go }
                 Ok(Cmd::RotaryTurn(steps, per)) => { s.rotary_turn(&h, steps, per); Next::Go }
+                Ok(Cmd::Place(m)) => { s.place(&m); Next::Go }
                 Ok(Cmd::Stop) => { s.stop(&h); Next::Go }
             };
             if next == Next::Quit {

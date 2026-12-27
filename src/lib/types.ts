@@ -498,6 +498,8 @@ export interface Machine {
   homeOnConnect?: boolean;
   /** "Home when connected" was set by hand in Device Settings: the laser's own $22 no longer changes it. */
   homeChosen?: boolean;
+  /** The work area was typed in Device Settings: the laser's own $130 and $131 no longer change it (PiLight#238). */
+  bedChosen?: boolean;
   /** a virtual laser added before any laser could be simulated (until 2026-12-12): it can only be simulated */
   virtualLaser?: boolean;
   /** how PiLight connects to it by default; editable in the Laser panel */

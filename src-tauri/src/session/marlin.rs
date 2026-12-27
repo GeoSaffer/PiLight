@@ -508,6 +508,9 @@ fn position(line: &str) -> Option<[f64; 3]> {
 }
 
 impl<R: Runtime> Session<R> for MarlinSession {
+    fn place(&mut self, m: &Machine) {
+        super::take_place(&mut self.machine, m);
+    }
     fn line(&mut self, h: &Host<R>, line: String) {
         let l = line.trim();
         // a job is lines one after another: anything between them would move the head or the beam from under it, and there's

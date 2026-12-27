@@ -3371,6 +3371,7 @@
  "The laser is still running a job. Stop it or wait for it to finish.": "Lasern kör fortfarande ett jobb. Stoppa det eller vänta tills det är klart.",
  "The laser needs you": "Lasern behöver dig",
  "The laser reports an alarm": "Lasern rapporterar ett larm",
+ "The laser says its work area is {v} × {v2} mm. PiLight keeps the {v3} × {v4} mm from Device Settings.": "Lasern anger arbetsytan {v} × {v2} mm. PiLight behåller {v3} × {v4} mm från Enhetsinställningar.",
  "The laser these settings were tuned on (Any laser = they suit every laser)": "Lasern som inställningarna togs fram på (Valfri laser = de passar alla lasrar)",
  "The laser's cameras": "Laserns kameror",
  "The laser's own": "Laserns egen",
