@@ -63,6 +63,7 @@ export function Num(props: NumProps) {
     <span className="unit-pick" onClick={(e) => e.preventDefault()}>
       <PopSelect
         className="unit"
+        tabIndex={-1}
         value={unitLabel(props.unit, u, su)!}
         options={choices.map((c) => ({ value: c, label: c, detail: c === usual ? t("default") : undefined }))}
         onChange={(c) => setFieldUnit(props.pick!, c === usual ? null : c)}
@@ -307,6 +308,7 @@ export function PopSelect(props: {
   disabled?: boolean;
   /** extra class on the button ("auto" = as wide as its text, for toolbars; "grow" in a row; "unit" = bare text, no arrow) */
   className?: string;
+  tabIndex?: number;
 }) {
   const [open, setOpen] = useState(false);
   const win = useWin();
@@ -358,6 +360,7 @@ export function PopSelect(props: {
     <button
       ref={btn}
       type="button"
+      tabIndex={props.tabIndex}
       className={`pop-select${props.className ? " " + props.className : ""}`}
       title={props.hint}
       disabled={props.disabled}
