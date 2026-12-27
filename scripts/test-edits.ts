@@ -1530,6 +1530,11 @@ function check(ok: unknown, what: string) {
     const end = St.getState().doc;
     const asked = { running: false, before: start, after: end, tab: St.getState().tabId } as any;
     check(A.canUndoAsk(asked, St.getState()) && !A.canUndoAsk({ ...asked, tab: "other" }, St.getState()) && !A.canUndoAsk({ ...asked, after: start }, St.getState()), "Undo is there when the request changed something");
+    St.joinUndo(start);
+    St.undo();
+    check(St.getState().doc === start, "what one button of a plugin did is one Undo");
+    St.redo();
+    check(St.getState().doc === end, "and one Redo");
     check(St.undoTo(start) && St.getState().doc === start && !A.canUndoAsk(asked, St.getState()), "one Undo takes all of it back");
     check(!St.undoTo({ ...start }) && St.getState().doc === start, "and nothing happens when that design is gone");
     St.redo(); St.redo();

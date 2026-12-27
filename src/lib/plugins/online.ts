@@ -1,5 +1,6 @@
 // PiLight's list of plugins (the Plugins window ▸ Browse), after the registry (registry_stub.rs) has checked its signature: what's in it, and
 // which plugins PiLight has turned off.
+import { language } from "../i18n";
 import { newer } from "../pidev/load";
 import { cleanIcon, type PluginIcon } from "./icon";
 import { PERMISSIONS, type Permission } from "./manifest";
@@ -32,7 +33,7 @@ export function readList(v: any): PluginList {
     plugins: (Array.isArray(v?.plugins) ? v.plugins : []).filter((p: any) => typeof p?.id === "string" && typeof p.version === "string").map((p: any): Listed => {
       const icon = typeof p.icon === "string" ? cleanIcon(p.icon) : null;
       return {
-        id: p.id, name: text(p.name, 40), version: p.version, api: Number(p.api) || 0, publisher: text(p.publisher, 60), description: text(p.description, 300), size: Number(p.size) || 0,
+        id: p.id, name: text(p.name, 40), version: p.version, api: Number(p.api) || 0, publisher: text(p.publisher, 60), description: text(p.described?.[language()], 300) || text(p.description, 300), size: Number(p.size) || 0,
         permissions: (Array.isArray(p.permissions) ? p.permissions : []).filter((x: any) => Object.prototype.hasOwnProperty.call(PERMISSIONS, x)), icon: typeof icon === "string" ? null : icon,
       };
     }),

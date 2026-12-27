@@ -423,22 +423,24 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   ask: () => <AskBar />,
 };
 
-/** A toolbar's own buttons, then plugins' (the Plugins window) */
-function Bar({ id }: { id: ToolbarId }) {
-  const added = buttonsFor(usePlugins(), id);
+/** The buttons plugins put in a place, after `before` if there are any. `pressed`: called as well */
+export function PluginButtons({ bar, className, size, before, pressed }: { bar: string; className?: string; size?: number; before?: ReactNode; pressed?: () => void }) {
+  const added = buttonsFor(usePlugins(), bar);
   const some = useStore((s) => s.selection.length > 0);
   return (
     <>
-      {BODY[id]()}
-      {added.length > 0 && id !== "plugins" && <span className="tb-sep" />}
+      {added.length > 0 && before}
       {added.map((b, i) => (
-        <button key={b.id + i} className="tb-btn" title={b.plugin ? `${b.title} (${b.plugin})` : b.title} disabled={b.command.needs === "selection" && !some} onClick={() => handleMenu(b.id)}>
-          <PluginIcon icon={b.command.icon} />
+        <button key={b.id + i} className={className} title={b.plugin ? `${b.title} (${b.plugin})` : b.title} disabled={b.command.needs === "selection" && !some} onClick={() => { pressed?.(); handleMenu(b.id); }}>
+          <PluginIcon icon={b.command.icon} size={size} />
         </button>
       ))}
     </>
   );
 }
+
+/** A toolbar's own buttons, then plugins' (the Plugins window) */
+const Bar = ({ id }: { id: ToolbarId }) => <>{BODY[id]()}<PluginButtons bar={id} className="tb-btn" before={id !== "plugins" && <span className="tb-sep" />} /></>;
 
 // ---------------------------------------------------------------- layout & dragging
 

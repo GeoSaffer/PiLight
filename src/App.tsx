@@ -16,7 +16,7 @@ import { LaserTabs } from "./ui/LaserTabs";
 import { nextTab } from "./lib/tabs";
 import { DockPlace, FloatingPanes, PanelsWindow } from "./ui/Dock";
 import { activeDoc, onPanelsPage, panelsWin } from "./lib/panelsWindow";
-import { Toolbars } from "./ui/Toolbars";
+import { PluginButtons, Toolbars } from "./ui/Toolbars";
 import { DiscordButton } from "./ui/DiscordButton";
 import { CoffeeButton } from "./ui/CoffeeButton";
 import { MenuIcon } from "./ui/MenuIcon";
@@ -700,6 +700,7 @@ function AppsButton() {
                 {a.icon}
               </button>
             ))}
+            <PluginButtons bar="apps" size={24} pressed={() => setOpen(false)} />
           </div>
         </div>
       )}

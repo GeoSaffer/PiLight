@@ -36,7 +36,14 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   const show = (a) => { try { return typeof a === "string" ? a : a instanceof Error ? say(a) : stringify(a) ?? String(a); } catch { return String(a); } };
   const log = (kind) => (...a) => hostLog(kind, a.map(show).join(" "));
   const wants = (f) => { if (typeof f !== "function") throw new TypeError("Give a function to run."); };
+  const texts = info.texts ?? {}, own = Object.prototype.hasOwnProperty;
   const pilight = {
+    language: info.language ?? "en",
+    // the plugin's text in the user's language, from its locales folder; {name} is filled in from values
+    t(text, values) {
+      const s = own.call(texts, text) ? texts[text] : String(text);
+      return values ? s.replace(/\\{(\\w+)\\}/g, (m, k) => (own.call(values, k) ? String(values[k]) : m)) : s;
+    },
     api: info.api, version: info.pilight, app: { id: info.app }, plugin: { id: info.id, name: info.name, version: info.version },
     commands: { on(name, f) { wants(f); commands.set(String(name), f); } },
     // a panel: draw(values) says what's under its fields, press(button, values) runs when a button is pressed

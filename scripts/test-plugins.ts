@@ -11,9 +11,9 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
 const wasm = () => { const b = readFileSync("node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm"); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const quick = { ...LIMITS, memory: 16 << 20, startMs: 300, commandMs: 300, eventMs: 300 };
 
-async function box(source: string, limits = quick) {
+async function box(source: string, limits = quick, more = {}) {
   const calls: { id: number; method: string; args: any; pixels?: Uint8Array | null }[] = [], logs: string[] = [], done: [number, string | null][] = [], steps: { run: number; json: string; error: string | null; pixels: Uint8Array | null }[] = [];
-  const e = await Engine.create(wasm(), { id: "a.b", name: "Test", version: "1.0.0", pilight: "1.0.0", app: "com.example.app" }, {
+  const e = await Engine.create(wasm(), { id: "a.b", name: "Test", version: "1.0.0", pilight: "1.0.0", app: "com.example.app", ...more }, {
     call: (id, method, args, pixels) => calls.push({ id, method, args: JSON.parse(args), pixels }), log: (_k, x) => logs.push(x), done: (r, x) => done.push([r, x]), step: (run, json, error, pixels) => steps.push({ run, json, error, pixels }),
   }, limits);
   let error: unknown = null;
@@ -45,6 +45,12 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     check(b.calls[4]?.args[1].image.width === 1 && !b.calls[4].args[1].image.pixels && b.calls[4].pixels?.[3] === 4, "a window's picture goes out as bytes");
     b.e.command(4, "many");
     check(b.calls.filter((c) => c.method === "design.setPicture").length < 9 && b.logs.some((l) => /Too many pictures/.test(l)), "only a few at a time");
+  }
+  // ---- its own texts
+  {
+    const texts = { "{count} holes": "{count} Löcher, {other}", Hi: "Hallo" }, js = 'const { t } = pilight; console.log(pilight.language, t("Hi"), t("{count} holes", { count: 3 }), t("toString"), t("{a}", { a: "$&" }))';
+    check((await box(js, quick, { language: "de", texts })).logs[0] === "de Hallo 3 Löcher, {other} toString $&", "its texts are in the user's language");
+    check((await box(js)).logs[0] === "en Hi 3 holes toString $&", "and in English without one");
   }
   // ---- ordinary use
   {

@@ -3,7 +3,7 @@
 import { onJobEnd } from "../jobLog";
 import { getState, subscribeStore, tabState, type AppState } from "../store";
 import type { Doc, Machine } from "../types";
-import { laserOut } from "./gate";
+import { laserNow, laserOut } from "./gate";
 import { plain } from "./check";
 
 /** `by`: the plugin whose own change this was, which isn't told about it */
@@ -13,11 +13,11 @@ type Tell = (name: string, data: unknown, by: string | null) => void;
 export const projectTitle = (s: Pick<AppState, "projectPath" | "projectName">) => plain(s.projectPath?.split(/[\\/]/).pop() ?? s.projectName ?? "", 120) || "Untitled";
 
 interface Seen { doc: Doc; selection: string[]; pageId: string; pages: string; path: string | null; dirty: boolean; output: unknown }
-interface Link { connected: boolean; running: boolean; paused: boolean; machine: Machine | null }
+interface Link { connected: boolean; running: boolean; paused: boolean; machine: Machine | null; status: { state: string } | null }
 
 const see = (s: ReturnType<typeof getState>): Seen => ({ doc: s.doc, selection: s.selection, pageId: s.pageId, pages: s.pages.map((p) => p.id).join(), path: s.projectPath, dirty: s.dirty, output: s.output });
-type LinkState = Pick<AppState, "connected" | "progress" | "paused" | "machine">;
-const link = (s: LinkState): Link => ({ connected: s.connected, running: !!s.progress?.running, paused: !!s.paused, machine: s.machine });
+type LinkState = Pick<AppState, "connected" | "progress" | "paused" | "machine" | "status">;
+const link = (s: LinkState): Link => ({ connected: s.connected, running: !!s.progress?.running, paused: !!s.paused, machine: s.machine, status: s.status });
 
 const MOST = 2000;
 const cut = (l: string[]) => l.slice(0, MOST);
@@ -37,19 +37,20 @@ export function watch(told: Tell): { flush(by: string | null): void; stop(): voi
   /** every event says which laser it's about: the one named with it, or the project's in front (the user, 2026-12-26) */
   const tell = (name: string, data: object, by: string | null) => {
     const st = getState();
-    told(name, "laser" in data ? data : { ...data, laser: st.machine ? laserOut(st.machine, st.connected) : null }, by);
+    told(name, "laser" in data ? data : { ...data, laser: laserNow(st) }, by);
   };
-  const tabsLaser = (id: string) => { const l = links.get(id); return l?.machine ? laserOut(l.machine, l.connected) : null; };
+  const tabsLaser = (id: string) => { const l = links.get(id); return l ? laserNow(l as Parameters<typeof laserNow>[0]) : null; };
 
   /** the laser's side: told at once, as a short job could start and end between two looks */
   const lasers = (id: string, st: LinkState) => {
     const was = links.get(id), now = link(st);
-    if (was && was.connected === now.connected && was.running === now.running && was.paused === now.paused && was.machine === now.machine) return;
+    if (was && was.connected === now.connected && was.running === now.running && was.paused === now.paused && was.machine === now.machine && was.status?.state === now.status?.state) return;
     links.set(id, now);
     if (!was) return;
     const m = now.machine ?? was.machine;
-    const laser = m ? laserOut(m, now.connected) : null;
+    const laser = m ? laserOut(m, now.connected, now.status?.state) : null;
     if (now.connected !== was.connected) tell(now.connected ? "laser.connected" : "laser.disconnected", { tab: id, laser: was.connected && was.machine ? laserOut(was.machine, now.connected) : laser }, null);
+    if (laser && laser.state !== (was.connected ? was.status?.state ?? null : null)) tell("laser.state", { tab: id, laser }, null);
     if (now.running && !was.running) tell("job.started", { tab: id, laser, seconds: st.progress?.estimateS ?? null }, null);
     if (now.running && was.running && now.paused !== was.paused) tell(now.paused ? "job.paused" : "job.resumed", { tab: id, laser }, null);
   };
@@ -61,7 +62,7 @@ export function watch(told: Tell): { flush(by: string | null): void; stop(): voi
     if (s.machines !== machines) {
       const d = diff(machines, s.machines);
       machines = s.machines;
-      const about = (m: Machine) => { const laser = laserOut(m, s.connected && s.machine?.id === m.id); return { ...laser, laser }; };
+      const about = (m: Machine) => { const laser = s.machine?.id === m.id ? laserNow({ ...s, machine: m })! : laserOut(m, false); return { ...laser, laser }; };
       d.added.forEach((m) => tell("laser.added", about(m), null));
       d.changed.forEach((m) => tell("laser.changed", about(m), null));
       d.removed.forEach((m) => tell("laser.removed", { id: m.id, name: plain(m.name, 80), laser: laserOut(m, false) }, null));
@@ -95,7 +96,7 @@ export function watch(told: Tell): { flush(by: string | null): void; stop(): voi
     if (now.selection !== old.selection && now.selection.join() !== old.selection.join()) tell("selection.changed", { ids: cut(now.selection) }, by);
     if (now.output && now.output !== old.output) {
       const st = s.output!.stats;
-      tell("job.prepared", { seconds: Math.round(st.timeS), laser: s.machine ? laserOut(s.machine, s.connected) : null }, null);
+      tell("job.prepared", { seconds: Math.round(st.timeS), laser: laserNow(s) }, null);
     }
   };
 
@@ -111,7 +112,7 @@ export function watch(told: Tell): { flush(by: string | null): void; stop(): voi
   });
   const unJobs = onJobEnd((r) => {
     const st = getState(), good = r === "finished" || r === "errors";
-    const laser = st.machine ? laserOut(st.machine, st.connected) : null;
+    const laser = laserNow(st);
     tell(good ? "job.finished" : "job.stopped", { tab: st.tabId, laser, seconds: Math.round(st.progress?.elapsedS ?? 0), ...(good ? { errors: r === "errors" } : {}) }, null);
   });
   return { flush, stop() { clearTimeout(timer); unStore(); unJobs(); } };

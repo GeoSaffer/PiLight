@@ -316,8 +316,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
         .separator()
         // the keys' editor (Customize Shortcuts); Help ▸ Keyboard Shortcuts lists them
-        .item(&item(app, "tools.plugins", &tr("Plugins…"), Some("CmdOrCtrl+Alt+Shift+P"))?)
-        .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?);
+        .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?)
+        .item(&item(app, "tools.plugins", &tr("Plugins…"), Some("CmdOrCtrl+Alt+Shift+P"))?);
     let tools = with_plugins(app, "tools", tools)?.build()?;
 
     // One toggle per dock pane (show if hidden, close if shown).

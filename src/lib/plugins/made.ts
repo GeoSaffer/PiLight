@@ -14,7 +14,7 @@ export interface Made {
 export interface MadeBox { x: number; y: number; width: number; height: number }
 
 /** letters its values may take in a project */
-export const MOST_VALUES = 20_000;
+export const MOST_VALUES = 200_000;
 const text = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 200;
 
 /** An object's record of how it was made, if there's a proper one: it may come from any project file. */

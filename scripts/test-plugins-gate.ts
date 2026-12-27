@@ -89,6 +89,12 @@ export default async function (check: Check) {
   const js = "console.log(1)";
   const p = await readPackage(zip({ "plugin.json": JSON.stringify(good), "main.js": js }));
   check(p.source === js && p.manifest.id === good.id, "a package is read");
+  // its own texts: English is in use here, so they're only looked at
+  const said = await readPackage(zip({ "plugin.json": JSON.stringify({ ...good, description: "Holes" }), "main.js": js, "locales/de.json": '{"Holes":"Löcher","Go":""}', "locales/notes.txt": "x" }));
+  check(JSON.stringify([said.described, said.texts]) === '[{"de":"Löcher"},{}]', "a plugin's languages are read");
+  const inGerman = readManifest(JSON.stringify(good), () => ICON, { Go: "Los", [good.id]: "x" });
+  check(inGerman.commands[0].title === "Los" && inGerman.id === good.id, "what the user sees is in their language, and only that");
+  for (const l of ["{", "[]", '{"a":1}']) check(/de\.json/.test((await why(() => readPackage(zip({ "plugin.json": JSON.stringify(good), "main.js": js, "locales/de.json": l })))) ?? ""), `texts are refused: ${l}`);
   check(await why(() => readPackage(enc("hello"))), "a file that isn't a package is refused");
   check(await why(() => readPackage(zip({ "plugin.json": JSON.stringify(good) }))), "one without its code is refused");
   check(/unpacks to too much/.test((await why(() => readPackage(zip({ "plugin.json": JSON.stringify(good), "main.js": new Uint8Array(40 << 20) })))) ?? ""), "a small file that unpacks to 40 MB is refused");
@@ -239,7 +245,7 @@ export default async function (check: Check) {
   for (const bad of [{ id: bent.id, shape: oval, d: round }, { id: bent.id, shape: { ...oval, type: "path" } }, { id: bent.id, shape: { ...oval, width: 0 } }, { id: bent.id, shape: { ...oval, sides: 2 } }, { id: bent.id, shape: { ...oval, type: "polygon", sides: 40 } }, { id: bent.id, shape: { ...oval, inner: 1 } }, { id: bent.id, shape: { ...oval, base: [] } }, { id: bent.id, shape: { type: "rect" } }])
     check(await why(() => ask("design.reshape", [bad])), `it refuses ${JSON.stringify(bad).slice(0, 90)}`);
   }
-  for (const [e, what] of [[{ command: "nope", values: {} }, "a command there isn't"], [{ command: "make" }, "no values"], [{ command: "make", values: [1] }, "a list"], [{ command: "make", values: { a: "x".repeat(20001) } }, "too much"], [{ command: "make", values: {}, plugin: "x" }, "another plugin's name"], [{ command: "make", values: {}, box: { x: 0 } }, "half a box"]] as [unknown, string][])
+  for (const [e, what] of [[{ command: "nope", values: {} }, "a command there isn't"], [{ command: "make" }, "no values"], [{ command: "make", values: [1] }, "a list"], [{ command: "make", values: { a: "x".repeat(200_001) } }, "too much"], [{ command: "make", values: {}, plugin: "x" }, "another plugin's name"], [{ command: "make", values: {}, box: { x: 0 } }, "half a box"]] as [unknown, string][])
     check(await why(() => ask("design.add", { type: "path", d: "M0 0h5", edit: e })), `edit refuses ${what}`);
   for (const m of [null, 5, {}, { plugin: "a", command: "b", values: {}, frame: "x" }, { plugin: "a", command: "b", values: {}, frame: [1, 2, 3] }, { plugin: "a", command: "b", values: null, frame: [] }]) {
     const odd = { ...it(), made: m };
@@ -345,6 +351,15 @@ export default async function (check: Check) {
   S.setState({ progress: { running: true, elapsedS: 0, estimateS: 9 } as never });
   S.setState({ paused: true }); S.setState({ paused: false });
   check((n = names()) === "laser.connected job.started job.paused job.resumed", `the laser's are told at once (${n})`);
+  const doing = async () => ((await ask("laser.current")) as { state: string | null }).state, says = (state: string) => S.setState({ status: { state, x: 1, y: 2 } as never });
+  check((await doing()) === null, "a laser that hasn't said what it's doing");
+  says("Idle"); says("Idle"); says("Run");
+  check((await doing()) === "Run" && ((await ask("laser.list")) as { id: string; state: unknown }[]).every((l) => l.state === (l.id === laser.id ? "Run" : null)), "what the laser is doing");
+  check(told.map((x) => `${x[0]} ${x[1].laser.state}`).join() === "laser.state Idle,laser.state Run", "is told each time it changes, and only then");
+  names();
+  S.setState({ connected: false, status: null });
+  check((await doing()) === null && (n = names()) === "laser.disconnected laser.state", `and gone with the laser (${n})`);
+  S.setState({ connected: true }); names();
   S.setState({ connected: false, progress: null, machines: [laser, { ...laser, id: "m2", name: "Second" }], units: S.getState().units === "mm" ? "in" : "mm" });
   w.flush(null);
   check((n = names()) === "laser.disconnected laser.added units.changed", `a new laser and the units (${n})`);

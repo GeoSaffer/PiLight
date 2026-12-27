@@ -1,7 +1,7 @@
 // A feature plugin's package (.piplugin): a zip with plugin.json (the manifest), one JavaScript file and its icons.
 // Everything in it is checked here before any of it is used.
 import { unzip } from "../lbvendor";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
 import { API } from "./boot";
 import { plain } from "./check";
 import { readFields, type Field } from "./form";
@@ -28,7 +28,7 @@ export const EVENTS: Record<string, Permission | null> = {
   "project.opened": "design.read", "project.saved": "design.read",
   "design.changed": "design.read", "selection.changed": "design.read", "page.changed": "design.read",
   "layer.added": "design.read", "layer.changed": "design.read", "layer.removed": "design.read",
-  "laser.added": "laser.read", "laser.changed": "laser.read", "laser.removed": "laser.read", "laser.connected": "laser.read", "laser.disconnected": "laser.read",
+  "laser.added": "laser.read", "laser.changed": "laser.read", "laser.removed": "laser.read", "laser.connected": "laser.read", "laser.disconnected": "laser.read", "laser.state": "laser.read",
   "job.prepared": "laser.read", "job.started": "laser.read", "job.paused": "laser.read", "job.resumed": "laser.read", "job.finished": "laser.read", "job.stopped": "laser.read",
   "units.changed": null,
 };
@@ -36,8 +36,8 @@ export const EVENTS: Record<string, Permission | null> = {
 /** the menus a plugin's items can go in ("workspace": right-click on the design), at the end of each */
 export const MENUS = ["file", "edit", "arrange", "tools", "view", "help", "workspace"] as const;
 export type MenuName = (typeof MENUS)[number];
-/** the toolbars its buttons can go on ("plugins": the toolbar only plugins have) */
-export const BARS = ["file", "edit", "view", "arrange", "shape", "modes", "settings", "plugins"] as const;
+/** the toolbars its buttons can go on ("plugins": the toolbar only plugins have), and the pullouts Apps and Nodes on the left */
+export const BARS = ["file", "edit", "view", "arrange", "shape", "modes", "settings", "plugins", "apps", "nodes"] as const;
 export type BarName = (typeof BARS)[number];
 /** PiLight's own panels its buttons can go in, in a row at the bottom (the user, 2026-12-26) */
 export const HOST_PANELS = ["layers", "laser", "console", "move", "job", "history", "printcut", "rotary"] as const satisfies readonly OwnPane[];
@@ -93,6 +93,10 @@ export interface Package {
   native: Uint8Array | null;
   /** PiLight checked and signed it, with this key (null: nobody did) */
   signed: string | null;
+  /** its own texts in the language in use, by the English */
+  texts: Record<string, string>;
+  /** its description in the languages it's in, for the registry's list */
+  described: Record<string, string>;
 }
 
 export const MAX_FILE = 5 << 20;
@@ -119,10 +123,25 @@ const obj = (v: unknown, what: string) => {
   return v as Record<string, unknown>;
 };
 
-/** Read and check a manifest. `icon`: an icon file's text, or null if there's no such file. */
-export function readManifest(text: string, icon: (path: string) => string | null): Manifest & { main: string; wasm: string | null } {
+/** The texts a plugin has in one language (locales/<code>.json): the English, and what it is there */
+function readTexts(file: string, path: string): Record<string, string> {
   let raw: unknown;
-  try { raw = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { throw bad("not valid JSON."); }
+  try { raw = JSON.parse(file.replace(/^\uFEFF/, "")); } catch { throw new Error(`${path} can't be read.`); }
+  const all = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw) : null;
+  if (file.length > 200_000 || !all || all.length > 2000 || all.some(([, v]) => typeof v !== "string" || v.length > 2000)) throw new Error(`${path} can't be read.`);
+  return Object.fromEntries((all as [string, string][]).filter(([, v]) => v));
+}
+const SHOWN = ["title", "label", "hint", "text", "description"];
+/** plugin.json with what the user sees of it in their language */
+const translated = (v: unknown, texts: Record<string, string>, key = ""): unknown =>
+  Array.isArray(v) ? v.map((x) => translated(x, texts))
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, translated(x, texts, k)]))
+  : typeof v === "string" && SHOWN.includes(key) && Object.prototype.hasOwnProperty.call(texts, v) ? texts[v] : v;
+
+/** Read and check a manifest. `icon`: an icon file's text, or null if there's no such file. */
+export function readManifest(text: string, icon: (path: string) => string | null, texts: Record<string, string> = {}): Manifest & { main: string; wasm: string | null } {
+  let raw: unknown;
+  try { raw = translated(JSON.parse(text.replace(/^\uFEFF/, "")), texts); } catch { throw bad("not valid JSON."); }
   const m = obj(raw, "it");
   known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "computers", "permissions", "lasers", "activate", "contributes"], "plugin.json");
   if (typeof m.id !== "string" || !ID.test(m.id)) throw bad("id must be a reverse domain name in lowercase, such as com.example.jigsaw.");
@@ -263,11 +282,17 @@ export async function readPackage(bytes: Uint8Array, checked = false): Promise<P
   const text = (path: string) => { const f = files.get(path); return f ? new TextDecoder().decode(f) : null; };
   const json = text("plugin.json");
   if (json === null) throw new Error(t("It isn't a plugin file ({error}).", { error: t("there's no plugin.json in it") }));
-  const { main, wasm, ...manifest } = readManifest(json, text);
+  const all = new Map([...files.keys()].flatMap((f): [string, Record<string, string>][] => {
+    const code = /^locales\/([a-z]{2,3}(-[A-Za-z]{2,8})?)\.json$/.exec(f)?.[1];
+    return code ? [[code, readTexts(text(f)!, f)]] : [];
+  }));
+  const texts = all.get(language()) ?? {};
+  const { main, wasm, ...manifest } = readManifest(json, text, texts), english = readManifest(json, text).description;
+  const described = Object.fromEntries([...all].flatMap(([code, l]) => (l[english] ? [[code, plain(l[english], 300)]] : [])));
   const source = text(main);
   if (source === null) throw bad(`${main} isn't in the package.`);
   const native = wasm === null ? null : files.get(wasm) ?? null;
   if (wasm !== null && !native) throw bad(`${wasm} isn't in the package.`);
   if (native && checked) metered(native, LIMITS.nativeMemory); // said now, not when it's first used
-  return { manifest, source, native, signed: null };
+  return { manifest, source, native, signed: null, texts, described };
 }

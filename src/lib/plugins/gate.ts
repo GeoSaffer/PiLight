@@ -3,7 +3,7 @@
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, commit, getState, holdTab, newId, pickable, setState, tabHeld, toast } from "../store";
+import { addItems, commit, getState, holdTab, newId, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
@@ -179,10 +179,13 @@ async function make(who: Caller, v: unknown): Promise<VectorItem> {
 const layerOut = (l: Layer) => ({ id: l.id, name: l.name, color: l.color, type: { cut: "cut", line: "line", fill: "engrave", image: "image", tool: "tool" }[modeChoice(l) as string] ?? "line", hidden: !!l.hidden, locked: !!l.locked });
 const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id, ...(it.kind === "vector" && madeOf(it) ? { editable: true } : {}) }; };
 /** Only what a plugin may know of a laser: no address, serial number or token. */
-export const laserOut = (m: Machine, connected: boolean) => {
+/** `state`: what the laser itself last said it's doing, as an assistant's get_laser_status has it */
+export const laserOut = (m: Machine, connected: boolean, state?: string | null) => {
   const a = workArea(m);
-  return { id: m.id, name: plain(m.name, 80), maker: plain(m.maker, 60), model: plain(m.model, 60), type: m.kind, motion: m.motion, watts: m.watts, width: a.w, height: a.h, connected };
+  return { id: m.id, name: plain(m.name, 80), maker: plain(m.maker, 60), model: plain(m.model, 60), type: m.kind, motion: m.motion, watts: m.watts, width: a.w, height: a.h, connected, state: connected && state ? plain(state, 40) : null };
 };
+/** The laser of the project in a tab, as it is now */
+export const laserNow = (s: Pick<AppState, "machine" | "connected" | "status">) => (s.machine ? laserOut(s.machine, s.connected, s.status?.state) : null);
 
 const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: Caller, a: unknown[], pixels: Uint8Array | null) => unknown }> = {
   "design.info": {
@@ -337,8 +340,8 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       return layerOut(getState().doc.layers.find((l) => l.id === r.id)!);
     },
   },
-  "laser.current": { needs: "laser.read", f: () => { const s = getState(); return s.machine ? laserOut(s.machine, s.connected) : null; } },
-  "laser.list": { needs: "laser.read", f: () => { const s = getState(); return s.machines.map((m) => laserOut(m, s.connected && m.id === s.machine?.id)); } },
+  "laser.current": { needs: "laser.read", f: () => laserNow(getState()) },
+  "laser.list": { needs: "laser.read", f: () => { const s = getState(); return s.machines.map((m) => (m.id === s.machine?.id ? laserNow(s) : laserOut(m, false))); } },
   "ui.message": {
     needs: null,
     f: (who, [text, kind]) => {

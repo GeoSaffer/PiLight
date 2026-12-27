@@ -12,6 +12,7 @@ import { isNodeTool, setState, useStore, type NodeTool, type Tool } from "../lib
 import type { VectorItem } from "../lib/types";
 import { inPopList, Num } from "./fields";
 import { MenuIcon } from "./MenuIcon";
+import { PluginButtons } from "./Toolbars";
 
 type RailNodeTool = Exclude<NodeTool, "nodeCut">;
 const isRailNodeTool = (x: Tool): x is RailNodeTool => isNodeTool(x) && x !== "nodeCut";
@@ -100,6 +101,7 @@ function NodeActions() {
         {btn("nodeBreak", t("Break the path at the selected node"), some, () => breakAtNode())}
         {btn("nodeCutSeg", t("Delete the line between two selected nodes"), segs > 0, () => deleteSegments())}
         {btn("nodeDelete", t("Delete the selected nodes"), some, () => deleteNodes())}
+        <PluginButtons bar="nodes" size={22} />
       </div>
       {one && (
         <div className="grid2">

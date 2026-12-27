@@ -552,6 +552,12 @@ export function undo() {
   setState({ doc: d, selection: state.selection.filter((id) => d.items.some((i) => i.id === id)) });
 }
 
+/** Make everything since the design was `first` one undo step: what a plugin's button did in several goes. */
+export function joinUndo(first: Doc) {
+  const at = undoStack.lastIndexOf(first);
+  if (at >= 0) undoStack.length = at + 1;
+}
+
 /** Undo until the design is this one again. False: that's no longer possible, and nothing was undone. */
 export function undoTo(doc: Doc): boolean {
   if (!undoStack.includes(doc)) return false;

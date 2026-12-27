@@ -38,7 +38,7 @@ export interface Hooks {
 
 /** What it's told about itself and PiLight; `app`: the ID of the app running it, which one made from PiLight's code
  *  under another name has changed */
-export interface Info { id: string; name: string; version: string; pilight: string; app: string }
+export interface Info { id: string; name: string; version: string; pilight: string; app: string; /** the language in use, and the plugin's own texts in it */ language?: string; texts?: Record<string, string> }
 
 /** the biggest picture it can give back, bytes, and how many it can have on their way at a time */
 const MOST_ON_WAY = 4;

@@ -7,17 +7,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import nodeOptimizer from "./included/node-optimizer.piplugin?url";
-import { getState, setState, subscribeStore, toast, type Tool } from "../store";
+import { getState, joinUndo, setState, subscribeStore, toast, type Tool } from "../store";
 import { getPrefs } from "../prefs";
 import { dropPluginPanes, setPluginPanes, showPane, type PaneId } from "../dock";
 import { pluginMenu } from "../actions/menu";
-import { t } from "../i18n";
+import { language, t } from "../i18n";
 import { LIMITS } from "./engine";
 import { watch } from "./events";
 import { madeOf, madeSize } from "./made";
-import type { Item } from "../types";
+import type { Doc, Item } from "../types";
 import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Preview, type ToolView, type Values } from "./form";
-import { carryOut, isWrite, laserOut, rate, type Caller } from "./gate";
+import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
 import { plain } from "./check";
 import { pictures, WithPixels } from "./pictures";
@@ -114,7 +114,7 @@ class Running implements Caller {
   private watch = 0;
   private asked: { id: number; method: string; args: string; pixels: Uint8Array | null }[] = [];
   private busy = false;
-  private runs = new Map<number, { tab: string; command: { title: string }; changes: number; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
+  private runs = new Map<number, { tab: string; command: { title: string }; changes: number; /** the design before and after its changes */ undo?: { first: Doc; last: Doc }; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
   private form: { id: number; asked: boolean; next: Values | null } | null = null;
   private seq = 0;
@@ -149,7 +149,7 @@ class Running implements Caller {
       w.onerror = (e) => this.end(e.message || t("It couldn't be started."));
       this.watch = window.setInterval(() => { if (this.owed.length && Date.now() > this.owed[0]) this.end(t("It stopped answering.")); }, 500);
       const { id, name, version } = this.p.manifest;
-      this.post({ do: "start", wasm: bytes, source: this.p.source, native: this.p.native, info: { id, name, version, pilight: APP_VERSION, app: APP_ID }, limits: LIMITS }, LIMITS.startMs + 5000);
+      this.post({ do: "start", wasm: bytes, source: this.p.source, native: this.p.native, info: { id, name, version, pilight: APP_VERSION, app: APP_ID, language: language(), texts: this.p.texts }, limits: LIMITS }, LIMITS.startMs + 5000);
       this.waiting.splice(0).forEach((m) => this.send(m));
       patch(this.id, { running: true, ended: null });
     } catch (e) {
@@ -288,10 +288,17 @@ class Running implements Caller {
       throw new Error("Too many changes.");
     }
     watcher?.flush(null); // what the user did before this isn't the plugin's doing
+    const before = getState().doc;
     try {
       return await carryOut(this, method, args, pixels);
     } finally {
       watcher?.flush(this.id);
+      // all one button does is one Undo, unless the user changed something in between
+      const { doc, tabId } = getState();
+      if (run && doc !== before && tabId === run.tab) {
+        if (run.undo?.last === before) joinUndo(run.undo.first);
+        run.undo = { first: run.undo?.last === before ? run.undo.first : before, last: doc };
+      }
     }
   }
 
@@ -799,13 +806,13 @@ export function dropTool(tool: Tool, at: ToolAt) {
 export function cancelTool(tool: Tool) { running.get(tool.split(":")[1])?.letGo(); showTool(null); }
 
 stepping.at = (when): Stepper[] => active().flatMap((p) => {
-  const s = p.manifest.steps.find((x) => x.at === when), { machine, connected } = getState();
+  const s = p.manifest.steps.find((x) => x.at === when), { machine } = getState();
   if (!s || !machine || !here(p, s.lasers)) return [];
   return [{
     plugin: p.manifest.id, name: p.manifest.name, title: s.title,
     run: (info, pixels, quiet) => {
       if (quiet && p.ended) return Promise.reject(new Error(p.ended));
-      return run(p).step(when, s.title, p.manifest.permissions.includes("laser.read") ? { ...info, laser: laserOut(machine, connected) } : info, pixels, quiet);
+      return run(p).step(when, s.title, p.manifest.permissions.includes("laser.read") ? { ...info, laser: laserNow(getState()) } : info, pixels, quiet);
     },
   }];
 });
