@@ -70,6 +70,19 @@ export function parkVideo(el: HTMLVideoElement | null = video) {
   if (el.parentElement !== document.body) document.body.appendChild(el);
 }
 
+/** Detach `<video>` before stopping MediaStream tracks so WebKitGTK/GStreamer doesn't deadlock on main-thread teardown. */
+function stopMedia(el: HTMLVideoElement | null, s: MediaStream | null) {
+  if (el) {
+    try { el.pause(); } catch { /* ignore */ }
+    el.srcObject = null;
+    el.remove();
+  }
+  if (s) {
+    // Let the video sink finish detaching from the GStreamer pipeline before stopping the source track.
+    setTimeout(() => s.getTracks().forEach((t) => t.stop()), 50);
+  }
+}
+
 /** Race a promise against a timeout; rejects with an AbortError if it stalls so `opening` never deadlocks. */
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -89,7 +102,9 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
     await video!.play().catch(() => {});
     return video!;
   }
+  const hadOpen = !!stream;
   closeCamera();
+  if (hadOpen) await wait(120);
   let last: unknown;
   for (const size of sizesToTry(wanted)) {
     const { w, h } = sizeOf(size);
@@ -140,8 +155,7 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
         return vid;
       } catch (e) {
         last = e;
-        if (got) got.getTracks().forEach((t) => t.stop());
-        if (el) { el.srcObject = null; el.remove(); }
+        stopMedia(el, got);
         const name = (e as DOMException)?.name;
         if (name !== "NotReadableError" && name !== "AbortError") throw e;
         await wait(500);
@@ -177,11 +191,7 @@ export function closeCamera() {
   stream = null;
   video = null;
   openFor = "";
-  old?.getTracks().forEach((t) => t.stop());
-  if (oldEl) {
-    oldEl.srcObject = null;
-    oldEl.remove();
-  }
+  stopMedia(oldEl, old);
 }
 
 /** Wait until the camera over the bed has a picture newer than now (nothing to wait for with a photo). */
@@ -612,23 +622,27 @@ async function openSaved(calib: CameraCalib) {
     if (name !== "OverconstrainedError" && name !== "NotFoundError") throw e;
     let cams = await listCameras();
     // Before permission is granted in a fresh WebKitGTK session, enumerateDevices returns empty ids/labels.
-    // If there's a single camera, open it to unlock labels and verify it matches the saved calibration.
+    // If there's a single camera, open it to unlock labels and adopt its new session id.
     if (cams.length === 1 && !cams[0].id) {
       await openCamera("");
       const unlocked = openDeviceId();
       cams = await listCameras();
-      const hit = cams.find((c) => c.id === unlocked);
-      if (hit && (!calib.label || hit.label === calib.label)) {
-        setState((s) => ({ cameraDevice: hit.id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: hit.id } } }));
-        saveCalibs();
+      const hit = cams.find((c) => c.id === unlocked) ?? (cams.length === 1 ? cams[0] : undefined);
+      const nextId = hit?.id || unlocked;
+      if (hit && (cams.length === 1 || !calib.label || hit.label === calib.label)) {
+        if (nextId) {
+          setState((s) => ({ cameraDevice: nextId, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: nextId } } }));
+          saveCalibs();
+        }
         return;
       }
       closeCamera();
     }
     const same = cams.filter((c) => c.id && c.label === calib.label);
-    if (same.length !== 1) throw e;
-    await openCamera(same[0].id);
-    setState((s) => ({ cameraDevice: same[0].id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: same[0].id } } }));
+    const fallback = same.length === 1 ? same[0] : cams.length === 1 && cams[0].id ? cams[0] : null;
+    if (!fallback) throw e;
+    await openCamera(fallback.id);
+    setState((s) => ({ cameraDevice: fallback.id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: fallback.id } } }));
     saveCalibs();
   }
 }
@@ -636,8 +650,10 @@ async function openSaved(calib: CameraCalib) {
 /** Start the saved camera for this machine (if any) and draw an overlay. */
 export async function startSavedCamera() {
   const calib = currentCalib();
-  // still photos aren't reopened automatically (the X1 would move to take one)
+  // still photos aren't reopened automatically (the X1 would move to take one);
+  // on Linux/WebKitGTK, open USB cameras on demand (Take photo / Align camera) instead of at startup
   if (!calib || isStill(calib.source)) return;
+  if (typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent)) return;
   try {
     await openSaved(calib);
     updateOverlay();
