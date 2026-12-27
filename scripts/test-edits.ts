@@ -1723,6 +1723,23 @@ function check(ok: unknown, what: string) {
     check(back.patch.axisAccel?.join() === "240,240" && !back.changed.length, "made the same later: kept without a word");
   }
 
+  // draggable modal dialogs: clamping keeps title bar reachable inside the viewport
+  {
+    const { clampModalOffset } = await import("../src/lib/draggableModals");
+    const base = { left: 400, top: 200, width: 400, height: 300 };
+    const vp = { w: 1200, h: 800 };
+    const mid = clampModalOffset(base, { x: 100.4, y: -50.6 }, vp);
+    check(mid.x === 100 && mid.y === -51, "in-bounds modal offset rounds cleanly");
+    const farTop = clampModalOffset(base, { x: 0, y: -500 }, vp);
+    check(base.top + farTop.y === 8, "modal cannot be dragged above the top margin");
+    const farBottom = clampModalOffset(base, { x: 0, y: 1000 }, vp);
+    check(base.top + farBottom.y === vp.h - 44, "modal title bar stays reachable above bottom edge");
+    const farLeft = clampModalOffset(base, { x: -1000, y: 0 }, vp);
+    check(base.left + farLeft.x + base.width === 80, "at least 80 px stays visible on the left edge");
+    const farRight = clampModalOffset(base, { x: 2000, y: 0 }, vp);
+    check(base.left + farRight.x === vp.w - 80, "at least 80 px stays visible on the right edge");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
