@@ -315,7 +315,8 @@ impl<R: Runtime> Session<R> for Topwisdom {
         // then back where the head was: a job from the current position starts there
         to.push_back(back);
         h.console("info", "Framing (laser off)…".into());
-        let speed = FRAME_SPEED.min(self.m.max_rate / 60.0).max(1.0);
+        // slower if the user likes; no faster, as nothing faster has been tried
+        let speed = (if self.m.frame_speed > 0.0 { self.m.frame_speed.min(FRAME_SPEED) } else { FRAME_SPEED }).min(self.m.max_rate / 60.0).max(1.0);
         self.begin(h, to, speed, true);
     }
 

@@ -24,7 +24,7 @@ import { sound } from "../eventSounds";
 import { onStart } from "../series";
 import type { ConsoleMsg, Machine, Output } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
-import { frameEnd, frameModeOn, frameMoves, galvoRotaryLoop, galvoRotaryShapes, laserZero, redDotFrame, shapeMoves, userOrigin, userOriginSet } from "../frame";
+import { frameEnd, frameModeOn, frameMoves, frameSpeedOf, galvoRotaryLoop, galvoRotaryShapes, laserZero, redDotFrame, shapeMoves, userOrigin, userOriginSet } from "../frame";
 import { takesGcode, focusMacro, macroLines, type Macro } from "../macros";
 import { chunkMm, nextChunks, type HoldPlan } from "../holdJog";
 import { textsDrawn } from "./text";
@@ -744,7 +744,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
     if (m.origin === "rearRight") return [m.bedW - x, y];
     return [x, y];
   };
-  const f = Math.min(m.maxRate, 3000);
+  const f = Math.round(frameSpeedOf(m) * 60);
   const st = getState().status;
   const hull = out.hull;
   let moves: string[];

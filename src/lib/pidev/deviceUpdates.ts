@@ -15,7 +15,7 @@ type Flat = Record<string, unknown>;
 /** The user's own: who the laser is, how it's connected, where jobs start and leave the head, its rotary, test
  *  presets, the choices on the manufacturer's Device Settings pages, what's been reported. */
 const SKIP = new Set([
-  "id", "name", "watts", "maker", "model", "device", "deviceBase", "connKind", "address", "link", "startFrom", "finishAt", "rotary",
+  "id", "name", "watts", "maker", "model", "device", "deviceBase", "connKind", "address", "link", "startFrom", "finishAt", "frameSpeed", "exhaust", "rotary",
   "homeChosen", "bedChosen", "jobDone", "worksSent", "virtualLaser", "testPresets", "testDefaults", "testOutline", "makerSettings", "printCut",
 ]);
 /** Settings blocks compared value by value (a changed frame speed doesn't make the whole galvo block the user's). */

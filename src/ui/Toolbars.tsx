@@ -53,6 +53,8 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "edit.delete", title: t("Delete"), needs: "sel" },
   ],
   settings: [
+    // Connect and Disconnect (PiLight#239)
+    { id: "laser.connect", title: t("Connect") },
     { id: "app.prefs", title: t("Preferences…") },
     { id: "app.settings", title: t("Device Settings…"), more: t(": work area, origin, power and speed limits") },
     { id: "tools.calibrate", title: t("Calibrate Laser…: line the burn up with the camera, or correct a galvo's lens"), needs: "laser" },
@@ -111,9 +113,14 @@ function CommandBar({ id }: { id: ToolbarId }) {
   const off = (c: Cmd) => (c.id === "tools.calibrate" ? noCal : null);
   const objects = objectsOf(picked).length;
   const updates = hasUpdates(usePlugins());
+  const canConnect = useStore((s) => !!s.machine && !s.machine.fileOnly && s.connKind !== "file");
   return (
     <>
-      {CMDS[id]!.map((c) => (
+      {CMDS[id]!.map((c) => c.id === "laser.connect" ? (
+        <button key={c.id} className={connected ? "tb-btn on" : "tb-btn"} disabled={!connected && !canConnect} title={connected ? tip("laser.disconnect", t("Disconnect")) : tip(c.id, c.title)} onClick={() => handleMenu(connected ? "laser.disconnect" : c.id)}>
+          <MenuIcon id={c.id} />
+        </button>
+      ) : (
         <button key={c.id} className={c.id === "tools.plugins" && updates ? "tb-btn news" : "tb-btn"} title={off(c) ?? tip(c.id, c.title, c.more)} disabled={!!off(c) || !enabledFor(c.needs, picked.length, objects, vecs, connected)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>

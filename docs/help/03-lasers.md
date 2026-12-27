@@ -354,6 +354,11 @@ shows the manufacturer's value; press it to go back to that. When a newer device
 
 - **Max power value**: the number the controller takes as 100 % power. On GRBL this is setting $30, often 1000 or 255.
   If it's wrong, every layer burns at the wrong power.
+- **Frame speed** (lasers with a moving head): how fast **Frame** traces. Slow it down when you line up with a printed
+  sheet.
+- **Smoke extraction**: the side where the fan or hose draws the smoke off. Fills and pictures then go toward it, line
+  by line, so the smoke isn't drawn over what's already engraved. The **Scan angle** of your layers stays as it is. With
+  the extraction on the left or right, this needs a scan angle of 90°: lines at 0° already run straight at it.
 - **Max speed**: used for travel moves and time estimates.
 - **Acceleration**: used for time estimates. A GRBL laser tells PiLight its own when it connects. If its X and Y
   differ, this shows the lower one and the estimate uses both.

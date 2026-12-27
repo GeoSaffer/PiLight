@@ -72,9 +72,23 @@ pub(crate) struct Builder {
     /// read instead
     held: usize,
     pageable: usize,
+    /// which way fill and picture rows should follow each other on the design (`Machine::exhaust`)
+    towards: Option<Pt>,
 }
 
 impl Builder {
+    /// The scan angle, turned half round when its rows would go away from the smoke extraction. Rows that run straight
+    /// at it stay as they are.
+    fn scan_towards(&self, angle: f64) -> f64 {
+        match self.towards {
+            Some(t) => {
+                let next = rotate(Pt::new(0.0, 1.0), angle);
+                if next.x * t.x + next.y * t.y < -1e-6 { angle + 180.0 } else { angle }
+            }
+            None => angle,
+        }
+    }
+
     pub(crate) fn at(pos: Pt, placed: bool, rapid_feed: f64) -> Self {
         Builder { pos, placed, rapid_feed, ..Default::default() }
     }
@@ -221,6 +235,15 @@ fn unplaced(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) -> R
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
     let mut b = Builder::at(start, false, crate::plugin::plugin_for(machine).rapid_feed(machine));
+    // on a rotary the object turns: what's finished doesn't stay where the smoke goes
+    b.towards = match machine.exhaust.as_str() {
+        _ if machine.rotary.enabled => None,
+        "rear" => Some(Pt::new(0.0, -1.0)),
+        "front" => Some(Pt::new(0.0, 1.0)),
+        "left" => Some(Pt::new(-1.0, 0.0)),
+        "right" => Some(Pt::new(1.0, 0.0)),
+        _ => None,
+    };
     let mut sections: Vec<Section> = Vec::new();
     let mut notes = Vec::new();
     plan_layers(doc, machine, images, hold, &mut b, &mut sections, &mut notes)?;
@@ -386,7 +409,7 @@ fn plan_layers(
                 }
             }
             // pictures scan at the layer's angle, turned further on each pass with an angle step
-            let angle = layer.scan_angle + pass as f64 * layer.angle_step;
+            let angle = b.scan_towards(layer.scan_angle + pass as f64 * layer.angle_step);
             let mut held = 0;
             for (im, kept) in imgs.iter().zip(&mut kept) {
                 let scan = PictureScan::new(im, layer, images, (pass as usize, passes as usize), angle, (b.pos, b.placed, rapid_feed), kept)?;
@@ -1221,6 +1244,7 @@ fn plan_offset_fill(b: &mut Builder, paths: &[Path], layer: &Layer) {
 }
 
 fn fill_at(b: &mut Builder, paths: &[Path], layer: &Layer, angle: f64) {
+    let angle = b.scan_towards(angle);
     let closed: Vec<Vec<Pt>> = paths
         .iter()
         .filter(|p| p.closed && p.pts.len() >= 3)
@@ -1624,6 +1648,40 @@ mod paging_tests {
         doc.items.push(Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "cut".into(), name: "v".into(), paths: vec![sq] }));
         let data = (0..64 * 64).map(|i| ((i % 64) as f32 / 64.0 * ((i / 64) as f32 / 40.0).sin().abs()).clamp(0.0, 1.0)).collect();
         (doc, ImageStore::from([("g".to_string(), GrayImage { w: 64, h: 64, data })]))
+    }
+
+    /// Fill and picture rows go towards the smoke extraction, whatever the scan angle (PiLight#236).
+    #[test]
+    fn rows_go_towards_the_smoke_extraction() {
+        let went = |mode: LayerMode, scan_angle: f64, exhaust: &str| {
+            let (mut doc, images) = relief(Dither::Jarvis, scan_angle, 0.0, 0.0, false);
+            doc.layers.truncate(1);
+            doc.layers[0].mode = mode;
+            doc.layers[0].passes = 1;
+            doc.layers[0].interval = 0.5;
+            doc.items.truncate(1);
+            if mode == LayerMode::Fill {
+                let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(110.0, 100.0), Pt::new(110.0, 110.0), Pt::new(100.0, 110.0)], true);
+                doc.items = vec![Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "a".into(), name: "v".into(), paths: vec![sq] })];
+            }
+            let machine = Machine { exhaust: exhaust.into(), ..Machine::default() };
+            let job = plan_holding(&doc, &machine, &images, usize::MAX).unwrap().0;
+            let mut lit: Vec<Pt> = Vec::new();
+            for s in &job.sections {
+                s.moves.iter().for_each(|m| if m.power > 0.0 { lit.push(Pt::new(m.x, m.y)) });
+            }
+            let (a, z) = (lit[0], lit[lit.len() - 1]);
+            (z.x - a.x, z.y - a.y)
+        };
+        for mode in [LayerMode::Fill, LayerMode::Image] {
+            assert!(went(mode, 0.0, "").1 > 5.0, "{mode:?}: from the rear, as always");
+            assert!(went(mode, 0.0, "front").1 > 5.0 && went(mode, 180.0, "front").1 > 5.0, "{mode:?}");
+            assert!(went(mode, 0.0, "rear").1 < -5.0 && went(mode, 180.0, "rear").1 < -5.0, "{mode:?}");
+            assert!(went(mode, 0.0, "left").1 > 5.0, "{mode:?}: rows that run at it stay as they are");
+            for angle in [90.0, 270.0] {
+                assert!(went(mode, angle, "left").0 < -5.0 && went(mode, angle, "right").0 > 5.0, "{mode:?} {angle}");
+            }
+        }
     }
 
     /// A letter's hole stays empty when it's an object of its own (a LightBurn file of the user's, 2026-12-24).

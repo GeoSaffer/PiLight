@@ -1709,6 +1709,11 @@ function check(ok: unknown, what: string) {
     check(!Object.keys(controllerChanges({ ...m, ...patch }, d).patch).length, "and nothing changes the next time");
     const same = parseDollars(["$120=240", "$121=240"]);
     check(!Object.keys(controllerChanges(m, same).patch).length, "one acceleration for both: nothing to add");
+    // how fast it frames (PiLight#244)
+    const { frameSpeedOf } = await import("../src/lib/frame");
+    const at = (controller: string, maxRate: number, frameSpeed?: number) => frameSpeedOf({ controller, maxRate, frameSpeed } as any);
+    check([at("grbl", 6000), at("grbl", 1200), at("ruida", 60000), at("topwisdom", 60000)].join() === "50,20,100,50", "frame speeds nobody set are as before");
+    check([at("grbl", 6000, 15), at("grbl", 6000, 500), at("ruida", 60000, 30), at("topwisdom", 60000, 400)].join() === "15,100,30,50", "one set by hand counts, up to what the laser may do");
     // a work area typed in Device Settings stays (PiLight#238)
     const big = parseDollars(["$130=240.000", "$131=240.000"]);
     check(controllerChanges(m, big).patch.bedW === 240, "the laser's own work area is taken");

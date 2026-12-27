@@ -30,7 +30,8 @@ Out of the box there are two rows of toolbars:
   {{file.export}} Save machine code….
 - **Edit:** {{edit.undo}} Undo, {{edit.redo}} Redo, {{edit.cut}} Cut, {{edit.copy}} Copy, {{edit.paste}} Paste and
   {{edit.delete}} Delete.
-- **Settings:** {{app.prefs}} **Preferences…**, {{app.settings}} **Device Settings…** (work area, origin, power and speed
+- **Settings:** {{laser.connect}} **Connect** (highlighted while a laser is connected; click it again to disconnect),
+  {{app.prefs}} **Preferences…**, {{app.settings}} **Device Settings…** (work area, origin, power and speed
   limits), {{tools.calibrate}} **Calibrate Laser…** (only while a laser is connected) and
   {{tools.materialTest}} **Material Test…**.
 - **Design / Preview:** switch between {{view.design}} drawing your design and {{view.gcode}} previewing the job (see

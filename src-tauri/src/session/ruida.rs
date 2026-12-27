@@ -784,7 +784,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
             .map(|(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64))
             .or(self.pos);
         let to = pts.iter().map(|&(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64)).chain(back).collect();
-        self.frame = Some(Frame { to, speed: FRAME_SPEED.min(m.max_rate / 60.0).max(1.0), sent: None, slanted: false, one_axis: false, at: ((i64::MIN, 0), Instant::now()) });
+        self.frame = Some(Frame { to, speed: (if m.frame_speed > 0.0 { m.frame_speed } else { FRAME_SPEED }).min(m.max_rate / 60.0).max(1.0), sent: None, slanted: false, one_axis: false, at: ((i64::MIN, 0), Instant::now()) });
         self.m = m;
         h.console("info", "Framing (laser off)…".into());
         self.status(h);

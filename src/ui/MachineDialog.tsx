@@ -13,7 +13,7 @@ import { unverifiedModel } from "../lib/laserCatalog";
 import { sendWorks } from "../lib/verifyLaser";
 import { simulating } from "../lib/connKinds";
 import { backUpLaser, canJogZ, openLaserTest, readDollars, readSensor } from "../lib/actions";
-import { FRAME_POWER_MAX, finishOf, framePowerPct } from "../lib/frame";
+import { FRAME_POWER_MAX, finishOf, framePowerPct, frameSpeedMax, frameSpeedOf } from "../lib/frame";
 import { controllerPatch } from "../lib/controllerPatch";
 import { takesGcode } from "../lib/macros";
 import { capsFor, galvoCard, leftoverOffset, NO_OFFSET } from "../lib/caps";
@@ -348,6 +348,12 @@ function MotionPage({ m, up }: DeviceTabProps) {
             <Num label={t("Max speed")} unit="mm/s" speedUnit={su} value={m.maxRate / 60} min={0.1} step={1} onChange={(v) => up({ maxRate: v * 60 })} hint={t("Used for travel moves and time estimates (GRBL's $110/$111)")} />
             <Num label={t("Acceleration")} value={m.accel} min={1} step={100} onChange={(accel) => up({ accel })} hint={t("mm/s² — for time estimates ($120/$121)")} />
             <Num label={t("Beam spot")} unit="mm" value={m.spot} min={0.01} step={0.01} onChange={(spot) => up({ spot })} hint={t("Burned line width, for simulating and default line intervals")} />
+            {m.motion === "gantry" && !isCutter(m) && (takesGcode(m) || m.controller === "ruida" || m.controller === "topwisdom") && (
+              <Num label={t("Frame speed")} unit="mm/s" speedUnit={su} value={frameSpeedOf(m)} min={1} max={frameSpeedMax(m)} step={10} onChange={(frameSpeed) => up({ frameSpeed })} hint={t("How fast the head traces the frame. Slower makes it easier to line up with the material")} />
+            )}
+            {!isCutter(m) && (
+              <Select<NonNullable<Machine["exhaust"]>> label={t("Smoke extraction")} value={m.exhaust ?? ""} onChange={(exhaust) => up({ exhaust })} options={[["", t("Not set")], ["rear", t("At the rear")], ["front", t("At the front")], ["left", t("On the left")], ["right", t("On the right")]]} hint={t("Where the fan or hose draws the smoke off. Filling and pictures then go toward it, line by line, so the smoke isn't drawn over what's already engraved")} />
+            )}
           </div>
         </section>
       </div>

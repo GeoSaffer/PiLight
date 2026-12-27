@@ -447,6 +447,10 @@ export interface Machine {
   startFrom: StartFrom;
   /** where the head goes after a job or frame placed as on the design (unset: `finishOf` in frame.ts) */
   finishAt?: FinishAt;
+  /** how fast a head on rails frames, mm/s (unset: `frameSpeedOf` in frame.ts; a galvo has its own in `galvo`) */
+  frameSpeed?: number;
+  /** the side its smoke is drawn off to: fill and picture rows go towards it (PiLight#236) */
+  exhaust?: "" | "rear" | "front" | "left" | "right";
   /** motorized Z (head or bed) */
   zAxis: boolean;
   /** deeper focus is +Z on this machine (bed moves up) */

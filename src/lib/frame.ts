@@ -38,6 +38,17 @@ export function shapeMoves(shapes: [number, number][][], feed: number, m: Machin
   });
 }
 
+/** The fastest a TopWisdom frames: nothing faster has been tried (Rust `FRAME_SPEED` in topwisdom.rs). */
+const TOPWISDOM_FRAME = 50;
+const ownFrameSpeed = (m: Pick<Machine, "controller">) => (m.controller === "ruida" ? 100 : 50);
+
+/** How fast a head on rails may frame, mm/s. */
+export const frameSpeedMax = (m: Pick<Machine, "controller" | "maxRate">) => (m.controller === "topwisdom" ? Math.min(TOPWISDOM_FRAME, m.maxRate / 60) : m.maxRate / 60);
+
+/** How fast it does frame, mm/s: as set in Device Settings, or PiLight's own (PiLight#244). */
+export const frameSpeedOf = (m: Pick<Machine, "controller" | "maxRate" | "frameSpeed">) =>
+  Math.min(frameSpeedMax(m), typeof m.frameSpeed === "number" && m.frameSpeed > 0 ? m.frameSpeed : ownFrameSpeed(m));
+
 /** GRBL lasers can frame with a faint beam (Device Settings ▸ "Frame with the laser on low"): the user asked for 1–2 %;
  *  more than this would burn, so the field stops here. */
 export const FRAME_POWER_MAX = 5;
