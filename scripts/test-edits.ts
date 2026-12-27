@@ -331,7 +331,7 @@ function check(ok: unknown, what: string) {
 
   // resize handles: free without Shift, proportions kept with it (corner or side)
   {
-    const { resizeBy, anchorOf } = await import("../src/lib/anchor");
+    const { resizeBy, anchorOf, keepsShape } = await import("../src/lib/anchor");
     const { sanitizePrefs: prefsOf } = await import("../src/lib/prefs");
     const A = await import("../src/lib/store");
     const was = A.getState().doc;
@@ -354,10 +354,58 @@ function check(ok: unknown, what: string) {
     check(side.sx === 1.5 && side.sy === 1, "a side without Shift changes only its own way");
     const sideKept = resizeBy(b, 3, tl, { x: 60, y: 5 }, true);
     check(sideKept.sx === 1.5 && sideKept.sy === 1.5 && sideKept.ox === 0 && sideKept.oy === 10, "a side with Shift scales the other way as much, about its middle");
+    check([1, 3, 5, 7].every((h) => !keepsShape(h, false, true) && keepsShape(h, true, true)) && [0, 2, 4, 6].every((h) => keepsShape(h, false, true) && !keepsShape(h, false, false)), "the closed lock is for the corners; a side needs Shift");
     const bottom = resizeBy(b, 5, [1, 1], { x: 0, y: 30 }, true);
     check(bottom.sx === 1.5 && bottom.sy === 1.5 && bottom.ox === 40 && bottom.oy === 0, "a bottom side with Shift keeps a right-hand anchor's line");
     const shrink = resizeBy(b, 0, tl, { x: 30, y: 18 }, true);
     check(shrink.sx === shrink.sy && shrink.ox === 40 && shrink.oy === 20, "the top-left corner with Shift scales evenly about the far corner");
+  }
+
+  // skewing: the far side stays put, and a text's settings always say how its letters became what they are
+  {
+    const { skewBy, sideWay } = await import("../src/lib/anchor");
+    const G = await import("../src/lib/geom");
+    check(sideWay(1, 9, 2) === "skew" && sideWay(3, 2, -9) === "skew" && sideWay(1, 2, 9) === "size" && sideWay(7, -9, 2) === "size", "a side: along it skews, in or out resizes");
+    check(sideWay(5, 3, 0) === null && sideWay(5, 8, 7) === "size" && sideWay(4, 9, 0) === "size", "a side: nothing until it's clear, a slant resizes, a corner always does");
+    const b = { minX: 0, minY: 0, maxX: 40, maxY: 20 };
+    const at = (h: number, dx: number, dy: number, x: number, y: number, steps = false) => { const { m, ox, oy } = skewBy(b, h, dx, dy, steps); return [ox + m[0] * (x - ox) + m[2] * (y - oy), oy + m[1] * (x - ox) + m[3] * (y - oy)].map((v) => Math.round(v * 1e6) / 1e6).join(); };
+    check(at(1, 10, 5, 0, 0) === "10,0" && at(1, 10, 5, 0, 20) === "0,20", "skew: the top slides, the bottom stays");
+    check(at(5, -6, 0, 40, 20) === "34,20" && at(5, -6, 0, 40, 0) === "40,0", "skew: the bottom slides, the top stays");
+    check(at(3, 0, 8, 40, 20) === "40,28" && at(3, 0, 8, 0, 20) === "0,20", "skew: the right slides, the left stays");
+    check(at(7, 9, -4, 0, 0) === "0,-4" && at(7, 9, -4, 40, 0) === "40,0", "skew: the left slides, the right stays");
+    check(skewBy(b, 1, 11, 0, true).deg === -30 && skewBy(b, 1, 1e9, 0, false).deg === -80 && skewBy({ ...b, maxY: 0 }, 1, 9, 0, false).deg === 0, "skew: steps of 15°, 80° at most, and nothing on a flat line");
+    const pts = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }, { x: 12, y: 10 }, { x: 0, y: 7 }];
+    let it = { kind: "vector", id: "s", layerId: "a", name: "T", paths: [{ closed: true, pts }], text: { content: "A", font: "Arial", size: 10, bold: false, italic: false, letterSpacing: 1 } } as any;
+    const honest = () => {
+      const up = G.uprightText(it), k = it.text.size / 10, q = up.paths[0].pts;
+      const back = G.bendPaths(up.paths, up.cx, up.cy, up.m)[0].pts;
+      return q.every((p, i) => Math.hypot(p.x - q[0].x - k * (pts[i].x - pts[0].x), p.y - q[0].y - k * (pts[i].y - pts[0].y)) < 1e-6) && back.every((p, i) => Math.hypot(p.x - it.paths[0].pts[i].x, p.y - it.paths[0].pts[i].y) < 1e-6) && Math.abs(it.text.letterSpacing - k) < 1e-9;
+    };
+    const steps: [string, () => any][] = [["moved", () => G.translate(it, 5, 3)], ["turned", () => G.rotateAbout(it, 3, 4, 25)], ["skewed", () => G.skewAbout(it, 0, 9, [1, 0, 0.4, 1])], ["widened", () => G.scaleAbout(it, 1, 1, 1.7, 1)], ["turned again", () => G.rotateAbout(it, 0, 0, -70)], ["taller", () => G.scaleAbout(it, 1, 1, 1, 2.2)], ["skewed the other way", () => G.skewAbout(it, 2, 0, [1, -0.3, 0, 1])], ["doubled", () => G.scaleAbout(it, 0, 0, 2, 2)]];
+    for (const [what, f] of steps) { it = f(); check(honest(), `skew: a text ${what} is re-drawn as it looks`); }
+    const plain = G.scaleAbout(G.scaleAbout({ ...it, paths: [{ closed: true, pts }], text: { content: "A", font: "Arial", size: 10 } } as any, 0, 0, 2, 1), 0, 0, 1, 2) as any;
+    check(plain.text.size === 20 && !("skew" in plain.text), "skew: wider, then as much taller, is just bigger");
+    // a picture: every corner goes where the same steps take a plain point, however it lies
+    for (const [fx, fy] of [[false, false], [true, false], [false, true], [true, true]]) {
+      let pic = { kind: "image", id: "i", x: 10, y: 20, w: 40, h: 30, flipX: fx, flipY: fy } as any;
+      const dots = { kind: "vector", id: "d", paths: [{ closed: true, pts: G.imageCorners(pic) }] } as any;
+      let d = dots;
+      const does: ((x: any) => any)[] = [(x) => G.skewAbout(x, 10, 50, [1, 0, -0.5, 1]), (x) => G.rotateAbout(x, 0, 0, 33), (x) => G.scaleAbout(x, 5, 5, 2.5, 1), (x) => G.scaleAbout(x, 0, 0, -1, 1), (x) => G.skewAbout(x, 3, 3, [1, 0.7, 0, 1]), (x) => G.translate(x, -4, 9)];
+      does.forEach((f, n) => {
+        pic = f(pic); d = f(d);
+        const c = G.imageToWorld(pic), at = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => c({ x: pic.x + u * pic.w, y: pic.y + v * pic.h }));
+        check(at.every((p, i) => Math.hypot(p.x - d.paths[0].pts[i].x, p.y - d.paths[0].pts[i].y) < 1e-6), `skew: a picture (mirrored ${fx} ${fy}) lies as it should after step ${n + 1}`);
+      });
+      const mid = { x: pic.x + pic.w / 2, y: pic.y + pic.h / 2 }, corner = G.imageCorners(pic)[0], b = G.itemBox(pic);
+      const near = (k: number) => ({ x: mid.x + (corner.x - mid.x) * k, y: mid.y + (corner.y - mid.y) * k });
+      check(G.hitItem(pic, near(0.97), 0) && !G.hitItem(pic, near(1.03), 0) && [[b.minX, b.minY], [b.maxX, b.minY]].some(([x, y]) => !G.hitItem(pic, { x, y }, 0)), "skew: a click hits the picture as it lies, not its box");
+    }
+    const lean = G.skewAbout({ kind: "image", id: "i", x: 0, y: 0, w: 40, h: 20 } as any, 0, 20, [1, 0, -0.5, 1]) as any;
+    check(lean.w === 40 && lean.h === 20 && Math.abs(lean.skew + 0.5) < 1e-9 && lean.rotation === 0, "skew: the picture's own size stays");
+    check(!("skew" in G.skewAbout(lean, 0, 20, [1, 0, 0.5, 1])), "skew: skewed back, it's a rectangle again");
+    const { pictureFrame: frame } = await import("../src/lib/svg");
+    const f = frame({ name: "", mime: "", b64: "", box: { x: 0, y: 0, w: 40, h: 20 }, fit: "none", m: { a: 1, b: 0, c: -0.5, d: 1, e: 0, f: 0 } }, 40, 20);
+    check(Math.abs(f.skew + 0.5) < 1e-9 && f.w === 40 && f.h === 20 && f.x === -5, "SVG picture: its slant is kept");
   }
 
   // tangent circles: every answer touches all three; three equal separate circles have all 8

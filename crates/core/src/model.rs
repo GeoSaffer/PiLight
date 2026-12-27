@@ -418,11 +418,41 @@ pub struct ImageItem {
     /// the unrotated picture
     #[serde(default)]
     pub rotation: f64,
+    /// how far it leans before it's turned: mm along its width for each mm down its height (0 = a rectangle)
+    #[serde(default)]
+    pub skew: f64,
     /// mirrored in the image's own frame
     #[serde(default)]
     pub flip_x: bool,
     #[serde(default)]
     pub flip_y: bool,
+}
+
+impl ImageItem {
+    /// From the picture's own frame (from its center, not mirrored) to where that is from its center on the bed.
+    pub fn lay(&self, u: f64, v: f64) -> (f64, f64) {
+        let (s, c) = self.rotation.to_radians().sin_cos();
+        let u = u + self.skew * v;
+        (u * c - v * s, u * s + v * c)
+    }
+
+    /// Back from the bed to the picture's own frame.
+    pub fn unlay(&self, x: f64, y: f64) -> (f64, f64) {
+        let (s, c) = self.rotation.to_radians().sin_cos();
+        let (u, v) = (x * c + y * s, -x * s + y * c);
+        (u - self.skew * v, v)
+    }
+
+    /// The box round it as it lies.
+    pub fn bounds(&self) -> crate::geom::BBox {
+        let mut bb = crate::geom::BBox::empty();
+        let (cx, cy, hw, hh) = (self.x + self.w / 2.0, self.y + self.h / 2.0, self.w / 2.0, self.h / 2.0);
+        for (u, v) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
+            let (dx, dy) = self.lay(u, v);
+            bb.add(Pt::new(cx + dx, cy + dy));
+        }
+        bb
+    }
 }
 
 fn sharpen_radius() -> f64 {

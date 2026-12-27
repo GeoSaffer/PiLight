@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::dither::dither;
-use crate::geom::{rotate, BBox};
+use crate::geom::rotate;
 use crate::model::{Dither, ImageItem, Layer, Path, Pt};
 use crate::plan::{mask_row, row_segments, Builder, Mv, CURVE_TOL, MAX_RASTER_PIXELS};
 use crate::raster::{resample, Adjust, ImageStore};
@@ -28,7 +28,7 @@ impl Kept {
     }
 }
 
-/// The rows a picture is scanned in, on the machine's scan axes. Unrotated pictures map 1:1; rotated / mirrored ones are
+/// The rows a picture is scanned in, on the machine's scan axes. Unrotated pictures map 1:1; rotated, skewed or mirrored ones are
 /// resampled in their own frame first (`lc` × `lr`), then bilinearly sampled onto horizontal scan lines over their
 /// bounding box (white outside the picture).
 struct Grid<'a> {
@@ -53,17 +53,10 @@ impl<'a> Grid<'a> {
             return Err(too_big(lc, lr));
         }
         let rot = im.rotation.rem_euclid(360.0);
-        if (rot < 1e-9 || (360.0 - rot) < 1e-9) && !im.flip_x && !im.flip_y {
+        if (rot < 1e-9 || (360.0 - rot) < 1e-9) && im.skew == 0.0 && !im.flip_x && !im.flip_y {
             return Ok(Grid { im, lc, lr, cols: lc, rows: lr, x0: im.x, y0: im.y, px_w: im.w / lc as f64, px_h: im.h / lr as f64, plain: true });
         }
-        let (s, c) = im.rotation.to_radians().sin_cos();
-        let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
-        let (hw, hh) = (im.w / 2.0, im.h / 2.0);
-        // rotated corners → bounding box
-        let mut bb = BBox::empty();
-        for (lx, ly) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
-            bb.add(Pt::new(cx + lx * c - ly * s, cy + lx * s + ly * c));
-        }
+        let bb = im.bounds();
         let cols = (((bb.max_x - bb.min_x) / iv).ceil() as usize).max(1);
         let rows = (((bb.max_y - bb.min_y) / iv).ceil() as usize).max(1);
         if cols * rows > MAX_RASTER_PIXELS {
@@ -79,16 +72,14 @@ impl<'a> Grid<'a> {
             out.copy_from_slice(&local[r * lc..(r + 1) * lc]);
             return;
         }
-        let (s, c) = im.rotation.to_radians().sin_cos();
         let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
         let (hw, hh) = (im.w / 2.0, im.h / 2.0);
         let (sx, sy) = (lc as f64 / im.w, lr as f64 / im.h);
         let wy = self.y0 + (r as f64 + 0.5) * self.px_h - cy;
         for (col, o) in out.iter_mut().enumerate() {
             let wx = self.x0 + (col as f64 + 0.5) * self.px_w - cx;
-            // world → image frame (inverse rotation), then mirror
-            let mut u = wx * c + wy * s;
-            let mut v = -wx * s + wy * c;
+            // world → image frame, then mirror
+            let (mut u, mut v) = im.unlay(wx, wy);
             if im.flip_x {
                 u = -u;
             }

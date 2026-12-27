@@ -27,7 +27,7 @@ fn square(scan_angle: f64, angle_step: f64, passes: u32) -> Output {
         image_id: "i".into(),
         x: 50.0, y: 50.0, w: 10.0, h: 10.0,
         brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![],
-        rotation: 0.0, flip_x: false, flip_y: false,
+        rotation: 0.0, skew: 0.0, flip_x: false, flip_y: false,
     }));
     generate(&doc, &machine::presets().remove(0), &store).unwrap()
 }

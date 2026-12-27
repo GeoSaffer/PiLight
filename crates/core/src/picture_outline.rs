@@ -77,12 +77,12 @@ fn outline(img: &GrayImage, im: &ImageItem, white: f32, fill_holes: bool) -> Vec
 
     let (sx, sy) = (im.w / cols as f64, im.h / rows as f64);
     let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
-    let (s, c) = im.rotation.to_radians().sin_cos();
     let map = |px: f64, py: f64| {
-        // in the picture's own frame, mirrored as it is, then turned about its center (clockwise on screen, y down)
+        // in the picture's own frame, mirrored as it is, then skewed and turned about its center (clockwise on screen, y down)
         let u = if im.flip_x { im.w - px * sx } else { px * sx } - im.w / 2.0;
         let v = if im.flip_y { im.h - py * sy } else { py * sy } - im.h / 2.0;
-        Pt::new(cx + u * c - v * s, cy + u * s + v * c)
+        let (dx, dy) = im.lay(u, v);
+        Pt::new(cx + dx, cy + dy)
     };
     let simplify = 0.6_f64.max(0.02 / sx.min(sy));
     crate::trace::trace(&solid, cols, rows, 0.5, simplify, map)

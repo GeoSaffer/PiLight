@@ -18,7 +18,7 @@ fn a_design_becomes_an_out_file() {
     doc.items.push(vector("1", "fill", rect(110.0, 110.0, 20.0, 10.0)));
     doc.items.push(Item::Image(ImageItem {
         id: "2".into(), layer_id: "photo".into(), name: "p".into(), image_id: "g".into(), x: 140.0, y: 110.0, w: 20.0, h: 10.0, brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false,
-        black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![], rotation: 0.0, flip_x: false, flip_y: false,
+        black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![], rotation: 0.0, skew: 0.0, flip_x: false, flip_y: false,
     }));
     doc.items.push(vector("3", "cut", rect(100.0, 100.0, 70.0, 40.0)));
     let images = ImageStore::from([("g".to_string(), pilight_core::raster::GrayImage { w: 100, h: 50, data: (0..5000).map(|i| (i % 100) as f32 / 100.0).collect() })]);

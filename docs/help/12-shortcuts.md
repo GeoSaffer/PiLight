@@ -180,6 +180,8 @@ Nudging works on selected nodes too, when you're editing nodes.
 | --- | --- |
 | Shift while drawing | Square, circle or straight lines |
 | Shift while rotating | Rotate in 15° steps |
+| Shift while resizing | Keep the proportions |
+| Shift while skewing | Skew in 15° steps |
 | Alt (⌥) while dragging | Don't snap |
 | Shift-click | Add to or remove from the selection |
 

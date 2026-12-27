@@ -1,14 +1,14 @@
 // The Position & Size toolbar's anchor (its 3 × 3 grid): the point X / Y refer to, and that stays put when
 // resizing (fields or handles) and turning (the Rotate field, the rotate handle, Rotate 90°; since 2026-12-08). Each item keeps its own (`Item.anchor`, saved in the
 // project); new ones start with DEFAULT_ANCHOR.
-import type { Item } from "./types";
+import type { Item, Linear } from "./types";
 export type Anchor = [number, number]; // 0 / 0.5 / 1 across, 0 / 0.5 / 1 down
 /** Where every new item starts, and items saved before anchors were per item: bottom left, where X / Y are measured
  *  from, so 0, 0 puts an object in the bed's corner, not off it. Always this one, not the last one picked (the user,
  *  2026-12-22, issue 134). */
 export const DEFAULT_ANCHOR: Anchor = [0, 1];
 
-// the lock between Width and Height: closed, the fields and the resize handles keep the proportions. Remembered per
+// the lock between Width and Height: closed, the fields and the corner handles keep the proportions. Remembered per
 // computer; it starts closed
 const LOCK_KEY = "pilight.sizeLock";
 export function loadSizeLock(): boolean {
@@ -44,10 +44,14 @@ export function anchorPoint(items: Item[], b: { minX: number; minY: number; maxX
   return { x: b.minX + (b.maxX - b.minX) * a[0], y: b.minY + (b.maxY - b.minY) * a[1] };
 }
 
+/** Whether dragging handle `h` keeps the proportions: a corner with the lock closed; a side changes only its own way,
+ *  lock or not (the user, 2026-12-27). Shift keeps them from either. */
+export const keepsShape = (h: number, shift: boolean, lock: boolean) => shift || (lock && h % 2 === 0);
+
 /**
  * Dragging resize handle `h` (0 tl, 1 t, 2 tr, 3 r, 4 br, 5 b, 6 bl, 7 l) of box `b` to `p`: how much to scale and
  * about which point. What stays put is the anchor, or the opposite side when the anchor is on the side being
- * dragged (`fixedAlong`). Without `keep` it stretches freely; `keep` (the toolbar's lock closed, or Shift held) keeps
+ * dragged (`fixedAlong`). Without `keep` it stretches freely; `keep` (see `keepsShape`) keeps
  * the proportions: from a corner the larger change wins; from a side the other way scales
  * by as much, about its middle (or the anchor's line, if that's the center or the far side).
  */
@@ -67,4 +71,25 @@ export function resizeBy(b: { minX: number; minY: number; maxX: number; maxY: nu
     else { sx = sy; ox = b.minX + (b.maxX - b.minX) * (anchor[0] || 0.5); }
   }
   return { sx: Math.max(sx, 0.01), sy: Math.max(sy, 0.01), ox, oy };
+}
+
+/** What dragging handle `h` does, from its first few pixels: null until it's clear. Along the side skews, and only when
+ *  it's plainly along; anything else resizes, as a corner always does. */
+export function sideWay(h: number, dx: number, dy: number): "size" | "skew" | null {
+  if (h % 2 === 0) return "size";
+  if (Math.hypot(dx, dy) < 4) return null;
+  const [along, across] = h === 1 || h === 5 ? [Math.abs(dx), Math.abs(dy)] : [Math.abs(dy), Math.abs(dx)];
+  return along > across * 1.5 ? "skew" : "size";
+}
+
+/** Dragging the side handle `h` of box `b` along its side, by (dx, dy): the opposite side stays put and the rest leans.
+ *  `steps`: in steps of 15°. */
+export function skewBy(b: { minX: number; minY: number; maxX: number; maxY: number }, h: number, dx: number, dy: number, steps: boolean): { m: Linear; ox: number; oy: number; deg: number } {
+  const flat = h === 1 || h === 5, far = h === 3 || h === 5; // the top or bottom goes sideways; far: the side away from 0
+  const across = flat ? b.maxY - b.minY : b.maxX - b.minX;
+  let deg = across > 1e-6 ? (Math.atan((far ? 1 : -1) * (flat ? dx : dy) / across) * 180) / Math.PI : 0;
+  if (steps) deg = Math.round(deg / 15) * 15;
+  deg = Math.max(-80, Math.min(80, deg));
+  const k = Math.tan((deg * Math.PI) / 180);
+  return { m: flat ? [1, 0, k, 1] : [1, k, 0, 1], ox: far ? b.minX : b.maxX, oy: far ? b.minY : b.maxY, deg };
 }

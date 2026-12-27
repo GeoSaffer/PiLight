@@ -9,6 +9,7 @@
 // the shape it burns, traced by the planner from the picture: white and see-through parts left out, holes filled),
 // so a Fill sub-layer is a cleanup pass over a picture (LightBurn's, after a 3D slice) and a Line one traces round it.
 // Nothing past that point knows about sub-layers.
+import { imageCorners } from "./geom";
 import type { Doc, ImageItem, Item, Layer, Path, SubLayer, VectorItem } from "./types";
 
 export const SUB_SEP = "~";
@@ -53,13 +54,7 @@ export function fullName(layers: Layer[], id: string): string | undefined {
  *  is a stand-in: the planner traces what the picture actually burns (a coin, not its white corners). */
 export function pictureOutline(im: ImageItem): Path[] {
   if (im.mask?.length) return im.mask;
-  const cx = im.x + im.w / 2, cy = im.y + im.h / 2;
-  const a = ((im.rotation ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) => {
-    const ox = (dx * im.w) / 2, oy = (dy * im.h) / 2;
-    return { x: cx + ox * c - oy * s, y: cy + ox * s + oy * c };
-  });
-  return [{ pts, closed: true }];
+  return [{ pts: imageCorners(im), closed: true }];
 }
 
 /** What a sub-layer of this type burns of one of its layer's objects (null: nothing) */

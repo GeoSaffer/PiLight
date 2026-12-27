@@ -154,7 +154,13 @@ export interface TextSpec {
   onPath?: import("./textPath").OnPath;
   /** degrees it has been turned (clockwise on screen), so re-drawing it after typing keeps it turned */
   rotation?: number;
+  /** skewed or stretched one way: [a, b, c, d] (x' = ax + cy, y' = bx + dy) from the plain letters to these, before
+   *  they're turned, so re-drawing it keeps it (the user, 2026-12-27) */
+  skew?: Linear;
 }
+
+/** x' = ax + cy, y' = bx + dy, as in SVG's and CSS's matrix() */
+export type Linear = [a: number, b: number, c: number, d: number];
 
 export type BarKind = "qr" | "microqr" | "datamatrix" | "code128" | "code39" | "code93" | "codabar" | "itf" | "ean13" | "ean8" | "upca";
 
@@ -245,6 +251,8 @@ export interface ImageItem {
   mask?: Path[];
   /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
+  /** how far it leans before it's turned: mm along its width for each mm down its height (none: a rectangle) */
+  skew?: number;
   /** changed by a plugin that can change it again (lib/plugins/made.ts) */
   made?: import("./plugins/made").Changed;
   /** mirrored in the image's own frame */

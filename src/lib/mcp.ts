@@ -311,6 +311,7 @@ async function renderDesign(a: Args): Promise<Result> {
         g.save();
         g.translate((it.x + it.w / 2) * k, (it.y + it.h / 2) * k);
         g.rotate(((it.rotation ?? 0) * Math.PI) / 180);
+        g.transform(1, 0, it.skew ?? 0, 1, 0, 0);
         g.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
         const el = imageCache.get(it.imageId)?.el;
         if (el) { g.globalAlpha = 0.85; g.drawImage(el, (-it.w / 2) * k, (-it.h / 2) * k, it.w * k, it.h * k); g.globalAlpha = 1; }

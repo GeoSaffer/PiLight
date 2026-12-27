@@ -38,7 +38,7 @@ fn doc_for(m: &Machine) -> Doc {
         id: "pic".into(), layer_id: "image".into(), name: "pic".into(), image_id: "g".into(),
         x: w * 0.15, y: h * 0.6, w: (w * 0.1).min(20.0), h: (h * 0.1).min(10.0),
         brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen: 0.0,
-        sharpen_radius: 0.3, mask: vec![], rotation: 0.0, flip_x: false, flip_y: false,
+        sharpen_radius: 0.3, mask: vec![], rotation: 0.0, skew: 0.0, flip_x: false, flip_y: false,
     }));
     doc
 }

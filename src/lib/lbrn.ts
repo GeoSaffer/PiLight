@@ -323,7 +323,7 @@ export type LbImage = {
   /** base64 picture, and its type */
   data: string; mime: string;
   /** center, size, mm, and turn (clockwise on screen, degrees) */
-  cx: number; cy: number; w: number; h: number; rotation: number; flipX: boolean; flipY: boolean;
+  cx: number; cy: number; w: number; h: number; rotation: number; skew: number; flipX: boolean; flipY: boolean;
   gamma: number; contrast: number; brightness: number;
 };
 /** a LightBurn barcode, made again by PiLight's own encoder when it's placed (so it stays editable) */
@@ -416,7 +416,8 @@ export function parseLbrn(text: string): LbProject {
         const data = (e.attrs.Data ?? "").replace(/\s+/g, "");
         if (!data) return skip("picture{s} with no data saved");
         const w0 = num(e.attrs.W, 0), h0 = num(e.attrs.H, 0);
-        const sx = Math.hypot(m[0], m[1]), sy = Math.hypot(m[2], m[3]);
+        const sx = Math.hypot(m[0], m[1]), down = sx ? (m[0] * m[3] - m[1] * m[2]) / sx : 0, sy = Math.abs(down);
+        const lean = sx && down ? (m[0] * m[2] + m[1] * m[3]) / sx / down : 0;
         // the saved picture's rows run along LightBurn's +Y (first row at the lowest Y), so in a
         // Y-up project it's stored upside down: flipped whenever that axis points up on screen
         const mirrored = m[0] * m[3] - m[1] * m[2] < 0;
@@ -425,7 +426,7 @@ export function parseLbrn(text: string): LbProject {
         const file = (e.attrs.File ?? "").split(/[\\/]/).pop() || "Picture";
         items.push({
           kind: "image", cut, name: file, data, mime: mimeOf(data),
-          cx: m[4], cy: m[5], w: w0 * sx, h: h0 * sy, rotation: Math.abs(rot) < 1e-6 ? 0 : rot, flipX: false, flipY: mirrored,
+          cx: m[4], cy: m[5], w: w0 * sx, h: h0 * sy, rotation: Math.abs(rot) < 1e-6 ? 0 : rot, skew: Math.abs(lean) < 1e-6 ? 0 : lean, flipX: false, flipY: mirrored,
           gamma: num(e.attrs.Gamma, 1), contrast: num(e.attrs.Contrast, 0), brightness: num(e.attrs.Brightness, 0),
           ...(group !== undefined ? { group } : {}),
         });

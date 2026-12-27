@@ -3,7 +3,7 @@ import { t as tr } from "../i18n";
 import { workArea } from "../workArea";
 import { getPrefs, setPrefs } from "../prefs";
 import { api } from "../api";
-import { itemBox, turnPaths, unionBox, uprightText } from "../geom";
+import { bendPaths, itemBox, unionBox, uprightText } from "../geom";
 import { mapNode } from "../bezier";
 import { addItems, commit, getState, inTab, layerFor, newId, preview, selectedItems, setState, subscribeStore, toast, updateItems } from "../store";
 import { followPaths, guideOf, isPathText, keptShape, pathItem, type PathText } from "../pathText";
@@ -281,7 +281,7 @@ export async function addText(x: number, y: number, spec?: TextSpec): Promise<st
  */
 export async function syncTextSize(id: string) {
   const it = getState().doc.items.find((i) => i.id === id);
-  if (!it || it.kind !== "vector" || !it.text || it.text.onPath) return;
+  if (!it || it.kind !== "vector" || !it.text || it.text.onPath || it.text.skew) return;
   const t = it.text;
   const F = (await textToPaths(t, 0, 0).catch(() => [])).flatMap((p) => p.pts);
   // typed in, moved or undone meanwhile: these are the old words
@@ -409,15 +409,15 @@ export async function tryFont(id: string, font: string | null) {
 }
 
 /** A text's outlines, settings and name with other settings */
-async function rendered(it: VectorItem, spec: TextSpec): Promise<Pick<VectorItem, "paths" | "text" | "name">> {
-  // a turned text is re-drawn upright and turned back about the same point, so it stays put
-  const { rotation: _r, ...plainSpec } = spec;
+export async function rendered(it: VectorItem, spec: TextSpec): Promise<Pick<VectorItem, "paths" | "text" | "name">> {
+  // a turned or skewed text is re-drawn upright and taken back about the same point, so it stays put
+  const { rotation: _r, skew: _s, ...plainSpec } = spec;
   const up = uprightText(it);
-  const turned = spec.onPath ? undefined : it.text?.rotation;
   const b = unionBox([{ ...it, paths: up.paths }]) ?? itemBox(it);
   const flat = keepAnchor(await textToPaths(plainSpec, b.minX, b.minY), b, plainSpec);
-  const paths = turnPaths(flat, up.cx, up.cy, up.deg);
-  const text: TextSpec = turned ? { ...plainSpec, rotation: turned } : plainSpec;
+  const paths = bendPaths(flat, up.cx, up.cy, up.m);
+  const { rotation, skew } = (!spec.onPath && it.text) || {};
+  const text: TextSpec = { ...plainSpec, ...(rotation ? { rotation } : {}), ...(skew ? { skew } : {}) };
   return { paths, text, name: `Text “${spec.content.slice(0, 16)}”` };
 }
 

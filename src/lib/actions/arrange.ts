@@ -159,7 +159,7 @@ export async function traceSelection(simple = true, centerline = false) {
     // the tracer works in the unrotated picture; place outlines where the image actually is
     const toWorld = imageToWorld(im);
     const traced: Item = { kind: "vector", id: newId(), layerId: layerFor("line"), name: `${centerline ? "Centerline" : "Trace"} of ${im.name}`, paths: raw };
-    made.push(im.rotation || im.flipX || im.flipY ? mapItem(traced, toWorld) : traced);
+    made.push(im.rotation || im.skew || im.flipX || im.flipY ? mapItem(traced, toWorld) : traced);
   };
   if (!finishEdit(st, imgs, () => { imgs.forEach((im, i) => trace(im, raws[i])); addItems(made); })) return;
   const n = made.reduce((t, m) => t + (m.kind === "vector" ? m.paths.length : 0), 0);

@@ -1,5 +1,5 @@
 import { moveMade } from "./plugins/made";
-import type { BBox, ImageItem, Item, Path, Pt, ShapeSpec, ShapeType, VectorItem } from "./types";
+import type { BBox, ImageItem, Item, Linear, Path, Pt, ShapeSpec, ShapeType, TextSpec, VectorItem } from "./types";
 import { ellipseNodes, filletNodes, mapNode, roundPath, withNodes } from "./bezier";
 import { libInfo, libraryPaths } from "./shapeLibrary";
 
@@ -20,8 +20,8 @@ export function imageCorners(it: ImageItem): Pt[] {
 
 /**
  * Map a point given in the image's unrotated rectangle (x..x+w, y..y+h) to
- * where it appears on the bed (mirror in the image frame, then rotate about
- * the center).
+ * where it appears on the bed (mirror in the image frame, then skew and rotate
+ * about the center).
  */
 export function imageToWorld(it: ImageItem): (p: Pt) => Pt {
   const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
@@ -30,13 +30,14 @@ export function imageToWorld(it: ImageItem): (p: Pt) => Pt {
     let lx = p.x - cx, ly = p.y - cy;
     if (it.flipX) lx = -lx;
     if (it.flipY) ly = -ly;
+    lx += (it.skew ?? 0) * ly;
     return { x: cx + lx * c - ly * s, y: cy + lx * s + ly * c };
   };
 }
 
 export function itemBox(it: Item): BBox {
   if (it.kind === "image") {
-    if (!it.rotation) return { minX: it.x, minY: it.y, maxX: it.x + it.w, maxY: it.y + it.h };
+    if (!it.rotation && !it.skew) return { minX: it.x, minY: it.y, maxX: it.x + it.w, maxY: it.y + it.h };
     const b = emptyBox();
     imageCorners(it).forEach((q) => addPt(b, q));
     return b;
@@ -63,21 +64,22 @@ export function unionBox(items: Item[]): BBox | null {
   return b.minX <= b.maxX ? b : null;
 }
 
-/** Apply an affine map to an item (returns a new item). Images only support translate + scale.
+/** Apply an affine map to an item (returns a new item).
  *  Arbitrary maps drop the editable shape parameters; translate/scale keep them. */
 export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
   if (it.kind === "image") {
     // Push the image's center and its two half-axes through f, then read the
-    // new size, angle and mirroring back off them. Exact for moves, rotations,
-    // flips and uniform scaling; a non-uniform stretch of a rotated image is
-    // approximated by scaling along the image's own axes.
+    // new size, angle, slant and mirroring back off them. Exact for any affine map.
     const toW = imageToWorld(it);
     const C = toW({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
     const X = toW({ x: it.x + it.w, y: it.y + it.h / 2 });
     const Y = toW({ x: it.x + it.w / 2, y: it.y + it.h });
     const C2 = f(C), X2 = f(X), Y2 = f(Y);
     const ax = { x: X2.x - C2.x, y: X2.y - C2.y }, ay = { x: Y2.x - C2.x, y: Y2.y - C2.y };
-    const w = 2 * Math.hypot(ax.x, ax.y), h = 2 * Math.hypot(ay.x, ay.y);
+    const wide = Math.hypot(ax.x, ax.y) || 1;
+    // the other half-axis, along the first and square to it
+    const along = (ax.x * ay.x + ax.y * ay.y) / wide, square = (ax.x * ay.y - ax.y * ay.x) / wide;
+    const w = 2 * wide, h = 2 * Math.abs(square);
     // world-space orientation of the image's +x axis (accounting for an existing flipX)
     const sx = it.flipX ? -1 : 1, sy = it.flipY ? -1 : 1;
     const angle = (Math.atan2(sx * ax.y, sx * ax.x) * 180) / Math.PI;
@@ -87,8 +89,11 @@ export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
     const mirrored = Math.sign(det) !== Math.sign(det0) * 1;
     let rotation = Math.round(angle * 1e6) / 1e6;
     if (Math.abs(rotation) < 1e-9) rotation = 0;
+    const lean = square ? along / square : 0;
+    const { skew: _was, ...rest } = it;
     return {
-      ...it,
+      ...rest,
+      ...(Math.abs(lean) > 1e-6 ? { skew: lean } : {}),
       // a mask moves, turns and scales with its picture
       ...(it.mask ? { mask: it.mask.map((p) => ({ ...p, pts: p.pts.map(f), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, f)) } : {}) })) } : {}),
       x: C2.x - w / 2,
@@ -136,10 +141,10 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
   }
   const m = mapItem(it, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy }));
   // text keeps its size setting in step with its letters, so typing in it later doesn't shrink it back
-  // (the height sets the size; a sideways-only stretch isn't kept when it's re-drawn)
+  // (the height sets the size; what's left is a sideways stretch)
   if (m.kind === "vector" && m.text && !m.text.onPath && sx > 0 && sy > 0) {
     const t = m.text;
-    return { ...m, text: { ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * (t.orientation === "vertical" ? sy : sx) } : {}) } };
+    return { ...m, text: skewText({ ...t, size: t.size * sy, ...(t.letterSpacing ? { letterSpacing: t.letterSpacing * sy } : {}) }, [sx / sy, 0, 0, 1]) };
   }
   if (m.kind === "vector" && m.text?.onPath && sx > 0 && sy > 0) {
     const o = m.text.onPath;
@@ -148,6 +153,28 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
   }
   return m;
 }
+
+const times = (p: Linear, q: Linear): Linear => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3]];
+const turning = (deg: number): Linear => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [c, s, -s, c]; };
+const still = (m: Linear) => [1, 0, 0, 1].every((v, i) => Math.abs(m[i] - v) < 1e-6);
+const inverse = ([a, b, c, d]: Linear): Linear => { const k = a * d - b * c; return [d / k, -b / k, -c / k, a / k]; };
+
+/** A text's settings after its letters were skewed or stretched by `m` (they're turned last, so `m` goes in before that). */
+function skewText({ skew, ...t }: TextSpec, m: Linear): TextSpec {
+  const a = t.rotation ?? 0, now = times(turning(-a), times(m, times(turning(a), skew ?? [1, 0, 0, 1])));
+  return still(now) ? t : { ...t, skew: now };
+}
+
+/** An object skewed about a point. */
+export function skewAbout(it: Item, ox: number, oy: number, m: Linear): Item {
+  if (still(m)) return it;
+  const out = bend(it, ox, oy, m);
+  if (out.kind === "image") return out;
+  if (out.text && !out.text.onPath) return { ...out, text: skewText(out.text, m) };
+  return withPathShape(out, it, (s) => skewAbout(s, ox, oy, m));
+}
+const bend = (it: Item, ox: number, oy: number, [a, b, c, d]: Linear) =>
+  mapItem(it, (p) => ({ x: ox + a * (p.x - ox) + c * (p.y - oy), y: oy + b * (p.x - ox) + d * (p.y - oy) }));
 
 /** Shapes whose corners can be rounded (everything but ellipses). */
 export const radiusCapable = (t: ShapeType) => (libInfo(t) ? libInfo(t)!.roundable : t !== "ellipse");
@@ -207,18 +234,18 @@ export function rotateAbout(it: Item, ox: number, oy: number, deg: number): Item
   return m;
 }
 
-/** Paths turned `deg` degrees (clockwise on screen) about a point. */
-export function turnPaths(paths: Path[], ox: number, oy: number, deg: number): Path[] {
-  if (!deg) return paths;
-  return (rotateAbout({ kind: "vector", id: "", layerId: "", name: "", paths }, ox, oy, deg) as { paths: Path[] }).paths;
+/** Paths turned or skewed about a point. */
+export function bendPaths(paths: Path[], ox: number, oy: number, m: Linear | null): Path[] {
+  return m ? (bend({ kind: "vector", id: "", layerId: "", name: "", paths }, ox, oy, m) as VectorItem).paths : paths;
 }
 
-/** A text's outlines turned upright, the point they turn about (its middle), and how far it's turned. */
-export function uprightText(it: VectorItem): { paths: Path[]; cx: number; cy: number; deg: number } {
+/** A text's outlines turned upright (and not skewed), the point that's done about (its middle), and what takes them back. */
+export function uprightText(it: VectorItem): { paths: Path[]; cx: number; cy: number; m: Linear | null } {
   const b = itemBox(it);
   const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-  const deg = it.text?.onPath ? 0 : it.text?.rotation ?? 0;
-  return { paths: turnPaths(it.paths, cx, cy, -deg), cx, cy, deg };
+  const t = it.text?.onPath ? undefined : it.text;
+  const m = t?.rotation || t?.skew ? times(turning(t.rotation ?? 0), t.skew ?? [1, 0, 0, 1]) : null;
+  return { paths: bendPaths(it.paths, cx, cy, m && inverse(m)), cx, cy, m };
 }
 
 export function distSeg(p: Pt, a: Pt, b: Pt) {
@@ -263,11 +290,10 @@ export function hitItem(it: Item, p: Pt, tol: number): boolean {
   const b = itemBox(it);
   if (p.x < b.minX - tol || p.x > b.maxX + tol || p.y < b.minY - tol || p.y > b.maxY + tol) return false;
   if (it.kind === "image") {
-    if (!it.rotation) return true;
-    // inside the rotated rectangle?
-    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-    const r = (-(it.rotation ?? 0) * Math.PI) / 180;
-    const lx = (p.x - cx) * Math.cos(r) - (p.y - cy) * Math.sin(r), ly = (p.x - cx) * Math.sin(r) + (p.y - cy) * Math.cos(r);
+    if (!it.rotation && !it.skew) return true;
+    // inside it as it lies?
+    const r = (-(it.rotation ?? 0) * Math.PI) / 180, dx = p.x - it.x - it.w / 2, dy = p.y - it.y - it.h / 2;
+    const ly = dx * Math.sin(r) + dy * Math.cos(r), lx = dx * Math.cos(r) - dy * Math.sin(r) - (it.skew ?? 0) * ly;
     return Math.abs(lx) <= it.w / 2 + tol && Math.abs(ly) <= it.h / 2 + tol;
   }
   let inside = false;
@@ -308,13 +334,8 @@ export function touchesBox(it: Item, r: { minX: number; minY: number; maxX: numb
   if (b.maxX < r.minX || b.minX > r.maxX || b.maxY < r.minY || b.minY > r.maxY) return false;
   const mid = { x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 };
   if (it.kind === "image") {
-    if (!it.rotation) return true;
-    // the picture's rotated corners and edges against the box, or the box inside the picture
-    const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = ((it.rotation ?? 0) * Math.PI) / 180;
-    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
-      const lx = (u * it.w) / 2, ly = (v * it.h) / 2;
-      return { x: cx + lx * Math.cos(a) - ly * Math.sin(a), y: cy + lx * Math.sin(a) + ly * Math.cos(a) };
-    });
+    if (!it.rotation && !it.skew) return true;
+    const c = imageCorners(it);
     return c.some((q, i) => segInBox(q, c[(i + 1) % 4], r)) || hitItem(it, mid, 0);
   }
   for (const path of it.paths) {

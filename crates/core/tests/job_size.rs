@@ -27,7 +27,7 @@ fn relief(passes: u32, mm: f64) -> (Doc, ImageStore) {
     doc.layers.push(Layer { id: "a".into(), name: "Coin".into(), mode: LayerMode::Image, dither: Dither::Slices, passes, interval: 0.02, overscan: 0.0, ..Default::default() });
     doc.items.push(Item::Image(ImageItem {
         id: "p".into(), layer_id: "a".into(), name: "p".into(), image_id: "g".into(), x: 80.0, y: 80.0, w: mm, h: mm, brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false,
-        black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![], rotation: 0.0, flip_x: false, flip_y: false,
+        black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![], rotation: 0.0, skew: 0.0, flip_x: false, flip_y: false,
     }));
     let data = (0..200 * 200).map(|i| if i % 4 < 2 { 0.0 } else { 1.0 }).collect();
     (doc, ImageStore::from([("g".to_string(), pilight_core::raster::GrayImage { w: 200, h: 200, data })]))

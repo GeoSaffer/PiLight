@@ -43,10 +43,12 @@ With the {{tools.select}} **Select & move** tool (**V**):
   work on its parts.
 - Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
   for 10 times that, or Alt for a tenth.
-- Drag a handle to resize. While the {{size.lock}} lock on the **Position & Size** toolbar is closed, the proportions
-  are kept, from a corner or from a side (the other way grows or shrinks by as much). Click it to {{size.unlock}}
-  unlock and stretch freely: a corner changes both ways, and the handles in the middle of each side one way only. With
-  the lock open, hold Shift while dragging to keep the proportions.
+- Drag a handle to resize. The handles in the middle of each side, dragged in or out, change only the width or the height. A corner changes
+  both, and keeps the proportions while the {{size.lock}} lock on the **Position & Size** toolbar is closed; click it to
+  {{size.unlock}} unlock and stretch freely. Hold Shift while dragging any handle to keep the proportions.
+- To skew, drag a side's middle handle along that side instead of in or out: the opposite side stays where it is and the
+  rest leans over. Hold Shift for steps of 15°. The start of the drag decides which it is. Skewed text can still be typed
+  in, and pictures skew too.
 - Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.
 - **Esc** deselects (and, with nothing selected, leaves a group you're editing). **⌘A** (Ctrl+A) selects everything; **Delete** or **Backspace** deletes the selection.
 

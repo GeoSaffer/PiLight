@@ -157,11 +157,11 @@ async function svgPictures(name: string, pictures: SvgPicture[]): Promise<ImageI
     if (!info || !info.w || !info.h) continue;
     await cacheImage(info.id, `data:${p.mime};base64,${p.b64}`);
     layerId ||= getPrefs().imageOwnLayer ? ownImageLayer() : layerFor("image");
-    const { crop, rotation, flipY, ...box } = pictureFrame(p, info.w, info.h);
+    const { crop, rotation, skew, flipY, ...box } = pictureFrame(p, info.w, info.h);
     out.push({
       kind: "image", id: newId(), layerId, name: p.name ? `${name} · ${p.name}` : name, imageId: info.id, ...box,
       brightness: 0, contrast: 0, gamma: 1, invert: false,
-      ...(Math.abs(rotation) > 1e-6 ? { rotation } : {}), ...(flipY ? { flipY } : {}), ...(crop ? { mask: [{ closed: true, pts: crop }] } : {}),
+      ...(Math.abs(rotation) > 1e-6 ? { rotation } : {}), ...(skew ? { skew } : {}), ...(flipY ? { flipY } : {}), ...(crop ? { mask: [{ closed: true, pts: crop }] } : {}),
       ...(getPrefs().centerAnchorOnImport ? { anchor: [0.5, 0.5] as [number, number] } : {}),
     });
   }

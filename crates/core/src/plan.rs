@@ -618,7 +618,7 @@ impl WorkArea {
     /// The picture with what's outside the work area masked off (none if nothing is left), and whether any was. The
     /// mask goes by the middle of each dot, so it's half a dot in from the edge.
     fn clip_picture(&self, im: &ImageItem, interval: f64) -> (Option<ImageItem>, bool) {
-        let b = picture_bbox(im);
+        let b = im.bounds();
         let mut shown = BBox::empty();
         let mask: Vec<Path> = im.mask.iter().map(|p| p.resolved(CURVE_TOL)).filter(|p| p.closed && p.pts.len() >= 3).collect();
         mask.iter().flat_map(|p| &p.pts).for_each(|q| shown.add(*q));
@@ -662,18 +662,6 @@ impl WorkArea {
     }
 }
 
-/// The box round a picture as it lies (turned).
-fn picture_bbox(im: &ImageItem) -> BBox {
-    let mut bb = BBox::empty();
-    let (cx, cy) = (im.x + im.w / 2.0, im.y + im.h / 2.0);
-    let (c, s) = (im.rotation.to_radians().cos(), im.rotation.to_radians().sin());
-    for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let (ox, oy) = (dx * im.w / 2.0, dy * im.h / 2.0);
-        bb.add(Pt::new(cx + ox * c - oy * s, cy + ox * s + oy * c));
-    }
-    bb
-}
-
 /// Whether any part of an item lies inside the work area (design mm, 0..bed_w × 0..bed_h).
 /// Items wholly outside it are parked there on purpose and never sent to the laser; of one partly outside, only the
 /// part inside is sent (`WorkArea`).
@@ -681,7 +669,7 @@ pub fn in_work_area(item: &Item, machine: &Machine) -> bool {
     let area = WorkArea::of(machine);
     match item {
         Item::Vector(v) => v.paths.iter().any(|p| area.reaches(&path_bbox(&p.resolved(CURVE_TOL)))),
-        Item::Image(im) => area.reaches(&picture_bbox(im)),
+        Item::Image(im) => area.reaches(&im.bounds()),
     }
 }
 
@@ -1567,7 +1555,7 @@ mod picture_pass_tests {
         let im = ImageItem {
             id: "1".into(), layer_id: "a".into(), name: "p".into(), image_id: "i".into(), x, y: 50.0, w: 15.0, h: 11.0,
             brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen, sharpen_radius: 0.3,
-            mask, rotation: 10.0, flip_x: true, flip_y: false,
+            mask, rotation: 10.0, skew: 0.0, flip_x: true, flip_y: false,
         };
         let layer = Layer { id: "a".into(), mode: LayerMode::Image, dither, passes, interval: 0.05, scan_angle: angle, angle_step: step, overscan: 0.0, ..Default::default() };
         let doc = Doc { layers: vec![layer], items: vec![Item::Image(im)], ..Default::default() };
@@ -1613,7 +1601,7 @@ mod paging_tests {
         let pic = |layer: &str, x: f64| {
             Item::Image(ImageItem {
                 id: format!("{layer}{x}"), layer_id: layer.into(), name: "p".into(), image_id: "g".into(), x, y: 100.0, w: 10.0, h: 8.0, brightness: 0.0, contrast: 0.0,
-                gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen, sharpen_radius: 0.3, mask: mask.clone(), rotation: 0.0, flip_x: false, flip_y: true,
+                gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen, sharpen_radius: 0.3, mask: mask.clone(), rotation: 0.0, skew: 0.0, flip_x: false, flip_y: true,
             })
         };
         // two on one layer, so their passes take turns

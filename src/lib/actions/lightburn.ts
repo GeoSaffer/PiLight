@@ -71,7 +71,7 @@ async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promis
       // LightBurn keeps brightness / contrast as −1…1, the same as PiLight
       brightness: Math.max(-1, Math.min(1, it.brightness)), contrast: Math.max(-1, Math.min(1, it.contrast)),
       gamma: it.gamma > 0 ? it.gamma : 1, invert: false,
-      ...(it.rotation ? { rotation: it.rotation } : {}), ...(it.flipY ? { flipY: true } : {}), ...gid(it.group),
+      ...(it.rotation ? { rotation: it.rotation } : {}), ...(it.skew ? { skew: it.skew } : {}), ...(it.flipY ? { flipY: true } : {}), ...gid(it.group),
     };
     items.push(im);
   }

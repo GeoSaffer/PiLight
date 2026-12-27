@@ -1,12 +1,12 @@
 import { pixelRatio } from "../lib/uiScale";
-import { CROSS_CURSOR, SCISSORS_CURSOR } from "./cursors";
+import { CROSS_CURSOR, SCISSORS_CURSOR, SIDE_CURSORS } from "./cursors";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { onPanelsPage, panelsWin } from "../lib/panelsWindow";
 import { fmtLen, fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
-import { anchorOf, anchorPoint, DEFAULT_ANCHOR, loadSizeLock, resizeBy } from "../lib/anchor";
+import { anchorOf, anchorPoint, DEFAULT_ANCHOR, keepsShape, loadSizeLock, resizeBy, sideWay, skewBy } from "../lib/anchor";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
 /** Does a selection box from `a` to `b` pick what it touches (else what's wholly inside)? Preferences ▸ Workspace. */
@@ -37,7 +37,7 @@ import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
 import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
-import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, translate, unionBox } from "../lib/geom";
+import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
@@ -59,7 +59,7 @@ type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
   | { kind: "move"; start: Pt; before: Doc; ids: string[]; moved: boolean; pick?: string[] }
-  | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number] }
+  | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
   | { kind: "rotate"; center: Pt; a0: number; before: Doc; ids: string[]; deg: number }
@@ -579,6 +579,7 @@ export function DesignCanvas() {
         }
         ctx.translate(c.x, c.y);
         ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
+        ctx.transform(1, 0, it.skew ?? 0, 1, 0, 0);
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
         // as imported (the default), or as it will engrave if Preferences ▸ Workspace ▸ "Show images
         // with adjustments" is on (the plain picture until that's ready)
@@ -900,6 +901,12 @@ export function DesignCanvas() {
 
     // in-progress drags
     const d = drag.current;
+    if (d?.kind === "scale" && d.skew != null && cursor) {
+      const c = toPx(cursor);
+      ctx.fillStyle = "#ff4fd8";
+      ctx.font = "11px ui-monospace, Menlo, monospace";
+      ctx.fillText(`${Math.abs(d.skew).toFixed(1)}°`, c.x + 14, c.y - 12);
+    }
     if (d?.kind === "marquee") {
       const a = toPx(d.start), z = toPx(d.cur);
       // a faint fill: globalAlpha, as the themes' colors can be hsl(), where a hex alpha can't be appended
@@ -1594,9 +1601,17 @@ export function DesignCanvas() {
       if (d.moved) preview({ ...d.before, items: d.before.items.map((it) => (it.id === d.it.id ? roundCorner(d.it, c, d.r) : it)) });
       force((n) => n + 1);
     } else if (d.kind === "scale") {
-      // the toolbar's closed lock keeps the proportions, and so does Shift with it open (resizeBy, anchor.ts)
-      const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, e.shiftKey || loadSizeLock());
       const ids = new Set(d.ids);
+      // a side's handle: in or out resizes, along the side skews; the start of the drag says which (the user, 2026-12-27)
+      d.way ??= sideWay(d.handle, (p.x - d.start.x) * view.scale, (p.y - d.start.y) * view.scale);
+      if (!d.way) return;
+      if (d.way === "skew") {
+        const { m, ox, oy, deg } = skewBy(d.box, d.handle, p.x - d.start.x, p.y - d.start.y, e.shiftKey);
+        d.skew = deg;
+        preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? skewAbout(it, ox, oy, m) : it)) });
+        return;
+      }
+      const { sx, sy, ox, oy } = resizeBy(d.box, d.handle, d.anchor, p, keepsShape(d.handle, e.shiftKey, loadSizeLock()));
       preview({ ...d.before, items: d.before.items.map((it) => (ids.has(it.id) ? scaleAbout(it, ox, oy, sx, sy) : it)) });
     } else if (d.kind === "erase") {
       const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
@@ -1662,9 +1677,9 @@ export function DesignCanvas() {
     drag.current = null;
     guides.current = [];
     if (!d) return;
-    if ((d.kind === "move" && d.moved) || d.kind === "scale" || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    if ((d.kind === "move" && d.moved) || (d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
-    if (d.kind === "corner") force((n) => n + 1);
+    if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "guide") {
       const now = getState().doc, next = d.moved ? placeGuide(now, d.axis, d.i, d.at) : now;
       if (next !== now) commit(next);
@@ -1912,8 +1927,13 @@ export function DesignCanvas() {
 
   const editsPath = sel.length === 1 && shownPaths(doc).has(sel[0]);
   const onCorner = drag.current?.kind === "corner" || (tool === "select" && !drag.current && !!cursor && !!cornerAt(cursor));
+  const sided = drag.current?.kind === "scale" ? drag.current.handle : tool === "select" && !drag.current && !onCorner && cursor ? handleAt(toPx(cursor)) : -1;
+  const onSide = [1, 3, 5, 7].includes(sided);
   const onGuide = drag.current?.kind === "guide" ? drag.current : !drag.current && !onCorner && cursor ? guideAt(cursor) : null;
-  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : CROSS_CURSOR;
+  // on the handles: what they do; a side does two things, until the drag says which. 8 turns
+  const way = drag.current?.kind === "scale" ? drag.current.way : null, upright = sided === 1 || sided === 5;
+  const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
+  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : CROSS_CURSOR;
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -1984,6 +2004,7 @@ export function DesignCanvas() {
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}
         {tool === "select" && !onCorner && editsPath && <span> · {t("editing a text's path, which isn't engraved · double-click for its nodes · Esc to finish")}</span>}
         {onGuide && <span> · {onGuide.i == null ? t("drag from the ruler onto the work area for a guideline") : t("drag to move this guideline · off the work area removes it · Alt = don't snap")}</span>}
+        {onSide && <span> · {drag.current?.kind === "scale" && drag.current.way === "skew" ? t("skewing · Shift = 15° steps") : t("drag in or out to resize, along the side to skew · Shift = keep the proportions")}</span>}
         {onCorner && <span> · {t("drag inward to round this corner · Alt = fine")}</span>}
         {tool.startsWith("plugin:") && <span> · {[toolHint(tool), getToolView()?.problem || getToolView()?.note].filter(Boolean).join(" · ")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}

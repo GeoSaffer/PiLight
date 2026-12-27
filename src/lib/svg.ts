@@ -180,8 +180,8 @@ export function dataPicture(href: string): { mime: string; b64: string } | null 
 }
 
 /**
- * Where a picture of iw × ih pixels goes: its unturned box, mm, its turn and whether it's mirrored; `crop` = the box it's
- * cut off at, when it's to fill it. A slant isn't kept (pictures can't have one).
+ * Where a picture of iw × ih pixels goes: its unturned box, mm, its turn, how far it leans and whether it's mirrored; `crop` = the box it's
+ * cut off at, when it's to fill it.
  */
 export function pictureFrame(p: SvgPicture, iw: number, ih: number) {
   const { a, b, c, d, e, f } = p.m;
@@ -194,10 +194,12 @@ export function pictureFrame(p: SvgPicture, iw: number, ih: number) {
   const part = (s: string) => (s.includes("Min") ? 0 : s.includes("Max") ? 1 : 0.5);
   const x = p.box.x + (w0 - w) * part(align.slice(0, 4)), y = p.box.y + (h0 - h) * part(align.slice(4));
   const sx = Math.hypot(a, b), sy = sx ? (a * d - b * c) / sx : 0;
+  // the way down, along its width for each mm square to it
+  const lean = sx && sy ? (a * c + b * d) / sx / sy : 0;
   const mid = at(x + w / 2, y + h / 2);
   const crop = how === "slice" && k !== null
     ? [at(p.box.x, p.box.y), at(p.box.x + w0, p.box.y), at(p.box.x + w0, p.box.y + h0), at(p.box.x, p.box.y + h0)] : undefined;
-  return { x: mid.x - (w * sx) / 2, y: mid.y - (h * Math.abs(sy)) / 2, w: w * sx, h: h * Math.abs(sy), rotation: (Math.atan2(b, a) * 180) / Math.PI, flipY: sy < 0, crop };
+  return { x: mid.x - (w * sx) / 2, y: mid.y - (h * Math.abs(sy)) / 2, w: w * sx, h: h * Math.abs(sy), rotation: (Math.atan2(b, a) * 180) / Math.PI, flipY: sy < 0, skew: Math.abs(lean) > 1e-6 ? lean : 0, crop };
 }
 
 /** A fill or stroke as `#rrggbb`; a gradient's is its first color. Null for none (or a pattern). */

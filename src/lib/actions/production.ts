@@ -9,7 +9,7 @@ import { afterRun, type SeriesState } from "../series";
 import { advance, defaultVars, hasTokens, parseCsv, type VarText } from "../variableText";
 import type { Doc, Item, Path, VectorItem } from "../types";
 import { cancelStart, seriesKey, startNextRun } from "./laser";
-import { barcodePaths, keepAnchor, textToPaths } from "./text";
+import { barcodePaths, rendered } from "./text";
 
 // ---------------------------------------------------------------- production runs
 
@@ -93,7 +93,7 @@ export async function refreshVariableText() {
         fresh.set(it.id, await barcodePaths(it.barcode, b.minX, b.minY));
         continue;
       }
-      fresh.set(it.id, keepAnchor(await textToPaths(it.text!, b.minX, b.minY), b, it.text!));
+      fresh.set(it.id, (await rendered(it, it.text!)).paths); // turned or skewed as it is
     } catch (e) {
       toast(String(e), "error");
     }

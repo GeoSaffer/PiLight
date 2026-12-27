@@ -107,7 +107,7 @@ function Editor({ it, view }: { it: VectorItem; view: View }) {
       style={{
         left: boxLeft,
         top: boxTop,
-        ...(up.deg ? { transform: `rotate(${up.deg}deg)`, transformOrigin: `${up.cx * view.scale + view.ox - boxLeft}px ${up.cy * view.scale + view.oy - boxTop}px` } : {}),
+        ...(up.m ? { transform: `matrix(${up.m.join()}, 0, 0)`, transformOrigin: `${up.cx * view.scale + view.ox - boxLeft}px ${up.cy * view.scale + view.oy - boxTop}px` } : {}),
         paddingTop: 1 + extra,
         paddingBottom: 1 + extra,
         // the words' own width (plus the padding and border), or the text's box if that's wider

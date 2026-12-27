@@ -20,7 +20,7 @@ fn burn(dither: Dither, passes: u32) -> (f64, usize) {
         image_id: "i".into(),
         x: 50.0, y: 50.0, w: 20.0, h: 10.0,
         brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false, black_point: 0.0, white_point: 1.0, sharpen: 0.0, sharpen_radius: 0.3, mask: vec![],
-        rotation: 0.0, flip_x: false, flip_y: false,
+        rotation: 0.0, skew: 0.0, flip_x: false, flip_y: false,
     }));
     let st = generate(&doc, &machine::presets().remove(0), &store).unwrap().stats;
     (st.cut_mm, st.moves)

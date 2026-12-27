@@ -363,7 +363,7 @@ export async function exportArtworkSvg() {
         const src = imageCache.get(it.imageId)?.dataUrl;
         if (!src) return "";
         const cx = it.x + it.w / 2 - x0, cy = it.y + it.h / 2 - y0;
-        const tf = `rotate(${it.rotation ?? 0} ${cx} ${cy}) translate(${cx} ${cy}) scale(${it.flipX ? -1 : 1} ${it.flipY ? -1 : 1}) translate(${-cx} ${-cy})`;
+        const tf = `rotate(${it.rotation ?? 0} ${cx} ${cy}) translate(${cx} ${cy}) matrix(1 0 ${it.skew ?? 0} 1 0 0) scale(${it.flipX ? -1 : 1} ${it.flipY ? -1 : 1}) translate(${-cx} ${-cy})`;
         return `<image href="${src}" x="${it.x - x0}" y="${it.y - y0}" width="${it.w}" height="${it.h}" preserveAspectRatio="none" transform="${tf}"/>`;
       }
       return mode(it) === "line"
