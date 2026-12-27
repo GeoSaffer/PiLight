@@ -395,18 +395,18 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           ) : <ol className="lt-list"><li>{tr("Open")}{" "}{app}{tr(", and your laser's device settings.")}</li><li>{tr("Change its address to")}{" "}{there}.</li><li>{tr("Connect and wait until it's ready.")}</li></ol>;
       case "frame":
         return x ? <p>{tr("If")}{" "}{app}{" "}{tr("has a")}{" "}<b>{tr("Frame")}</b>{" "}{tr("button for your laser, frame the 20 mm square over the scrap. If not, press")}{" "}<b>{tr("Skip")}</b>.</p>
-          : <p>{tr("With the 20 mm square over the scrap, press")}{" "}<b>{tr("Frame")}</b> in {app}{tr(". Wait until the laser stops moving.")}</p>;
+          : <p>{tr("With the 20 mm square over the scrap, press")}{" "}<b>{tr("Frame")}</b>{" "}{tr("in||an app")}{" "}{app}{tr(". Wait until the laser stops moving.")}</p>;
       case "run":
-        return x ? <p>{tr("Send the square from")}{" "}{app}{tr(", start it as you always do, and let it finish.")}</p> : <p>{tr("Press")}{" "}<b>{tr("Start")}</b> in {app}{" "}{tr("and let the square finish.")}</p>;
+        return x ? <p>{tr("Send the square from")}{" "}{app}{tr(", start it as you always do, and let it finish.")}</p> : <p>{tr("Press")}{" "}<b>{tr("Start")}</b>{" "}{tr("in||an app")}{" "}{app}{" "}{tr("and let the square finish.")}</p>;
       case "pause":
-        return <ol className="lt-list"><li>{again}</li><li>{tr("About halfway,")}{" "}{x ? <><b>pause</b>{" "}{tr("it as you always do")}</> : <>{tr("press")}{" "}<b>{tr("Pause")}</b></>}{tr(". Wait 5 seconds.")}</li><li>{x ? <><b>{tr("Resume")}</b>{" "}{tr("it")}</> : <>{tr("Press")}{" "}<b>{tr("Resume")}</b></>}{" "}{tr("and let it finish.")}</li></ol>;
+        return <ol className="lt-list"><li>{again}</li><li>{tr("About halfway,")}{" "}{x ? <><b>{tr("pause||it as you always do")}</b>{" "}{tr("it as you always do")}</> : <>{tr("press")}{" "}<b>{tr("Pause")}</b></>}{tr(". Wait 5 seconds.")}</li><li>{x ? <><b>{tr("Resume")}</b>{" "}{tr("it")}</> : <>{tr("Press")}{" "}<b>{tr("Resume")}</b></>}{" "}{tr("and let it finish.")}</li></ol>;
       case "stop":
-        return <ol className="lt-list"><li>{again}</li><li>{tr("About halfway,")}{" "}{x ? <><b>stop</b>{" "}{tr("it as you always do")}</> : <>{tr("press")}{" "}<b>{tr("Stop")}</b></>}.</li><li>{tr("Wait until the laser is still.")}</li></ol>;
+        return <ol className="lt-list"><li>{again}</li><li>{tr("About halfway,")}{" "}{x ? <><b>{tr("stop||it as you always do")}</b>{" "}{tr("it as you always do")}</> : <>{tr("press")}{" "}<b>{tr("Stop")}</b></>}.</li><li>{tr("Wait until the laser is still.")}</li></ol>;
     }
   };
 
   // ------------------------------------------------------------------ pages: [body, buttons]
-  const doneText = s.at + 1 < steps.length ? tr("Done, next step") : "Done, finish";
+  const doneText = s.at + 1 < steps.length ? tr("Done, next step") : tr("Done, finish");
   const bytes = (s.rec?.bytes ?? 0) - s.from;
   const laserReady = !!target && !no && !!s.model.trim() && (!s.typed || /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(target.address)) && (s.app !== "Another app" || !!s.other.trim());
   const gap = <span className="spacer" />;

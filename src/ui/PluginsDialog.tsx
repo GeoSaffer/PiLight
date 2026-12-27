@@ -11,6 +11,7 @@ import type { PluginIcon as Icon } from "../lib/plugins/icon";
 import { MenuIcon } from "./MenuIcon";
 import { Toggle } from "./fields";
 import { t } from "../lib/i18n";
+import { getPrefs } from "../lib/prefs";
 
 /** A plugin's icon (made safe when its package was read); without one, the puzzle piece */
 export function PluginIcon({ icon, size = 18 }: { icon: Icon | null | undefined; size?: number }) {
@@ -40,7 +41,8 @@ export function PluginsDialog() {
   const [busy, setBusy] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const look = () => { setTrouble(null); checkList().catch((e) => setTrouble(e instanceof Error ? e.message : String(e))); };
-  useEffect(() => { if (open && browse) look(); }, [open, browse]);
+  // Installed has the updates (the user, 2026-12-27), so it looks too, unless checking for them is off
+  useEffect(() => { if (open && (browse || (st.hasList && getPrefs().checkUpdatesOnStart && st.plugins.some((p) => p.signed !== null)))) look(); }, [open, browse]);
   // files dropped on PiLight, each shown once the one before it is installed or cancelled
   const dropped = useStore((s) => s.pluginFiles), [reading, setReading] = useState(false);
   useEffect(() => {
@@ -51,7 +53,7 @@ export function PluginsDialog() {
       .finally(() => { setState((s) => ({ pluginFiles: s.pluginFiles.slice(1) })); setReading(false); });
   }, [open, pick, reading, dropped]);
   if (!open) return null;
-  const close = () => { setPick(null); setState({ pluginsOpen: false, pluginFiles: [] }); };
+  const close = () => { setPick(null); setBrowse(false); setState({ pluginsOpen: false, pluginFiles: [] }); };
   const load = async () => {
     const path = await openFile({ multiple: false, filters: [{ name: t("PiLight plugin"), extensions: ["piplugin"] }] });
     if (typeof path !== "string") return;
@@ -115,15 +117,17 @@ export function PluginsDialog() {
                 <input type="search" placeholder={t("Search plugins")} aria-label={t("Search plugins")} value={find} onChange={(e) => setFind(e.target.value)} />
                 {!listed.length && <p className="muted-text">{find ? t("No plugin matches.") : t("The list is empty.")}</p>}
                 {listed.map((e) => {
-                  const had = st.plugins.find((p) => p.manifest.id === e.id), update = had && updateFor(st.list, e.id, had.manifest.version);
+                  const had = st.plugins.find((p) => p.manifest.id === e.id), 
+                    // one loaded from a file can be replaced by the listed one here; updates are under Installed
+                    here = had && (had.signed !== null || had.included || !updateFor(st.list, e.id, had.manifest.version));
                   return (
                     <div key={e.id} className="plugin">
                       <div className="plugin-head">
                         <PluginIcon icon={e.icon} size={28} />
                         <div><b>{e.name}</b><span className="muted-text">{e.version}{e.publisher && ` · ${e.publisher}`}</span></div>
                         {e.api > API ? <span className="muted-text">{t("Needs a newer PiLight")}</span>
-                          : had && !update ? <span className="plugin-good">✓ {t("Installed")}</span>
-                          : <button className="btn small primary" disabled={busy !== null} onClick={() => get(e)}>{busy === e.id ? t("Fetching…") : update ? t("Update") : t("Install")}</button>}
+                          : here ? <span className="plugin-good">✓ {t("Installed")}</span>
+                          : <button className="btn small primary" disabled={busy !== null} onClick={() => get(e)}>{busy === e.id ? t("Fetching…") : t("Install")}</button>}
                       </div>
                       {e.description && <div>{e.description}</div>}
                     </div>

@@ -21,9 +21,11 @@ export const LANGUAGES: { code: string; name: string }[] = [
   { code: "cs", name: "Čeština" },
   { code: "de", name: "Deutsch" },
   { code: "es", name: "Español" },
+  { code: "fi", name: "Suomi" },
   { code: "fr", name: "Français" },
   { code: "it", name: "Italiano" },
   { code: "ru", name: "Русский" },
+  { code: "sv", name: "Svenska" },
   { code: "uk", name: "Українська" },
   { code: "zh-CN", name: "简体中文" },
 ];
