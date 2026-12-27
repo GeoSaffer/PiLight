@@ -1,5 +1,6 @@
 // Pictures of the design for plugins: a copy of one at a size they can work with, and what they make of it put back
 // (gate.ts checks both). Browser drawing, kept apart so the tests can stand in for it.
+import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 import { cacheImage, imageCache } from "../actions/importing";
 import { No } from "./check";
@@ -44,6 +45,18 @@ export const pictures = {
   /** The picture (or the one it was made from) with its longer side at most `size` pixels, as it was imported */
   async read(it: ImageItem, size: number, from?: string) {
     return copy(await loaded(it, from), size);
+  },
+  /** What a picture shows, one byte a pixel, of a copy as `read` gives it; null if this computer can't tell (subject.rs) */
+  async subject(it: ImageItem, size: number, from?: string): Promise<{ width: number; height: number; mask: ArrayBuffer } | null> {
+    const el = await loaded(it, from), k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
+    const { c, g } = canvas(Math.max(1, Math.round(el.naturalWidth * k)), Math.max(1, Math.round(el.naturalHeight * k)));
+    // see-through is white, as when it's engraved
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(el, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/png");
+    const r = await invoke<{ width: number; height: number; mask: string } | null>("find_subject", { data: url.slice(url.indexOf(",") + 1) }).catch(() => null);
+    if (!r || r.width !== c.width || r.height !== c.height) return null;
+    return { width: r.width, height: r.height, mask: Uint8Array.from(atob(r.mask), (x) => x.charCodeAt(0)).buffer };
   },
   /** Make the new picture and load it, cut out of `from` if that's given; gives its id. The old one stays, for Undo. */
   async write(it: ImageItem, p: NewPicture, from?: string): Promise<string> {

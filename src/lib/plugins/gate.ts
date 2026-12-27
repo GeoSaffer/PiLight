@@ -288,6 +288,15 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       return new WithPixels({ ...r, negative: it.invert, ...(was ? { values: was.values } : {}) }, pixels);
     },
   },
+  // what the picture shows, found by the computer itself; null where it can't
+  "design.subject": {
+    needs: "design.read",
+    f: async (who, [id, v]) => {
+      const o = object(v ?? {}, "The settings", ["size", "original"]), it = picture(id, false), was = o.original === true ? mine(who, it) : null;
+      const r = await pictures.subject(it, optional(o.size, (n) => side(n, "size")) ?? 1024, was?.from);
+      return r && new WithPixels({ width: r.width, height: r.height }, r.mask);
+    },
+  },
   "design.setPicture": {
     needs: "design.write", writes: true,
     f: async (who, [id, v], bytes) => {

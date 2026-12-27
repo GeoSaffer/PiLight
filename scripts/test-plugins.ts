@@ -23,6 +23,14 @@ async function box(source: string, limits = quick, more = {}) {
 const fails = (f: () => void) => { try { f(); return null; } catch (e) { return e as Error; } };
 
 (async () => {
+  // ---- what a picture shows
+  {
+    const b = await box(`pilight.commands.on("who", async () => { const a = await pilight.design.subject("i", { size: 2 }), b = await pilight.design.subject("i"); console.log(a.width, a.opacity instanceof Uint8ClampedArray, [...a.opacity].join(), "pixels" in a, b); });`, quick), last = () => b.calls[b.calls.length - 1];
+    b.e.command(1, "who");
+    b.e.answer(last().id, true, '{"width":2}', true, new Uint8Array([0, 255]).buffer);
+    b.e.answer(last().id, true, "null", true);
+    check(last().method === "design.subject" && b.logs.join() === "2 true 0,255 false null", `the subject arrives as an opacity, or null (${b.logs.join(" | ")})`);
+  }
   // ---- pictures
   {
     const b = await box(`pilight.commands.on("go", async () => { const p = await pilight.design.picture("i", { size: 2 }); console.log(p.width, p.pixels instanceof Uint8ClampedArray, [...p.pixels].join());

@@ -23,7 +23,7 @@ function zip(entries: Record<string, string | Uint8Array>): Uint8Array {
 export default async function (check: Check) {
   Object.assign(globalThis, { window: Object.assign(globalThis, { __TAURI_INTERNALS__: { invoke: async () => null, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } } }) });
   const { cleanIcon } = await import("../src/lib/plugins/icon");
-  const { readManifest, readPackage } = await import("../src/lib/plugins/manifest");
+  const { readManifest, sizeText, readPackage } = await import("../src/lib/plugins/manifest");
   const G = await import("../src/lib/plugins/gate");
   const { picturesOf } = await import("../src/lib/plugins/made");
   const { watch } = await import("../src/lib/plugins/events");
@@ -40,6 +40,14 @@ export default async function (check: Check) {
     check(/start or end/.test((await why(() => bar({ position: 3 }))) ?? ""), "no other position");
   }
   check(read({}).computers.length === 0 && read({ computers: ["7K3F-9QXA-2MWD"] }).computers[0] === "7K3F-9QXA-2MWD", "the computers its file is for");
+  check(read({}).platforms.join() === "mac,windows,linux" && read({ platforms: ["linux", "mac"] }).platforms.join() === "mac,linux", "what it runs on: everything, unless it says");
+  for (const platforms of ["mac", [], ["ios"], [1], ["mac", "macos"]]) check(/platforms/.test((await why(() => read({ platforms }))) ?? ""), `platforms ${JSON.stringify(platforms)}`);
+  {
+    const { readList, updateFor } = await import("../src/lib/plugins/online"), { platform } = await import("../src/lib/plugins/manifest");
+    const here = platform(), other = here === "mac" ? "linux" : "mac", l = (platforms?: unknown) => readList({ plugins: [{ id: "com.x.a", version: "2.0.0", platforms }] });
+    check(l().plugins[0].platforms.length === 3 && l([here]).plugins[0].platforms.join() === here && l(["watch"]).plugins[0].platforms.length === 0, "the list says it too, and one only for something newer is for none of these");
+    check(!!updateFor(l([here]), "com.x.a", "1.0.0") && !!updateFor(l(), "com.x.a", "1.0.0") && !updateFor(l([other]), "com.x.a", "1.0.0"), "an update for another platform isn't offered");
+  }
   for (const computers of ["7K3F-9QXA-2MWD", ["7k3f-9qxa-2mwd"], [""], [1], ["*"]]) check(/computers/.test((await why(() => read({ computers }))) ?? ""), `computers ${JSON.stringify(computers)}`);
   {
     const m = readManifest(JSON.stringify({ ...good, permissions: ["design.read", "focus"], contributes: { tools: [{ id: "a", title: "A", hint: "drag", icon: "i.svg" }], steps: [{ at: "focus.measure", title: "Gauge", lasers: [{ maker: "xTool" }] }] } }), () => '<svg viewBox="0 0 24 24"><path d="M0 0L9 9"/></svg>');
@@ -84,7 +92,7 @@ export default async function (check: Check) {
     [{ contributes: { panels: [{ id: "a:b", title: "X" }] } }, "an odd panel id"], [{ contributes: { panels: [{ id: "a", title: "" }] } }, "a panel without a title"], [{ contributes: { panels: [{ id: "a", title: "A" }, { id: "a", title: "B" }] } }, "two panels alike"],
     [{ contributes: { panels: [{ id: "a", title: "A", fields: [{ type: "html", id: "x" }] }] } }, "a panel's field there isn't"], [{ contributes: { panels: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, title: "P" })) } }, "five panels"],
     [{ contributes: { layer: { fields: [] } } }, "layer settings without the permission"], [{ permissions: ["design.read", "job.shapes"], contributes: { layer: { types: ["image"] } } }, "settings on pictures"],
-    [{ permissions: ["design.read", "job.shapes"], contributes: { layer: { fields: [{ type: "button", id: "b" }] } } }, "a button in a layer"], [{ contributes: { menus: [{ menu: "laser", command: "go" }] } }, "a menu it can't have"],
+    [{ permissions: ["design.read", "job.shapes"], contributes: { layer: { fields: [{ type: "button", id: "b" }] } } }, "a button in a layer"], [{ contributes: { menus: [{ menu: "laser", command: "go" }] } }, "a menu it can't have"], [{ contributes: { commands: [{ id: "go", title: "Go" }], menus: [{ menu: "workspace", command: "go", when: ["text"] }] } }, "a kind of selection there isn't"], [{ contributes: { commands: [{ id: "go", title: "Go" }], menus: [{ menu: "tools", command: "go", when: ["shapes"] }] } }, "a kind of selection for the Tools menu"], [{ contributes: { commands: [{ id: "go", title: "Go" }], menus: [{ menu: "workspace", command: "go", when: [] }] } }, "no kind at all"],
     [{ contributes: { menus: [{ menu: "tools", command: "go" }] } }, "a command there isn't"], [{ network: ["x"] }, "a setting there isn't"],
     [{ contributes: { commands: [{ id: "go", title: "Go", icon: "x.svg" }] } }, "an icon that isn't there"],
   ];
@@ -98,6 +106,7 @@ export default async function (check: Check) {
   // its own texts: English is in use here, so they're only looked at
   const said = await readPackage(zip({ "plugin.json": JSON.stringify({ ...good, description: "Holes" }), "main.js": js, "locales/de.json": '{"Holes":"Löcher","Go":""}', "locales/notes.txt": "x" }));
   check(JSON.stringify([said.described, said.texts]) === '[{"de":"Löcher"},{}]', "a plugin's languages are read");
+  check(said.size > 100 && [1, 97_304, 999_499, 999_500, 2_296_154, 5 << 20].map(sizeText).join() === "1 KB,97 KB,999 KB,1 MB,2.3 MB,5.2 MB", "and its size, as people read it");
   const inGerman = readManifest(JSON.stringify(good), () => ICON, { Go: "Los", [good.id]: "x" });
   check(inGerman.commands[0].title === "Los" && inGerman.id === good.id, "what the user sees is in their language, and only that");
   for (const l of ["{", "[]", '{"a":1}']) check(/de\.json/.test((await why(() => readPackage(zip({ "plugin.json": JSON.stringify(good), "main.js": js, "locales/de.json": l })))) ?? ""), `texts are refused: ${l}`);
@@ -298,6 +307,15 @@ export default async function (check: Check) {
     const go = (who: typeof all, method: string, a: unknown[], b: Uint8Array | null = null) => G.carryOut(who, method, JSON.stringify(a), b);
     const got = (await go(all, "design.picture", ["pic"])) as InstanceType<typeof Pi.WithPixels>;
     check(got instanceof Pi.WithPixels && got.value.fullWidth === 1024 && got.value.negative === true && got.pixels.byteLength === 8 && !("pixels" in got.value), "a picture is read, 1024 across if it doesn't say");
+    {
+      let has = true;
+      Pi.pictures.subject = async (_, size, f) => (from.push(f ?? "shown"), has ? { width: size, height: 1, mask: new ArrayBuffer(size) } : null);
+      const s = (await go(all, "design.subject", ["pic", { size: 4 }])) as InstanceType<typeof Pi.WithPixels>;
+      has = false;
+      check(s instanceof Pi.WithPixels && s.value.width === 4 && s.pixels.byteLength === 4 && (await go(all, "design.subject", ["pic"])) === null, "what a picture shows, or null where the computer can't tell");
+      check(await why(() => go(none, "design.subject", ["pic"])) && await why(() => go(all, "design.subject", ["vec"])) && await why(() => go(all, "design.subject", ["pic", { size: 5000 }])), "only of a picture, with the permission, at a size there is");
+      from = [];
+    }
     for (const [a, what] of [[["vec"], "a shape"], [["gone"], "one that isn't there"], [["pic", { size: 5000 }], "one too big"], [["pic", { size: 1.5 }], "half pixels"], [["pic", { x: 1 }], "other settings"]] as [unknown[], string][]) check(await why(() => go(all, "design.picture", a)), `it refuses ${what}`);
     check(await why(() => go(none, "design.picture", ["pic"])) && await why(() => go(none, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))), "each needs its permission");
     await go(all, "design.setPicture", ["pic", { width: 2, height: 2, cut: true }], new Uint8Array(4));

@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import { getState, setState, toast, useStore } from "../lib/store";
-import { blockedIn, checkList, elsewhere, fetchListed, forHere, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setDeveloper, setPluginOn, usePlugins, updateOf, useWith, type Plugin } from "../lib/plugins/host";
+import { blockedIn, checkList, elsewhere, fetchListed, forHere, forPlatform, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setDeveloper, setPluginOn, usePlugins, updateOf, useWith, type Plugin } from "../lib/plugins/host";
 import { API } from "../lib/plugins/boot";
-import { PERMISSIONS, type Package } from "../lib/plugins/manifest";
-import { updateFor, type Listed } from "../lib/plugins/online";
+import { PERMISSIONS, platform, platformNames, sizeText, type Package } from "../lib/plugins/manifest";
+import { updateFor, type Listed, type PluginList } from "../lib/plugins/online";
 import type { PluginIcon as Icon } from "../lib/plugins/icon";
 import { MenuIcon } from "./MenuIcon";
 import { Toggle } from "./fields";
@@ -25,8 +25,9 @@ const Can = ({ p, had }: { p: Package; had?: Package }) => (
     {p.manifest.permissions.length ? p.manifest.permissions.map((x) => <li key={x}>{PERMISSIONS[x]}{had && !had.manifest.permissions.includes(x) && <b className="plugin-new"> {t("New")}</b>}</li>) : <li>{t("Nothing in your design or about your lasers")}</li>}
   </ul>
 );
-const By = ({ p }: { p: Package }) => (
-  <span className="muted-text">{p.manifest.version}{p.manifest.publisher && ` · ${p.manifest.publisher}`} · {p.manifest.id}</span>
+/** `list`: the same version there has the size of what's downloaded, signature and all, so both tabs say the same */
+const By = ({ p, list }: { p: Package; list: PluginList | null }) => (
+  <span className="muted-text">{p.manifest.version}{p.manifest.publisher && ` · ${p.manifest.publisher}`} · {sizeText(list?.plugins.find((e) => e.id === p.manifest.id && e.version === p.manifest.version)?.size || p.size)} · {platformNames(p.manifest.platforms)} · {p.manifest.id}</span>
 );
 
 export function PluginsDialog() {
@@ -98,7 +99,7 @@ export function PluginsDialog() {
           <div className="plugins-body">
             <div className="plugin-head">
               <PluginIcon icon={pick.manifest.commands.find((c) => c.icon)?.icon} size={28} />
-              <div><b>{pick.manifest.name}</b><By p={pick} /></div>
+              <div><b>{pick.manifest.name}</b><By p={pick} list={st.list} /></div>
             </div>
             {pick.manifest.description && <p>{pick.manifest.description}</p>}
             <div>{t("It will be able to:")}</div>
@@ -124,8 +125,9 @@ export function PluginsDialog() {
                     <div key={e.id} className="plugin">
                       <div className="plugin-head">
                         <PluginIcon icon={e.icon} size={28} />
-                        <div><b>{e.name}</b><span className="muted-text">{e.version}{e.publisher && ` · ${e.publisher}`}</span></div>
+                        <div><b>{e.name}</b><span className="muted-text">{e.version}{e.publisher && ` · ${e.publisher}`}{e.size > 0 && ` · ${sizeText(e.size)}`} · {platformNames(e.platforms)}</span></div>
                         {e.api > API ? <span className="muted-text">{t("Needs a newer PiLight")}</span>
+                          : !e.platforms.includes(platform()) ? <span className="muted-text">{t("Only for {platforms}", { platforms: platformNames(e.platforms) })}</span>
                           : here ? <span className="plugin-good">✓ {t("Installed")}</span>
                           : <button className="btn small primary" disabled={busy !== null} onClick={() => get(e)}>{busy === e.id ? t("Fetching…") : t("Install")}</button>}
                       </div>
@@ -151,7 +153,7 @@ export function PluginsDialog() {
                 <div key={id} className={`plugin ${p.on && !st.paused && !block && here ? "" : "off"}`}>
                   <div className="plugin-head">
                     <PluginIcon icon={commands.find((c) => c.icon)?.icon} size={28} />
-                    <div><b>{name}{p.signed !== null && <span className="plugin-good" title={t("Checked by PiLight")}> ✓</span>}</b><By p={p} /></div>
+                    <div><b>{name}{p.signed !== null && <span className="plugin-good" title={t("Checked by PiLight")}> ✓</span>}</b><By p={p} list={st.list} /></div>
                     {update && <button className="btn small primary" disabled={busy !== null} onClick={() => get(update)}>{busy === id ? t("Fetching…") : t("Update to {version}", { version: update.version })}</button>}
                     {!block && here && <Toggle label={t("On")} value={p.on} onChange={(on) => setPluginOn(id, on)} />}
                     <button className="btn small" onClick={() => setShown(shown === id ? null : id)}>{shown === id ? t("Hide details") : t("Show details")}</button>
@@ -159,7 +161,7 @@ export function PluginsDialog() {
                   </div>
                   {description && <div>{description}</div>}
                   {p.included ? <div className="muted-text">{t("Comes with PiLight")}</div> : p.signed === null && <div className="muted-text">{t("Not checked by PiLight")}</div>}
-                  {!here && <div className="plugin-warn">{t("Off, because it isn't made for this computer. Its author can add this computer's ID to it.")}</div>}
+                  {!here && <div className="plugin-warn">{!forPlatform(p) ? t("Off, because it's only for {platforms}.", { platforms: platformNames(p.manifest.platforms) }) : t("Off, because it isn't made for this computer. Its author can add this computer's ID to it.")}</div>}
                   {block && <div className="plugin-warn">{t("Turned off by PiLight: {why}", { why: block.why })}</div>}
                   {p.on && !block && here && elsewhere(p) && <div className="muted-text">{t("Not for this laser")}</div>}
                   {p.only && (

@@ -6,7 +6,7 @@ export const API = 1;
 
 /** the functions a plugin can call, as `pilight.<group>.<name>` */
 export const FUNCTIONS = {
-  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "setPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
+  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
   ui: ["message", "form"],
   network: ["request", "picture"],
@@ -71,6 +71,7 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     pilight[group] = {};
     for (const n of names) pilight[group][n] = (...args) => call(group + "." + n, args);
   }
+  pilight.design.subject = (id, p) => call("design.subject", [id, p]).then((r) => { if (!r) return null; const { pixels, ...rest } = r; return { ...rest, opacity: pixels }; });
   pilight.design.setPicture = (id, p) => {
     const { pixels, opacity, ...rest } = p ?? {}, bytes = bytesOf(pixels ?? opacity);
     if (!bytes || (pixels && opacity)) return Promise.reject(new TypeError("Give the picture's pixels, or its opacity, as a Uint8Array."));

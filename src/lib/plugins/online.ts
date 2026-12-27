@@ -3,7 +3,7 @@
 import { language } from "../i18n";
 import { newer } from "../pidev/load";
 import { cleanIcon, type PluginIcon } from "./icon";
-import { PERMISSIONS, type Permission } from "./manifest";
+import { PERMISSIONS, platform, readPlatforms, type Permission, type Platform } from "./manifest";
 
 export interface Listed {
   id: string;
@@ -15,6 +15,7 @@ export interface Listed {
   permissions: Permission[];
   icon: PluginIcon | null;
   size: number;
+  platforms: Platform[];
 }
 /** A plugin PiLight has turned off: up to and with a version, or every one */
 export interface Block { id: string; upTo: string | null; why: string }
@@ -33,7 +34,7 @@ export function readList(v: any): PluginList {
     plugins: (Array.isArray(v?.plugins) ? v.plugins : []).filter((p: any) => typeof p?.id === "string" && typeof p.version === "string").map((p: any): Listed => {
       const icon = typeof p.icon === "string" ? cleanIcon(p.icon) : null;
       return {
-        id: p.id, name: text(p.name, 40), version: p.version, api: Number(p.api) || 0, publisher: text(p.publisher, 60), description: text(p.described?.[language()], 300) || text(p.description, 300), size: Number(p.size) || 0,
+        id: p.id, name: text(p.name, 40), version: p.version, api: Number(p.api) || 0, publisher: text(p.publisher, 60), description: text(p.described?.[language()], 300) || text(p.description, 300), size: Number(p.size) || 0, platforms: readPlatforms(p.platforms),
         permissions: (Array.isArray(p.permissions) ? p.permissions : []).filter((x: any) => Object.prototype.hasOwnProperty.call(PERMISSIONS, x)), icon: typeof icon === "string" ? null : icon,
       };
     }),
@@ -44,5 +45,5 @@ export function readList(v: any): PluginList {
 export function blockOf(blocked: Block[], id: string, version: string): Block | null {
   return blocked.find((b) => b.id === id && (b.upTo === null || newer(version, b.upTo) <= 0)) ?? null;
 }
-/** The listed plugin that's newer than the one the user has */
-export const updateFor = (list: PluginList | null, id: string, version: string): Listed | null => list?.plugins.find((p) => p.id === id && newer(p.version, version) > 0) ?? null;
+/** The listed plugin that's newer than the one the user has, and for what PiLight runs on */
+export const updateFor = (list: PluginList | null, id: string, version: string): Listed | null => list?.plugins.find((p) => p.id === id && newer(p.version, version) > 0 && p.platforms.includes(platform())) ?? null;

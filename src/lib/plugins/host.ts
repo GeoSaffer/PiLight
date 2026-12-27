@@ -27,7 +27,7 @@ import { blockOf, readBlocked, readList, updateFor, type Block, type Listed, typ
 import { tryPlugins, whyWithout } from "./startup";
 import { API } from "./boot";
 import { stepping, type StepResult, type Stepper } from "./steps";
-import { EVENTS, madeFor, readPackage, type Command, type LaserSpec, type Package, type Permission } from "./manifest";
+import { EVENTS, madeFor, readPackage, type Command, type LaserSpec, type Package, type Permission, type When, platform, platformNames } from "./manifest";
 import type { FromWorker, ToWorker } from "./worker";
 
 export interface LogLine { at: number; kind: "info" | "error"; text: string }
@@ -623,7 +623,9 @@ const runs = (s: State) => s.paused ? [] : s.plugins.filter((p) => p.on && forHe
 export const blockedIn = (s: State, p: Package) => blockOf(s.blocked, p.manifest.id, p.manifest.version);
 /** A plugin runs if it came with PiLight, from its list (signed), or in a file made for this computer. So does a signed one
  *  that's installed: its file was checked when it was loaded. */
-export const forHere = (s: State, p: Plugin) => p.included || p.signed !== null || p.manifest.computers.includes(s.computer);
+export const forHere = (s: State, p: Plugin) => p.included || (forPlatform(p) && (p.signed !== null || p.manifest.computers.includes(s.computer)));
+export const forPlatform = (p: Package) => p.manifest.platforms.includes(platform());
+function checkPlatform(p: Package) { if (!forPlatform(p)) throw new Error(t("{name} is only for {platforms}.", { name: p.manifest.name, platforms: platformNames(p.manifest.platforms) })); }
 const active = () => runs(state);
 
 /** Whether a part of a plugin is there for the laser in front: what plugin.json says of it, and the lasers it chose itself.
@@ -709,6 +711,15 @@ export const buttonsFor = (s: State, bar: string): Button[] =>
       const command = p.manifest.commands.find((c) => c.id === b.command)!;
       return { id: commandId(p, b.command), title: command.title, plugin: p.included ? "" : p.manifest.name, command, position: "position" in b ? b.position : "end" };
     }));
+
+/** The right-click menu's items for what's selected, or while editing nodes. With shapes and pictures selected, those for either; one that would only
+ *  open what Edit in … opens is left out. */
+export function rightClickItems(s: State, sel: Item[], nodes = false): Button[] {
+  const now: When[] = nodes ? ["nodes"] : sel.length ? [...new Set(sel.map((i): When => (i.kind === "image" ? "pictures" : "shapes")))] : ["nothing"];
+  const wanted = new Set(runs(s).flatMap((p) => p.manifest.menus.filter((m) => m.menu === "workspace" && (m.when ? m.when.some((w) => now.includes(w)) : !nodes)).map((m) => commandId(p, m.command))));
+  const e = sel.length === 1 && sel[0].kind === "image" ? editorOf(s, sel[0]) : null, editing = e && commandId(e.p, e.command.id);
+  return buttonsFor(s, "workspace").filter((b) => wanted.has(b.id) && b.id !== editing);
+}
 
 export interface OwnPanelButton extends Omit<Button, "position"> { whileRunning: boolean }
 /** The buttons plugins put at the bottom of one of PiLight's own panels */
@@ -950,6 +961,7 @@ export async function resumePlugins() {
 /** Put a plugin in (over an older one with the same id). The user has agreed to its permissions. */
 export async function installPlugin(p: Package, b64: string, on = true) {
   const { id } = p.manifest, block = blockedIn(state, p);
+  checkPlatform(p);
   if (block) throw new Error(t("PiLight turned off {name}: {why}", { name: p.manifest.name, why: block.why }));
   if (p.signed === null && find(id)?.included) throw new Error(t("{name} comes with PiLight, so another one can't take its place.", { name: find(id)!.manifest.name }));
   halt(id);
@@ -968,6 +980,7 @@ const computerId = () => invoke<string>("plugin_computer").then((x) => (typeof x
 export async function readPluginFile(path: string) {
   if (!state.developer) throw new Error(t("Plugin files can only be loaded in Developer Mode, which is for writing and testing plugins."));
   const b64 = await invoke<string>("read_file_b64", { path }), p = await openFile(b64, true);
+  checkPlatform(p);
   if (!state.computer || !p.manifest.computers.includes(state.computer)) throw new Error(t("{name} isn't made for this computer. Its author can add this computer's ID to it: {id}", { name: p.manifest.name, id: state.computer || "—" }));
   return { b64, ...p };
 }

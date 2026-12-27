@@ -19,7 +19,7 @@ import {
 import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
 import { editKind } from "./EditItemDialog";
-import { buttonsFor, editMade, editorOf, getPlugins } from "../lib/plugins/host";
+import { buttonsFor, editMade, editorOf, getPlugins, rightClickItems } from "../lib/plugins/host";
 import { fmtLen } from "../lib/units";
 import { t } from "../lib/i18n";
 
@@ -257,7 +257,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt) {
       { text: t("Insert from Art Library…"), action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
     );
   }
-  const added = buttonsFor(getPlugins(), "workspace");
+  const added = rightClickItems(getPlugins(), sel);
   if (added.length) items.push(SEP, ...added.map((b): Entry => ({ text: b.title, enabled: b.command.needs !== "selection" || sel.length > 0, action: run(b.id), ...ic(b.id) })));
   // a section with nothing in it leaves no doubled separator
   const tidy = items.filter((it, i) => !(it === SEP && (i === 0 || items[i - 1] === SEP)));
@@ -305,6 +305,7 @@ export async function showNodeMenu(line?: { pi: number; seg: number; t: number }
       ],
     },
     { text: t("Fit Curves"), action: () => { smoothSelection(0.05).catch(() => {}); }, ...ic("tools.smooth") },
+    ...rightClickItems(getPlugins(), [it], true).map((b): Entry => ({ text: b.title, action: run(b.id), ...ic(b.id) })),
     SEP,
     { text: t("Done Editing Nodes"), accelerator: "Escape", action: () => setState({ tool: "select", nodeSel: [] }), ...ic("tools.select") },
   ];

@@ -33,8 +33,20 @@ export const EVENTS: Record<string, Permission | null> = {
   "units.changed": null,
 };
 
+/** what PiLight runs on, for a plugin that isn't for all of them (the user, 2026-12-27). A Raspberry Pi is Linux. */
+export const PLATFORMS = { mac: "Mac", windows: "Windows", linux: "Linux" } as const;
+export type Platform = keyof typeof PLATFORMS;
+const ALL = Object.keys(PLATFORMS) as Platform[];
+export const platform = (): Platform => (/Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux");
+/** the ones named, in PiLight's order; anything else is left out. None at all: every one. */
+export const readPlatforms = (v: unknown): Platform[] => { const l = Array.isArray(v) ? ALL.filter((p) => v.includes(p)) : ALL; return l.length || (Array.isArray(v) && v.length) ? l : ALL; };
+export const platformNames = (l: Platform[]) => l.map((p) => PLATFORMS[p]).join(", ");
 /** the menus a plugin's items can go in ("workspace": right-click on the design), at the end of each */
 export const MENUS = ["file", "edit", "arrange", "tools", "view", "help", "workspace"] as const;
+/** what a right-click on the design is about: a workspace item can be only for some of these. "nodes": while editing a shape's
+ *  nodes, in that menu, only for those that say so (the user, 2026-12-27) */
+export const WHEN = ["nothing", "shapes", "pictures", "nodes"] as const;
+export type When = (typeof WHEN)[number];
 export type MenuName = (typeof MENUS)[number];
 /** the toolbars its buttons can go on ("plugins": the toolbar only plugins have), and the pullouts Apps and Nodes on the left */
 export const BARS = ["file", "edit", "view", "arrange", "shape", "modes", "settings", "plugins", "apps", "nodes"] as const;
@@ -72,13 +84,15 @@ export interface Manifest {
   description: string;
   /** the computers its file loads on while it's written or tested (computer_id.rs); one from PiLight's list needs none */
   computers: string[];
+  /** what it's for; anywhere else it isn't offered and stays off */
+  platforms: Platform[];
   permissions: Permission[];
   /** the lasers all of it is for */
   lasers: LaserSpec[];
   /** events that start it, besides its commands */
   events: string[];
   commands: Command[];
-  menus: { menu: MenuName; command: string }[];
+  menus: { menu: MenuName; command: string; /** none: always, but not while editing nodes */ when?: When[] }[];
   /** `start`: before PiLight's own buttons (on the Node pullout: beside the tools in its top row) */
   toolbar: { bar: BarName; command: string; position: "start" | "end" }[];
   panelButtons: PanelButton[];
@@ -98,8 +112,12 @@ export interface Package {
   texts: Record<string, string>;
   /** its description in the languages it's in, for the registry's list */
   described: Record<string, string>;
+  /** its file's, in bytes */
+  size: number;
 }
 
+/** A file's size as people read it: 97 KB, 2.3 MB (thousands, as the Finder and the stores count them) */
+export const sizeText = (bytes: number) => (bytes < 999_500 ? t("{v} KB", { v: Math.max(1, Math.round(bytes / 1000)) }) : t("{v} MB", { v: (bytes / 1e6).toLocaleString(language(), { maximumFractionDigits: 1 }) }));
 export const MAX_FILE = 5 << 20;
 const MAX_UNPACKED = 20 << 20;
 /** a reverse domain name in lowercase, such as com.example.jigsaw */
@@ -144,7 +162,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
   let raw: unknown;
   try { raw = translated(JSON.parse(text.replace(/^\uFEFF/, "")), texts); } catch { throw bad("not valid JSON."); }
   const m = obj(raw, "it");
-  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "computers", "permissions", "lasers", "activate", "contributes"], "plugin.json");
+  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "computers", "platforms", "permissions", "lasers", "activate", "contributes"], "plugin.json");
   if (typeof m.id !== "string" || !ID.test(m.id)) throw bad("id must be a reverse domain name in lowercase, such as com.example.jigsaw.");
   const name = plain(m.name, 40);
   if (!name) throw bad("name is missing.");
@@ -155,6 +173,8 @@ export function readManifest(text: string, icon: (path: string) => string | null
   if (m.api > API) throw new Error(t("{name} needs a newer PiLight.", { name }));
   if (typeof m.main !== "string" || !/^[\w./-]+\.js$/.test(m.main)) throw bad("main must name a .js file.");
   if (m.wasm !== undefined && (typeof m.wasm !== "string" || !/^[\w./-]+\.wasm$/.test(m.wasm))) throw bad("wasm must name a .wasm file.");
+  const platforms = m.platforms === undefined ? ALL : (list(m.platforms, "platforms") as Platform[]);
+  if (!platforms.length || platforms.some((p) => !ALL.includes(p))) throw bad(`platforms must be some of ${ALL.join(", ")}.`);
   const computers = list(m.computers, "computers").map((c) => {
     if (typeof c !== "string" || !COMPUTER.test(c)) throw bad("computers must be IDs such as 7K3F-9QXA-2MWD, as the Plugins window shows them.");
     return c;
@@ -196,9 +216,10 @@ export function readManifest(text: string, icon: (path: string) => string | null
   };
   const menus = list(c.menus, "menus").map((v) => {
     const o = obj(v, "a menu item");
-    known(o, ["menu", "command"], "menus");
+    known(o, ["menu", "command", "when"], "menus");
     if (!MENUS.includes(o.menu as MenuName)) throw bad(`menu must be one of ${MENUS.join(", ")}.`);
-    return { menu: o.menu as MenuName, command: command(o.command) };
+    if (o.when !== undefined && (o.menu !== "workspace" || !Array.isArray(o.when) || !o.when.length || !o.when.every((w) => WHEN.includes(w as When)))) throw bad(`when is only for the workspace menu, and is a list of ${WHEN.join(", ")}.`);
+    return { menu: o.menu as MenuName, command: command(o.command), ...(o.when ? { when: [...new Set(o.when as When[])] } : {}) };
   });
   const toolbar = list(c.toolbar, "toolbar").map((v) => {
     const o = obj(v, "a toolbar button");
@@ -274,7 +295,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */
@@ -296,5 +317,5 @@ export async function readPackage(bytes: Uint8Array, checked = false): Promise<P
   const native = wasm === null ? null : files.get(wasm) ?? null;
   if (wasm !== null && !native) throw bad(`${wasm} isn't in the package.`);
   if (native && checked) metered(native, LIMITS.nativeMemory); // said now, not when it's first used
-  return { manifest, source, native, signed: null, texts, described };
+  return { manifest, source, native, signed: null, texts, described, size: bytes.length };
 }
