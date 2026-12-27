@@ -1124,7 +1124,7 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb-lead .brand.brand-click { cursor: pointer; }
 .tb-lead .brand.brand-click:hover { opacity: 0.8; }
 /* About box */
-.about-dialog { width: 500px; padding: 28px 32px 28px 24px; flex-direction: row; align-items: center; gap: 24px; position: relative; }
+.about-dialog { width: 500px; padding: 28px 32px 28px 24px; flex-flow: row wrap; align-items: center; gap: 24px; overflow: auto; position: relative; }
 .update-dialog { width: min(560px, calc(100vw - 40px)); }
 .update-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .update-body p { margin: 0; }
@@ -1149,6 +1149,12 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .about-slogan { display: flex; justify-content: space-between; margin: 4px 0 8px; padding: 0 2px; font-size: 11px; line-height: 1.2; color: var(--text); }
 .about-version { color: var(--muted); font-size: 13px; }
 .about-legal { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--text); }
+.about-credits-btn { align-self: flex-start; margin-top: 6px; }
+/* below the logo and the text, over the whole width: the box grows by it */
+.about-credits { flex: 1 0 100%; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; max-height: max(120px, calc(100vh - 300px)); overflow: auto; }
+.about-credits p { margin: 0 0 10px; color: var(--muted); }
+.about-credits ul { list-style: none; margin: 0; padding: 0; columns: 3; column-gap: 16px; user-select: text; }
+.about-credits li { padding: 2px 0; break-inside: avoid; overflow-wrap: anywhere; }
 
 .lt-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
 .lt-or { margin: 14px 0 0; font-size: 13px; font-weight: 600; }

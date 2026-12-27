@@ -5,11 +5,14 @@ import { getVersion } from "@tauri-apps/api/app";
 import { setState, useStore } from "../lib/store";
 // the app icon, drawn from its source (app-icon.svg), so it stays sharp at any size
 import appIcon from "../assets/app-icon.svg";
+// everyone who helped, in order of the alphabet: `npm run credit` adds people
+import people from "../lib/credits.json";
 
 export function AboutDialog() {
   const open = useStore((s) => s.aboutOpen);
   const [version, setVersion] = useState("");
-  useEffect(() => { if (open) getVersion().then(setVersion).catch(() => {}); }, [open]);
+  const [credits, setCredits] = useState(false);
+  useEffect(() => { setCredits(false); if (open) getVersion().then(setVersion).catch(() => {}); }, [open]);
   if (!open) return null;
   const close = () => setState({ aboutOpen: false });
   return (
@@ -28,7 +31,14 @@ export function AboutDialog() {
           </div>
           {version && <div className="about-version">{t("Version")}{" "}{version}</div>}
           <div className="about-legal">{t("Copyright © 2026 PiLight Developers")}<br />{t("Licensed under MIT or Apache-2.0.")}</div>
+          <button className="btn about-credits-btn" aria-expanded={credits} onClick={() => setCredits(!credits)}>{t("Credits")}</button>
         </div>
+        {credits && (
+          <div className="about-credits">
+            <p>{t("Thank you to everyone who has helped make PiLight:")}</p>
+            <ul>{people.map((p) => <li key={p}><bdi>{p}</bdi></li>)}</ul>
+          </div>
+        )}
       </div>
     </div>
   );
