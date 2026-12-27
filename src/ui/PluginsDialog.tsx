@@ -13,7 +13,7 @@ import { Toggle } from "./fields";
 import { t } from "../lib/i18n";
 import { getPrefs } from "../lib/prefs";
 
-/** A plugin's icon (made safe when its package was read); without one, the puzzle piece */
+/** A plugin's icon (made safe when its package was read); without one, the plug */
 export function PluginIcon({ icon, size = 18 }: { icon: Icon | null | undefined; size?: number }) {
   if (!icon) return <MenuIcon id="tools.plugins" size={size} />;
   return <svg width={size} height={size} viewBox={icon.viewBox} aria-hidden dangerouslySetInnerHTML={{ __html: icon.body }} />;

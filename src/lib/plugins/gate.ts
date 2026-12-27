@@ -11,7 +11,7 @@ import { libInfo } from "../shapeLibrary";
 import { parsePathNodes } from "../svg";
 import { workArea } from "../workArea";
 import { modeChoice } from "../layerMode";
-import { frameOf, intoPlace, madeOf, MOST_VALUES, type Made, type MadeBox } from "./made";
+import { changedOf, frameOf, intoPlace, madeOf, MOST_VALUES, type Made, type MadeBox } from "./made";
 import { projectTitle } from "./events";
 import { FAR, MOST_SIDE, No, num, object, oneOf, optional, plain, type Args } from "./check";
 import type { Permission } from "./manifest";
@@ -123,11 +123,14 @@ const keep = (v: unknown) => {
   return v as Args;
 };
 /** What a new object needs to be edited later: the plugin's own command, and the values to give it back */
-function editable(who: Caller, v: unknown, it: VectorItem): Made {
-  const o = object(v, "edit", ["command", "values", "box"]);
+function edited(who: Caller, v: unknown, more: string[] = []) {
+  const o = object(v, "edit", ["command", "values", ...more]);
   if (typeof o.command !== "string" || !who.has(o.command)) throw new No("edit.command must be one of the commands in plugin.json.");
-  return { plugin: who.id, command: o.command, values: keep(o.values), frame: frameOf(drawnBox(o.box, it)) };
+  return { plugin: who.id, command: o.command, values: keep(o.values) };
 }
+const editable = (who: Caller, v: unknown, it: VectorItem): Made => ({ ...edited(who, v, ["box"]), frame: frameOf(drawnBox((v as Args).box, it)) });
+/** This plugin's record on a picture, if the picture it began with is still there */
+const mine = (who: Caller, it: ImageItem) => { const m = changedOf(it); return m && m.plugin === who.id && pictures.has(m.from) ? m : null; };
 
 /** The shape tool's own shapes that an outline can be turned into: exactly that box, as `makeShape` draws it */
 const SHAPES = ["rect", "ellipse", "polygon", "star", "triangle", "rtriangle", "diamond", "trapezoid", "arrow", "darrow", "cross", "ring"] as const;
@@ -177,7 +180,7 @@ async function make(who: Caller, v: unknown): Promise<VectorItem> {
 }
 
 const layerOut = (l: Layer) => ({ id: l.id, name: l.name, color: l.color, type: { cut: "cut", line: "line", fill: "engrave", image: "image", tool: "tool" }[modeChoice(l) as string] ?? "line", hidden: !!l.hidden, locked: !!l.locked });
-const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id, ...(it.kind === "vector" && madeOf(it) ? { editable: true } : {}) }; };
+const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id, ...((it.kind === "vector" ? madeOf(it) : changedOf(it)) ? { editable: true } : {}) }; };
 /** Only what a plugin may know of a laser: no address, serial number or token. */
 /** `state`: what the laser itself last said it's doing, as an assistant's get_laser_status has it */
 export const laserOut = (m: Machine, connected: boolean, state?: string | null) => {
@@ -279,20 +282,23 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   },
   "design.picture": {
     needs: "design.read",
-    f: async (_, [id, v]) => {
-      const o = object(v ?? {}, "The settings", ["size"]), it = picture(id, false), { pixels, ...r } = await pictures.read(it, optional(o.size, (n) => side(n, "size")) ?? 1024);
-      return new WithPixels({ ...r, negative: it.invert }, pixels);
+    f: async (who, [id, v]) => {
+      const o = object(v ?? {}, "The settings", ["size", "original"]), it = picture(id, false), was = o.original === true ? mine(who, it) : null;
+      const { pixels, ...r } = await pictures.read(it, optional(o.size, (n) => side(n, "size")) ?? 1024, was?.from);
+      return new WithPixels({ ...r, negative: it.invert, ...(was ? { values: was.values } : {}) }, pixels);
     },
   },
   "design.setPicture": {
     needs: "design.write", writes: true,
-    f: async (_, [id, v], bytes) => {
-      const o = object(v, "The picture", ["width", "height", "cut"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
+    f: async (who, [id, v], bytes) => {
+      const o = object(v, "The picture", ["width", "height", "cut", "edit"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
       if (bytes?.length !== width * height * (cut ? 1 : 4)) throw new No(cut ? "opacity must have one byte for each pixel." : "pixels must have four bytes for each pixel.");
-      const { tabId, pageId } = getState(), imageId = await pictures.write(was, { width, height, bytes, cut });
+      // one that can be changed again keeps the picture it began with, and is cut out of that each time
+      const edit = o.edit == null ? null : edited(who, o.edit), from = edit ? mine(who, was)?.from ?? was.imageId : was.imageId;
+      const { tabId, pageId } = getState(), imageId = await pictures.write(was, { width, height, bytes, cut }, from);
       if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
       // the user may have moved it meanwhile, or taken it out
-      const it = { ...picture(id, true), imageId }, { doc } = getState();
+      const { made: _, ...now } = picture(id, true), it: ImageItem = { ...now, imageId, ...(edit ? { made: { ...edit, from } } : {}) }, { doc } = getState();
       commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }); // one step for Undo
       return out(it);
     },

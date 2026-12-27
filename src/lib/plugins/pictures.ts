@@ -10,8 +10,8 @@ export class WithPixels { constructor(readonly value: Record<string, unknown>, r
 
 export interface NewPicture { width: number; height: number; /** four bytes a pixel, or with `cut` one: how much of the old picture stays */ bytes: Uint8Array; cut: boolean }
 
-async function loaded(it: ImageItem): Promise<HTMLImageElement> {
-  const el = imageCache.get(it.imageId)?.el;
+async function loaded(it: ImageItem, id = it.imageId): Promise<HTMLImageElement> {
+  const el = imageCache.get(id)?.el;
   if (el && !(el.complete && el.naturalWidth)) await el.decode().catch(() => {});
   if (!el?.naturalWidth) throw new No(`The picture ${it.name} can't be read.`);
   return el;
@@ -40,12 +40,13 @@ export const pictures = {
     await el.decode().catch(() => { throw new No("The picture can't be read."); });
     return copy(el, size);
   },
-  /** The picture with its longer side at most `size` pixels, as it was imported */
-  async read(it: ImageItem, size: number) {
-    return copy(await loaded(it), size);
+  has: (id: string) => imageCache.has(id),
+  /** The picture (or the one it was made from) with its longer side at most `size` pixels, as it was imported */
+  async read(it: ImageItem, size: number, from?: string) {
+    return copy(await loaded(it, from), size);
   },
-  /** Make the new picture and load it; gives its id. The old one stays, for Undo. */
-  async write(it: ImageItem, p: NewPicture): Promise<string> {
+  /** Make the new picture and load it, cut out of `from` if that's given; gives its id. The old one stays, for Undo. */
+  async write(it: ImageItem, p: NewPicture, from?: string): Promise<string> {
     let done: HTMLCanvasElement;
     const small = canvas(p.width, p.height), data = small.g.createImageData(p.width, p.height);
     if (p.cut) for (let i = 0; i < p.bytes.length; i++) data.data[i * 4 + 3] = p.bytes[i];
@@ -53,7 +54,7 @@ export const pictures = {
     small.g.putImageData(data, 0, 0);
     if (p.cut) {
       // the full picture, with the plugin's smaller copy only saying what stays
-      const el = await loaded(it), { c, g } = canvas(el.naturalWidth, el.naturalHeight);
+      const el = await loaded(it, from), { c, g } = canvas(el.naturalWidth, el.naturalHeight);
       g.drawImage(el, 0, 0);
       g.globalCompositeOperation = "destination-in";
       g.drawImage(small.c, 0, 0, c.width, c.height);

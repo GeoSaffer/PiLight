@@ -4,6 +4,7 @@ import { itemBox } from "../lib/geom";
 import { t } from "../lib/i18n";
 import { editMade, editorOf, usePlugins } from "../lib/plugins/host";
 import { useStore } from "../lib/store";
+import { PluginIcon } from "./PluginsDialog";
 import { PencilIcon } from "./ShapeBadge";
 
 export function PluginBadge({ view }: { view: { scale: number; ox: number; oy: number } }) {
@@ -13,15 +14,17 @@ export function PluginBadge({ view }: { view: { scale: number; ox: number; oy: n
   if (tool !== "select" || !it || !e) return null;
   const b = itemBox(it);
   if (![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return null;
+  // a picture has its own pencil there: this one goes below it, with the plugin's picture
+  const picture = it.kind === "image";
   return (
     <button
       className="text-badge shape-badge"
-      style={{ left: b.maxX * view.scale + view.ox + 8, top: b.minY * view.scale + view.oy - 26 }}
+      style={{ left: b.maxX * view.scale + view.ox + 8, top: b.minY * view.scale + view.oy - (picture ? 1 : 26) }}
       title={t("Edit in {name}…", { name: e.p.manifest.name })}
       onPointerDown={(x) => x.stopPropagation()}
       onClick={() => editMade(it.id)}
     >
-      <PencilIcon />
+      {picture && e.command.icon ? <PluginIcon icon={e.command.icon} size={14} /> : <PencilIcon />}
     </button>
   );
 }

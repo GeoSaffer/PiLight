@@ -44,7 +44,8 @@ export function PluginPicture({ p, painting }: { p: Preview | null; painting: Pa
     down.current = null;
     if (points && brush) change!(withStroke(strokes!, { ...brush, points }));
   };
-  const look = kinds?.indexOf(brush!.kind) ? "take" : "keep";
+  // the kinds of stroke take turns: one that keeps, one that takes away
+  const look = kinds && kinds.indexOf(brush!.kind) % 2 ? "take" : "keep";
   return (
     <div className="plugin-form-image">
       <canvas ref={canvas} width={width} height={height} />

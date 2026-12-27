@@ -1,4 +1,5 @@
 // Projects: new, open, save, autosave and recovery.
+import { picturesOf } from "../plugins/made";
 import { pluginsFine, skipNextTime } from "../plugins/startup";
 import { connectionOf, realLink } from "../connKinds";
 import { invoke } from "@tauri-apps/api/core";
@@ -78,8 +79,8 @@ export async function saveOrDrop(text: string, tabs: string[], saveLabel: string
 function projectFile(): ProjectFile {
   const s = getState();
   const pages = allPages();
-  // pictures used on any page
-  const used = new Set(pages.flatMap((p) => p.doc.items).filter((i): i is ImageItem => i.kind === "image").map((i) => i.imageId));
+  // pictures used on any page, with those that plugins made them from
+  const used = new Set(pages.flatMap((p) => p.doc.items).flatMap(picturesOf));
   const images: Record<string, string> = {};
   for (const id of used) {
     const c = imageCache.get(id);

@@ -951,6 +951,9 @@ body.dock-dragging, body.dock-dragging * { cursor: grabbing !important; user-sel
 .tb-btn.tb-txt { width: 26px; height: 24px; font-size: 13px; }
 /* toolbar icons: drawn larger inside the same 30 px button */
 .tb-btn > svg { width: 23px; height: 23px; flex: none; }
+/* something new behind it, as on its menu icon (icons.rs) */
+.tb-btn.news { position: relative; }
+.tb-btn.news::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #f58a1f; box-shadow: 0 0 0 1.5px var(--panel); }
 .tb-fields { display: flex; align-items: center; gap: 8px; }
 .tb-fields.off { opacity: 0.45; pointer-events: none; }
 .tb-col { display: flex; flex-direction: column; gap: 2px; }
@@ -1642,8 +1645,8 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-form-image circle { fill: none; stroke: var(--accent); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .plugin-form-image circle.take { stroke: var(--danger); }
 .plugin-brush { display: flex; flex-direction: column; gap: 8px; }
-.plugin-brush .row { display: flex; gap: 8px; }
-.plugin-brush .row .btn { flex: 1; }
+.plugin-brush .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.plugin-brush .row .btn { min-width: 0; white-space: normal; }
 .plugin-form-picture path { fill: none; stroke: var(--text); stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
 .plugin-form-picture path.accent { stroke: var(--accent); }
 .plugin-form-picture path.faint { stroke: var(--muted); opacity: 0.5; }

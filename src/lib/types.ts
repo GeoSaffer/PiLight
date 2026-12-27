@@ -245,6 +245,8 @@ export interface ImageItem {
   mask?: Path[];
   /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
+  /** changed by a plugin that can change it again (lib/plugins/made.ts) */
+  made?: import("./plugins/made").Changed;
   /** mirrored in the image's own frame */
   flipX?: boolean;
   flipY?: boolean;

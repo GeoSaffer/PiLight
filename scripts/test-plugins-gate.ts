@@ -25,6 +25,7 @@ export default async function (check: Check) {
   const { cleanIcon } = await import("../src/lib/plugins/icon");
   const { readManifest, readPackage } = await import("../src/lib/plugins/manifest");
   const G = await import("../src/lib/plugins/gate");
+  const { picturesOf } = await import("../src/lib/plugins/made");
   const { watch } = await import("../src/lib/plugins/events");
   const S = await import("../src/lib/store");
   const why = async (f: () => unknown) => { try { await f(); return null; } catch (e) { return e instanceof Error ? e.message : String(e); } };
@@ -288,8 +289,10 @@ export default async function (check: Check) {
   {
     const Pi = await import("../src/lib/plugins/pictures"), all = { id: "com.x.all", name: "All", can: () => true, has: () => false }, none = { ...all, can: () => false };
     const real = { ...Pi.pictures }, seen: any[] = [];
-    Pi.pictures.read = async (_it, size) => ({ width: 2, height: 1, fullWidth: size, fullHeight: 1, pixels: new ArrayBuffer(8) });
-    Pi.pictures.write = async (it, p) => { seen.push([it.id, p.width, p.cut, p.bytes.length]); return "new"; };
+    let from: unknown[] = [];
+    Pi.pictures.has = (id) => id !== "lost";
+    Pi.pictures.read = async (it, size, f) => (from.push(f ?? it.imageId), { width: 2, height: 1, fullWidth: size, fullHeight: 1, pixels: new ArrayBuffer(8) });
+    Pi.pictures.write = async (it, p, f) => { seen.push([it.id, p.width, p.cut, p.bytes.length]); from.push(f ?? it.imageId); return "new"; };
     const was = doc(), l0 = was.layers[0];
     S.commit({ ...was, items: [...was.items, { kind: "image", id: "pic", layerId: l0.id, name: "Pic", imageId: "old", x: 1, y: 2, w: 30, h: 15, brightness: 0.1, contrast: 0, gamma: 1, invert: true } as never, sq("vec", l0.id) as never] });
     const go = (who: typeof all, method: string, a: unknown[], b: Uint8Array | null = null) => G.carryOut(who, method, JSON.stringify(a), b);
@@ -302,10 +305,31 @@ export default async function (check: Check) {
     check(now.imageId === "new" && now.w === 30 && now.brightness === 0.1 && seen[0].join() === "pic,2,true,4", "a picture is changed in its place, with its adjustments");
     S.undo();
     check((doc().items.find((i) => i.id === "pic") as any).imageId === "old", "and Undo brings the old one back");
+    // one the user can change again: the picture it began with stays, whatever is done to it
+    {
+      const mine = { ...all, has: (c: string) => c === "cut" }, one = { width: 1, height: 1, cut: true }, px = () => new Uint8Array(1), at = () => doc().items.find((i) => i.id === "pic") as any;
+      check((await go(mine, "design.setPicture", ["pic", { ...one, edit: { command: "cut", values: { a: 1 } } }], px()) as any).editable === true && at().made.from === "old" && at().made.plugin === "com.x.all" && at().imageId === "new", "a picture can be changed again later");
+      S.undo();
+      check(at().imageId === "old" && !at().made, "in one step for Undo");
+      S.redo();
+      check(picturesOf(at()).join() === "new,old" && picturesOf({ kind: "vector" }).length === 0 && picturesOf({ kind: "image", imageId: "a", made: { from: 5 } }).join() === "a", "a project takes both pictures along");
+      from = [];
+      const again = (await go(mine, "design.picture", ["pic", { original: true }])) as any;
+      check(again.value.values.a === 1 && !("values" in ((await go(mine, "design.picture", ["pic"])) as any).value) && from.join() === "old,new", "its plugin gets the original and what was chosen, if it asks");
+      check(!("values" in ((await go({ ...mine, id: "com.x.other" }, "design.picture", ["pic", { original: true }])) as any).value) && from[2] === "new", "another plugin doesn't");
+      await go(mine, "design.setPicture", ["pic", { ...one, edit: { command: "cut", values: { a: 2 } } }], px());
+      check(at().made.from === "old" && at().made.values.a === 2 && from[3] === "old", "and changing it cuts the original");
+      for (const [e, what] of [[{ command: "gone", values: {} }, "a command there isn't"], [{ command: "cut" }, "no values"], [{ command: "cut", values: {}, box: {} }, "a box"], [{ command: "cut", values: { a: "x".repeat(200001) } }, "too much"]] as [object, string][]) check(await why(() => go(mine, "design.setPicture", ["pic", { ...one, edit: e }], px())), `it refuses ${what}`);
+      S.setState({ doc: { ...doc(), items: doc().items.map((i) => (i.id === "pic" ? { ...i, made: { ...at().made, from: "lost" } } : i)) as never } });
+      check(!("values" in ((await go(mine, "design.picture", ["pic", { original: true }])) as any).value) && from[4] === "new", "without the original it's a plain picture");
+      await go(mine, "design.setPicture", ["pic", one], px());
+      check(!at().made, "and a plain change makes it one for good");
+    }
     for (const [a, b, what] of [[{ width: 2, height: 2, cut: true }, new Uint8Array(3), "too few bytes"], [{ width: 2, height: 2, cut: false }, new Uint8Array(4), "one byte for a color"], [{ width: 2, height: 2, cut: true }, null, "no bytes"], [{ width: 0, height: 2, cut: true }, new Uint8Array(0), "no width"], [{ width: 4096, height: 1, cut: true }, new Uint8Array(4096), "one too wide"]] as [object, Uint8Array | null, string][])
       check(await why(() => go(all, "design.setPicture", ["pic", a], b)), `a new picture is refused: ${what}`);
+    seen.length = 0;
     S.setState({ doc: { ...doc(), layers: doc().layers.map((l) => (l.id === l0.id ? { ...l, locked: true } : l)) } });
-    check(await why(() => go(all, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))) && seen.length === 1, "or on a locked layer");
+    check(await why(() => go(all, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))) && !seen.length, "or on a locked layer");
     S.setState({ doc: was, selection: [] });
     Object.assign(Pi.pictures, real);
 

@@ -11,18 +11,30 @@ export interface Made {
   /** the corners of the box it was drawn in (top left, top right, bottom left), which move, turn and scale with it */
   frame: [Pt, Pt, Pt];
 }
+/** A picture a plugin changed, and can change again: `from` is the picture as it was before (the user, 2026-12-27). */
+export interface Changed extends Omit<Made, "frame"> { from: string }
 export interface MadeBox { x: number; y: number; width: number; height: number }
 
 /** letters its values may take in a project */
 export const MOST_VALUES = 200_000;
 const text = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 200;
 
+const proper = <T extends Omit<Made, "frame">>(m: T | undefined): m is T => !!m && typeof m === "object" && text(m.plugin) && text(m.command) && !!m.values && typeof m.values === "object" && !Array.isArray(m.values);
+
 /** An object's record of how it was made, if there's a proper one: it may come from any project file. */
 export function madeOf(it: { made?: unknown } | undefined | null): Made | null {
   const m = it?.made as Made | undefined;
-  if (!m || typeof m !== "object" || !text(m.plugin) || !text(m.command) || !m.values || typeof m.values !== "object" || Array.isArray(m.values)) return null;
+  if (!proper(m)) return null;
   return Array.isArray(m.frame) && m.frame.length === 3 && m.frame.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)) ? m : null;
 }
+
+/** The same for a picture */
+export function changedOf(it: { made?: unknown } | undefined | null): Changed | null {
+  const m = it?.made as Changed | undefined;
+  return proper(m) && text(m.from) ? m : null;
+}
+/** The pictures an object needs: the one it shows, and the one a plugin made that from */
+export const picturesOf = (it: { kind: string; imageId?: string; made?: unknown }): string[] => (it.kind === "image" ? [it.imageId!, ...(changedOf(it) ? [changedOf(it)!.from] : [])] : []);
 
 export const frameOf = (b: MadeBox): Made["frame"] => [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x, y: b.y + b.height }];
 /** The record after the object was moved, turned or scaled by `f` */

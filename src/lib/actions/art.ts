@@ -10,6 +10,7 @@ import { categoryFor, filed, moveCategory, normalize, placeEntry, type ArtEntry 
 import { withGroups } from "./arrange";
 import { takeOut } from "../groups";
 import { cacheImage, imageCache } from "./importing";
+import { picturesOf } from "../plugins/made";
 
 // ---------------------------------------------------------------- art library
 
@@ -46,7 +47,7 @@ export async function saveSelectionToArt(name: string, category = "") {
   const { items: atOrigin, width, height } = normalize(items, box, translate);
   const layers = st.doc.layers.filter((l) => items.some((i) => i.layerId === l.id));
   const images: Record<string, string> = {};
-  for (const it of items) if (it.kind === "image") { const c = imageCache.get(it.imageId); if (c) images[it.imageId] = c.dataUrl; }
+  for (const id of items.flatMap(picturesOf)) { const c = imageCache.get(id); if (c) images[id] = c.dataUrl; }
   const entry: ArtEntry = { id: `a${Date.now().toString(36)}`, name: name.trim() || "Untitled", items: atOrigin, layers, images, width, height, savedAt: Date.now() };
   const all = await artEntries();
   await storeArt([filed(entry, categoryFor(all, category)), ...all]);

@@ -14,7 +14,7 @@ import { pluginMenu } from "../actions/menu";
 import { language, t } from "../i18n";
 import { LIMITS } from "./engine";
 import { watch } from "./events";
-import { madeOf, madeSize } from "./made";
+import { changedOf, madeOf, madeSize, type Made } from "./made";
 import type { Doc, Item } from "../types";
 import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Preview, type ToolView, type Values } from "./form";
 import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
@@ -679,7 +679,7 @@ function settle() {
   const pluginJob = l.filter((p) => p.manifest.layer).map((p) => `${p.manifest.id}@${p.manifest.version}:${p.stamp}`).join();
   if (getState().pluginJob !== pluginJob) setState({ pluginJob });
   const icons = Object.fromEntries(l.flatMap((p) => p.manifest.commands.filter((c) => c.icon).map((c) => [commandId(p, c.id), iconFile(c.icon!)])));
-  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.some((p) => !p.included), updates: state.plugins.some((p) => updateOf(state, p) !== null) })).catch(() => {});
+  void Promise.resolve(invoke("set_plugin_menu", { items, icons, any: state.plugins.some((p) => !p.included), updates: hasUpdates(state) })).catch(() => {});
 }
 
 function tell(name: string, data: unknown, by: string | null) {
@@ -727,16 +727,19 @@ export function runPluginCommand(id: string) {
   run(p).command(c);
 }
 
+/** One of the plugins has an update: a dot on the Plugins… icon, in the menu and on the toolbar */
+export const hasUpdates = (s: State) => s.plugins.some((p) => updateOf(s, p) !== null);
+
 /** The plugin that can edit an object it made, if it's there and on */
 export function editorOf(s: State, it: Item | undefined) {
-  const made = it?.kind === "vector" ? madeOf(it) : null, p = made && runs(s).find((x) => x.manifest.id === made.plugin), command = p?.manifest.commands.find((c) => c.id === made!.command);
-  return made && p && command ? { made, p, command } : null;
+  const made = it?.kind === "vector" ? madeOf(it) : it && changedOf(it), p = made && runs(s).find((x) => x.manifest.id === made.plugin), command = p?.manifest.commands.find((c) => c.id === made!.command);
+  return made && p && command && (!("from" in made) || pictures.has(made.from)) ? { made, p, command } : null;
 }
 /** Edit was pressed on something a plugin made: its command runs again, told what it's to change. */
 export function editMade(id: string) {
   const it = getState().doc.items.find((i) => i.id === id), e = editorOf(state, it);
   if (!e) return;
-  const { width, height } = madeSize(e.made), n = (v: number) => +v.toFixed(3);
+  const { width, height } = it!.kind === "image" ? { width: it!.w, height: it!.h } : madeSize(e.made as Made), n = (v: number) => +v.toFixed(3);
   run(e.p).command(e.command, JSON.stringify({ id, name: it!.name, layer: it!.layerId, width: n(width), height: n(height), values: e.made.values }));
 }
 

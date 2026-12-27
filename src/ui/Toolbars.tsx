@@ -21,7 +21,7 @@ import {
 import { inPopList, Num, Toggle } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
-import { buttonsFor, getPlugins, usePlugins } from "../lib/plugins/host";
+import { buttonsFor, getPlugins, hasUpdates, usePlugins } from "../lib/plugins/host";
 import { AskBar } from "./AskBar";
 import { aiReady } from "../lib/ask";
 import { PluginIcon } from "./PluginsDialog";
@@ -57,6 +57,8 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "app.settings", title: t("Device Settings…"), more: t(": work area, origin, power and speed limits") },
     { id: "tools.calibrate", title: t("Calibrate Laser…: line the burn up with the camera, or correct a galvo's lens"), needs: "laser" },
     { id: "tools.materialTest", title: t("Material Test…: a grid of squares at different speeds and powers, to find the right settings") },
+    // (the user, 2026-12-27)
+    { id: "tools.plugins", title: t("Plugins…") },
   ],
   view: [
     { id: "view.zoomIn", title: t("Zoom in") },
@@ -108,10 +110,11 @@ function CommandBar({ id }: { id: ToolbarId }) {
   const noCal = useStore((s) => (id === CAL_BAR && s.machine ? nothingToCalibrate(s.machine, !!s.cameraCalibs[s.machine.id]) : null));
   const off = (c: Cmd) => (c.id === "tools.calibrate" ? noCal : null);
   const objects = objectsOf(picked).length;
+  const updates = hasUpdates(usePlugins());
   return (
     <>
       {CMDS[id]!.map((c) => (
-        <button key={c.id} className="tb-btn" title={off(c) ?? tip(c.id, c.title, c.more)} disabled={!!off(c) || !enabledFor(c.needs, picked.length, objects, vecs, connected)} onClick={() => handleMenu(c.id)}>
+        <button key={c.id} className={c.id === "tools.plugins" && updates ? "tb-btn news" : "tb-btn"} title={off(c) ?? tip(c.id, c.title, c.more)} disabled={!!off(c) || !enabledFor(c.needs, picked.length, objects, vecs, connected)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ))}
