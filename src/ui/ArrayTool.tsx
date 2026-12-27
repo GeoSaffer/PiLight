@@ -195,27 +195,40 @@ function NestPanel({ onDone }: { onDone: () => void }) {
     setS(n);
     saveNestSettings(n);
   };
-  // live: the design shows the parts packed as these settings would, until OK or the panel closes (the user, 2026-12-14)
   const doc = useStore((st) => st.doc);
   const machine = useStore((st) => st.machine);
   const area = workArea(machine);
   const [fit, setFit] = useState<NestFit | null>(null);
   const [gain, setGain] = useState<NestGain | null>(null);
+  const [nesting, setNesting] = useState(false);
+  // a run or search that was cut short by new settings doesn't report on them
+  const run = useRef(0);
+  const search = useRef(0);
   useEffect(() => {
+    run.current++;
+    search.current++;
+    setNesting(false);
     setGain(null);
     setFit(null);
-    // a short wait, so typing a number or dragging a part doesn't start one at every step
-    const timer = setTimeout(() => { previewNest(s).then((r) => r && setFit(r)); }, 120);
-    return () => clearTimeout(timer);
+    clearNestPreview();
   }, [doc, sel, s.style, s.margin, s.pageMargin, area.w, area.h, s.into, s.pieceW, s.pieceH, s.pages]);
   useEffect(() => clearNestPreview, []);
-  // a search that was cut short by new settings doesn't report on them
-  const search = useRef(0);
+  const startNest = () => {
+    const id = ++run.current;
+    search.current++;
+    setGain(null);
+    setFit(null);
+    setNesting(true);
+    previewNest(s).then((r) => {
+      if (id !== run.current) return;
+      setNesting(false);
+      if (r) setFit(r);
+    });
+  };
   const improve = () => {
     const n = ++search.current;
     improveNest((g) => { if (n === search.current) { setGain(g); setFit(g); } });
   };
-  useEffect(() => { search.current++; }, [doc, sel, s.style, s.margin, s.pageMargin, area.w, area.h, s.into, s.pieceW, s.pieceH, s.pages]);
   const better = !gain ? "" : gain.fewer > 0 ? (gain.fewer === 1 ? t("1 page fewer") : t("{n} pages fewer", { n: gain.fewer })) : gain.more > 0 ? t("{n} more parts fit", { n: gain.more }) : gain.smaller >= 0.1 ? (gain.pages > 1 ? t("last page {n}% smaller", { n: gain.smaller.toFixed(1) }) : t("{n}% smaller", { n: gain.smaller.toFixed(1) })) : "";
   // another page or tab, or a calibration's own page: this isn't about that one
   const page = useStore((st) => st.pageId);
@@ -255,8 +268,14 @@ function NestPanel({ onDone }: { onDone: () => void }) {
       <Toggle label={t("Group")} value={s.group} onChange={(group) => up({ group })} hint={t("Put the nested parts in one group, so they move together")} />
       <div className="row nest-improve">
         <button
+          className={fit ? "btn small" : "btn small primary"}
+          disabled={nesting}
+          title={t("Pack the parts with these settings to preview the layout")}
+          onClick={startNest}
+        >{nesting ? t("Nesting…") : t("Nest")}</button>
+        <button
           className="btn small"
-          disabled={!fit || fit.total < 2}
+          disabled={!fit || fit.total < 2 || nesting}
           title={t("Keep looking for a tighter layout until you stop it, click OK, or nothing better turns up for a minute")}
           onClick={() => (gain?.going ? stopImproving() : improve())}
         >{gain?.going ? t("Stop") : t("Keep Improving")}</button>
@@ -264,7 +283,14 @@ function NestPanel({ onDone }: { onDone: () => void }) {
       </div>
       <div className="row array-ok">
         <button className="btn small" title={t("Close without changing the design (Esc)")} onClick={onDone}>{t("Cancel")}</button>
-        <button className="btn small primary" title={[t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.")].join("\n")} onClick={() => { nestSelection(s); onDone(); }}>{t("OK")}</button>
+        <button
+          className={fit ? "btn small primary" : "btn small"}
+          disabled={!fit || nesting}
+          title={!fit
+            ? t("Click Nest first to pack the parts with these settings")
+            : [t("Nest the parts with these settings (Esc cancels)"), t("Groups nest as one piece. Nothing is placed inside holes. Parts that don't fit go beside the work area and aren't burned.")].join("\n")}
+          onClick={() => { nestSelection(s); onDone(); }}
+        >{t("OK")}</button>
       </div>
     </>
   );
