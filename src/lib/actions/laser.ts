@@ -216,8 +216,8 @@ async function syncFromController(session: number) {
     const m = getState().machine;
     if (!m || m.id !== m0.id) return;
     const { patch, changed } = controllerChanges(m, d);
+    if (Object.keys(patch).length) patchMachine(patch);
     if (changed.length) {
-      patchMachine(patch);
       log({ dir: "info", text: t("Updated from the laser: {v}.", { v: String(changed.join(", ")) }) });
     }
     // GRBL lasers home here, once PiLight knows whether the laser has homing ($22) switched on

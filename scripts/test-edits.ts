@@ -1656,6 +1656,20 @@ function check(ok: unknown, what: string) {
     check(St.getState().doc === end, "Redo brings it back");
   }
 
+  // the laser's own acceleration on each axis, for the time estimate (PiLight#234)
+  {
+    const { controllerChanges, parseDollars } = await import("../src/lib/grblSettings");
+    const m = { bedW: 200, bedH: 150, maxRate: 7000, accel: 240, sMax: 1000, homeOnConnect: true } as any;
+    const d = parseDollars(["$110=7000.000", "$111=7000.000", "$120=800.000", "$121=240.000"]);
+    const { patch, changed } = controllerChanges(m, d);
+    check(patch.accel === undefined && patch.axisAccel?.join() === "800,240" && changed.join() === "acceleration X 800, Y 240 mm/s²", `X and Y keep their own acceleration (${changed})`);
+    check(!Object.keys(controllerChanges({ ...m, ...patch }, d).patch).length, "and nothing changes the next time");
+    const same = parseDollars(["$120=240", "$121=240"]);
+    check(!Object.keys(controllerChanges(m, same).patch).length, "one acceleration for both: nothing to add");
+    const back = controllerChanges({ ...m, ...patch }, same);
+    check(back.patch.axisAccel?.join() === "240,240" && !back.changed.length, "made the same later: kept without a word");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

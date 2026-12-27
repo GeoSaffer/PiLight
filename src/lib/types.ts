@@ -417,6 +417,9 @@ export interface Machine {
   sMax: number;
   maxRate: number;
   accel: number;
+  /** X's and Y's own acceleration as the laser reported them ($120, $121), for time estimates (Rust `axis_accel`);
+   *  `accel` is the lower of them */
+  axisAccel?: [number, number];
   spot: number;
   watts: number;
   dynamicPower: boolean;

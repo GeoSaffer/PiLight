@@ -354,7 +354,8 @@ shows the manufacturer's value; press it to go back to that. When a newer device
 - **Max power value**: the number the controller takes as 100 % power. On GRBL this is setting $30, often 1000 or 255.
   If it's wrong, every layer burns at the wrong power.
 - **Max speed**: used for travel moves and time estimates.
-- **Acceleration**: used for time estimates.
+- **Acceleration**: used for time estimates. A GRBL laser tells PiLight its own when it connects. If its X and Y
+  differ, this shows the lower one and the estimate uses both.
 - **Beam spot**: how wide a burned line is. Used when simulating and for the default line spacing when
   engraving.
 

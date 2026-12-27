@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.wainlux.x2",
+  "version": "1.0.0",
+  "manufacturer": "Wainlux",
+  "model": "X2",
+  "author": "PiLight",
+  "about": "GRBL laser. PiLight reads its work area from the laser when it connects.",
+  "verified": true,
+  "laser": { "kind": "diode", "motion": "gantry", "watts": [10, 12], "workArea": { "x": 200, "y": 150 } },
+  "driver": { "id": "grbl" },
+  "connect": { "start": "usb", "usb": {} }
+}

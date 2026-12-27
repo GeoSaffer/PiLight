@@ -48,7 +48,8 @@ The **Job** pane is where you place, start and watch a job. From top to bottom:
 
 ### Estimated time
 
-**Estimated time** is how long the job should take on this laser, worked out from its speeds and acceleration. It
+**Estimated time** is how long the job should take on this laser, worked out from its speeds and acceleration, slowing
+down for corners the way the laser does. It
 says *updating…* for a moment after you change the design. The **History** pane later shows how long jobs really
 took, so you can see how close the estimate is on your laser.
 

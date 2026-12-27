@@ -59,6 +59,8 @@ same laser as before, for every power. Where the data came from:
     laser itself reports; it homes to the front left.
   - Creality CR-Laser Falcon: confirmed by owners over USB, the 10 W for engraving and cutting, 2026-12-26.
   - Sculpfun V12, 200 mm lens: confirmed by an owner over USB, 2026-12-26. The 70 mm lens hasn't been tried.
+  - Wainlux X2 (new): an owner's laser test over USB, all five steps, 2026-12-27, with a 12 W module in place of its own
+    10 W one. The work area is what the laser itself reports.
   - OMTech Pronto 75: an owner's laser test over USB, all five steps, 2026-12-26, with zero at the rear left.
 - FLUX Beambox (2026-12-25): the baud rate, work area, origin and start and end G-code from FLUX's LightBurn device file, posted
   by an owner. FLUX's own site wasn't read. Not tried with PiLight yet.

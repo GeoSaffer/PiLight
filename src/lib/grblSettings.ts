@@ -42,6 +42,7 @@ export function machineFromDollars(d: Record<number, number>): GrblReading {
   const acc = [d[120], d[121]].filter((v) => v > 0);
   if (acc.length) {
     patch.accel = Math.min(...acc);
+    if (acc.length === 2) patch.axisAccel = [d[120], d[121]];
     found.push(`acceleration ${patch.accel} mm/s² ($120/$121)`);
   }
   if (d[32] === 0) warnings.push(t("Laser mode is off ($32=0): the laser will pause at every corner. Send $32=1 to turn it on."));
@@ -52,7 +53,7 @@ export function machineFromDollars(d: Record<number, number>): GrblReading {
 /** What the connected controller says that differs from the laser's saved settings: the controller describes the
  *  real machine, so these replace the saved ones (on connect, without asking; the user, 2026-12-05). Only what the
  *  controller reports is touched. `changed` lists them in words (speeds in mm/s, as people read them). */
-export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "sMax" | "homeOnConnect" | "homeChosen">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
+export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" | "accel" | "axisAccel" | "sMax" | "homeOnConnect" | "homeChosen">, d: Record<number, number>): { patch: Partial<Machine>; changed: string[] } {
   const r = machineFromDollars(d).patch;
   const patch: Partial<Machine> = {};
   const changed: string[] = [];
@@ -63,6 +64,12 @@ export function controllerChanges(m: Pick<Machine, "bedW" | "bedH" | "maxRate" |
   }
   if (differs(r.maxRate, m.maxRate)) { patch.maxRate = r.maxRate; changed.push(t("max speed {v} mm/s", { v: String(+(r.maxRate! / 60).toFixed(1)) })); }
   if (differs(r.accel, m.accel)) { patch.accel = r.accel; changed.push(`acceleration ${r.accel} mm/s²`); }
+  // each axis's own, for the time estimate: nothing the user sees in Device Settings, so only said when they differ
+  const [x, y] = r.axisAccel ?? [0, 0], had = m.axisAccel ?? [0, 0];
+  if (x > 0 && y > 0 && (x !== y || had[0] > 0) && (x !== had[0] || y !== had[1])) {
+    patch.axisAccel = [x, y];
+    if (x !== y) changed.push(`acceleration X ${x}, Y ${y} mm/s²`);
+  }
   if (differs(r.sMax, m.sMax)) { patch.sMax = r.sMax; changed.push(t("max power S{sMax}", { sMax: String(r.sMax) })); }
   // $22 = homing on (limit switches): home when connected, unless set by hand in Device Settings
   if (d[22] !== undefined && !m.homeChosen) {

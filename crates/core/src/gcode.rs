@@ -521,8 +521,6 @@ pub struct Stats {
     pub bbox: BBox,
 }
 
-/// Time estimate with a simple trapezoid model: each move accelerates from
-/// rest at `accel` and decelerates back to rest.
 /// Seconds for one move of `d` mm at `feed` mm/min, starting and ending at rest
 /// (trapezoid, or triangle when it's too short to reach speed).
 pub fn move_time(d: f64, feed: f64, accel: f64) -> f64 {
@@ -542,10 +540,70 @@ pub struct Timed {
     pub t: f64,
 }
 
+/// GRBL's junction deviation ($11), mm: how far from a corner the head may be thought to round it, which sets how fast it
+/// takes the corner. Its default, and what the lasers we have logs of are set to.
+const JUNCTION_DEVIATION: f64 = 0.01;
+/// The straight runs planned together; the head is taken to stop after so many (a real controller plans fewer)
+const PLANNED_RUNS: usize = 4096;
+
+/// One straight run of the job: its moves, and what limits its speed.
+struct Run {
+    dir: (f64, f64),
+    /// mm/s
+    speed: f64,
+    len: f64,
+    /// mm/s² along it
+    accel: f64,
+    /// the fastest it can be entered (mm/s)²: the corner before it
+    enter: f64,
+    /// cutting, so gentle bends are sent as G2/G3 arcs on a laser that takes them
+    cut: bool,
+    moves: Vec<Timed>,
+}
+
+/// Seconds for `len` mm entered at `v0` and left at `v1`, no faster than `v` (mm/s), at `a` mm/s². `v1` can be reached.
+fn run_time(len: f64, v0: f64, v1: f64, v: f64, a: f64) -> f64 {
+    // the speed where speeding up meets slowing down
+    let peak = (a * len + (v0 * v0 + v1 * v1) / 2.0).sqrt().max(v0).max(v1);
+    if peak <= v {
+        return ((peak - v0) + (peak - v1)) / a;
+    }
+    let ramps = (2.0 * v * v - v0 * v0 - v1 * v1) / (2.0 * a);
+    ((v - v0) + (v - v1)) / a + (len - ramps).max(0.0) / v
+}
+
+/// Time the runs together, from rest to rest, as the controller plans them, and hand each on.
+fn plan_runs(runs: &mut Vec<Run>, f: &mut impl FnMut(&[Timed])) {
+    // from the end back: slow enough at each corner to manage the next ones
+    let mut next = 0.0_f64;
+    for r in runs.iter_mut().rev() {
+        r.enter = r.enter.min(next + 2.0 * r.accel * r.len);
+        next = r.enter;
+    }
+    let mut v2 = 0.0_f64;
+    for i in 0..runs.len() {
+        let after = runs.get(i + 1).map_or(0.0, |n| n.enter);
+        let r = &mut runs[i];
+        // no faster than it could have sped up
+        let out = after.min(v2 + 2.0 * r.accel * r.len);
+        let t = if r.len > 0.0 { run_time(r.len, v2.sqrt(), out.sqrt(), r.speed, r.accel) } else { 0.0 };
+        for mv in &mut r.moves {
+            mv.t = if r.len > 0.0 { t * mv.len / r.len } else { 0.0 };
+        }
+        f(&r.moves);
+        v2 = out;
+    }
+    runs.clear();
+}
+
 /// Go through the job's moves in order with their times, one straight run at a time. Moves that carry straight on at
-/// the same feed don't stop in between (a picture row is many short on/off moves in one line): each straight run is
-/// timed as one move from rest to rest and shared out by length. Before 2026-12-02 each move was timed from rest, which
-/// made a 30 mm dithered picture on the P3 (accel 3000) 7 min 54 s instead of xTool Studio's 1 min 20 s.
+/// the same feed are one run (a picture row is many short on/off moves in one line). Before 2026-12-02 each move was
+/// timed from rest, which made a 30 mm dithered picture on the P3 (accel 3000) 7 min 54 s instead of xTool Studio's
+/// 1 min 20 s.
+///
+/// Between runs the head slows down for the corner as GRBL does (junction deviation), with each axis's own acceleration
+/// where the laser gave them. Until 2026-12-27 it was taken to stop at every bend, so curves took three times as long as
+/// on the laser (PiLight#234).
 ///
 /// A galvo's mirrors have no head to speed up and stop: see `for_each_galvo_move`.
 pub fn for_each_run(job: &Job, m: &Machine, mut f: impl FnMut(&[Timed])) {
@@ -555,49 +613,74 @@ pub fn for_each_run(job: &Job, m: &Machine, mut f: impl FnMut(&[Timed])) {
     // a laser that runs layers at their own acceleration (xTool P-series: lines vs pictures)
     let plugin = crate::plugin::plugin_for(m);
     let accel_of = |sec: &crate::plan::Section| -> f64 { plugin.accel_for(&sec.layer, m).max(1.0) };
-    let mut a = job.sections.first().map(accel_of).unwrap_or(m.accel.max(1.0));
-    let mut pos = job.start;
-    // the straight run being built: direction, feed, total length; its moves are in `held`
-    let mut run: Option<((f64, f64), f64, f64)> = None;
-    let mut held: Vec<Timed> = Vec::new();
-    let mut close = |held: &mut Vec<Timed>, r: Option<((f64, f64), f64, f64)>, a: f64| {
-        if let Some((_, feed, len)) = r {
-            let t = move_time(len, feed, a);
-            for mv in held.iter_mut() {
-                mv.t = if len > 0.0 { t * mv.len / len } else { 0.0 };
-            }
-        }
-        if !held.is_empty() {
-            f(held);
-            held.clear();
-        }
+    let [ax, ay] = m.axis_accel;
+    // the axes' own, unless the acceleration has been changed since
+    let axes = (ax > 0.0 && ay > 0.0 && (ax.min(ay) - m.accel).abs() < 1e-6 * m.accel).then_some((ax.max(1.0), ay.max(1.0)));
+    let along = |d: (f64, f64), a: f64| match axes {
+        Some((x, y)) if (a - m.accel).abs() < 1e-9 => (x / d.0.abs().max(1e-9)).min(y / d.1.abs().max(1e-9)),
+        _ => a,
     };
+    let mut runs: Vec<Run> = Vec::new();
+    let mut pos = job.start;
+    let mut last = f64::NAN;
     for (section, sec) in job.sections.iter().enumerate() {
-        // a new section with another acceleration: finish the run so far at the old one
-        let sa = accel_of(sec);
-        if (sa - a).abs() > 1e-9 {
-            close(&mut held, run.take(), a);
-            a = sa;
+        let a = accel_of(sec);
+        // another acceleration: from rest
+        if (a - last).abs() > 1e-9 {
+            plan_runs(&mut runs, &mut f);
         }
+        last = a;
+        // the P3's acceleration for pictures was fitted to real ones with a stop at each end of a row (`BITMAP_ACCEL`)
+        let stops = crate::xtool_p3::p_series_rules(m) && crate::xtool_v2::raster_kind(&sec.layer).is_some();
         for mv in &sec.moves {
             let p = Pt::new(mv.x, mv.y);
-            let d = p.dist(pos);
-            if d > 1e-9 {
-                let dir = ((p.x - pos.x) / d, (p.y - pos.y) / d);
-                run = match run {
-                    Some((rd, feed, len)) if (feed - mv.feed).abs() < 1e-6 && rd.0 * dir.0 + rd.1 * dir.1 > 0.9998 => Some((rd, feed, len + d)),
-                    r => {
-                        // the run ended before this move
-                        close(&mut held, r, a);
-                        Some((dir, mv.feed, d))
-                    }
+            let len = p.dist(pos);
+            let timed = Timed { section, from: pos, mv, len, t: 0.0 };
+            pos = p;
+            if len <= 1e-9 {
+                match runs.last_mut() {
+                    Some(r) => r.moves.push(timed),
+                    None => f(&[timed]),
+                }
+                continue;
+            }
+            let dir = ((p.x - timed.from.x) / len, (p.y - timed.from.y) / len);
+            let speed = (mv.feed / 60.0).max(0.01);
+            let cut = !mv.rapid && mv.power > 0.0;
+            let mut enter = 0.0;
+            if let Some(r) = runs.last_mut() {
+                let cos = (r.dir.0 * dir.0 + r.dir.1 * dir.1).clamp(-1.0, 1.0);
+                if (r.speed - speed).abs() < 1e-8 && cos > 0.9998 {
+                    r.len += len;
+                    r.cut |= cut;
+                    r.moves.push(timed);
+                    continue;
+                }
+                let slower = r.speed.min(speed).powi(2);
+                // the sine of half the angle between the two lines: 1 straight on, 0 back the way it came
+                let half = (0.5 * (1.0 + cos)).sqrt();
+                enter = if stops || half < 1e-3 {
+                    0.0
+                } else if half > 1.0 - 1e-9 {
+                    slower
+                } else {
+                    let turn = (dir.0 - r.dir.0, dir.1 - r.dir.1);
+                    let n = turn.0.hypot(turn.1);
+                    let v2 = along((turn.0 / n, turn.1 / n), a) * JUNCTION_DEVIATION * half / (1.0 - half);
+                    // a curve sent as an arc: GRBL cuts it into pieces finer than ours ($12, 0.002 mm off the curve
+                    // instead of 0.01), and takes the smaller bends between them faster
+                    let arc = m.arc_fitting && r.cut && cut && cos > 0.94;
+                    slower.min(if arc { 5.0 * v2 } else { v2 })
                 };
             }
-            held.push(Timed { section, from: pos, mv, len: d, t: 0.0 });
-            pos = p;
+            if runs.len() >= PLANNED_RUNS {
+                plan_runs(&mut runs, &mut f);
+                enter = 0.0;
+            }
+            runs.push(Run { dir, speed, len, accel: along(dir, a), enter, cut, moves: vec![timed] });
         }
     }
-    close(&mut held, run, a);
+    plan_runs(&mut runs, &mut f);
 }
 
 /// A galvo job's moves in order with their times, as its card runs them (`bsl::job_moves`): a line at its speed and
@@ -681,6 +764,67 @@ mod timing_tests {
         let t = estimate(&job, &m).time_s;
         assert!((t - move_time(10.0, 18000.0, 3000.0)).abs() < 1e-9, "{t}");
         assert!((move_times(&job, &m).iter().sum::<f64>() - t).abs() < 1e-9);
+    }
+
+    fn timed(pts: &[(f64, f64)], speed: f64, m: &Machine) -> f64 {
+        use crate::plan::{Job, Mv, Section};
+        let moves: Vec<Mv> = pts[1..].iter().map(|&(x, y)| Mv { x, y, power: 0.5, feed: speed * 60.0, rapid: false }).collect();
+        let sections = vec![Section { layer: Default::default(), moves: moves.into(), depth: 0.0, repeat: 1 }];
+        estimate(&Job { start: Pt::new(pts[0].0, pts[0].1), sections, ..Default::default() }, m).time_s
+    }
+
+    /// PiLight#234: a curve took three times as long in the estimate as on the laser.
+    #[test]
+    fn a_curve_doesnt_stop_at_every_bend() {
+        let m = Machine { accel: 240.0, ..Default::default() };
+        // circles 40 mm across, in lines 0.01 mm off the curve
+        let n = 100;
+        let ring: Vec<(f64, f64)> = (0..=n).map(|i| (i as f64 / n as f64 * std::f64::consts::TAU).sin_cos()).map(|(s, c)| (20.0 * c, 20.0 * s)).collect();
+        let around = std::f64::consts::TAU * 20.0;
+        let t = timed(&ring, 80.0, &m);
+        assert!(t > around / 80.0 && t < around / 80.0 + 0.6, "{t}");
+        // without arcs the bends hold it at √(a·r) or so, about 69 mm/s
+        let lines = timed(&ring, 80.0, &Machine { arc_fitting: false, ..m.clone() });
+        assert!(lines > t && lines < around / 60.0 + 0.6, "{lines} {t}");
+    }
+
+    #[test]
+    fn a_corner_slows_the_head_down() {
+        let m = Machine { accel: 1000.0, ..Default::default() };
+        let straight = timed(&[(0.0, 0.0), (20.0, 0.0)], 50.0, &m);
+        assert!((straight - move_time(20.0, 3000.0, 1000.0)).abs() < 1e-9);
+        // back the way it came: a stop
+        let back = timed(&[(0.0, 0.0), (20.0, 0.0), (0.0, 0.0)], 50.0, &m);
+        assert!((back - 2.0 * straight).abs() < 1e-9, "{back}");
+        // a right angle: nearly one (4.9 mm/s, as GRBL works it out)
+        let corner = timed(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0)], 50.0, &m);
+        let v = (1000.0 * 0.01 * 0.5_f64.sqrt() / (1.0 - 0.5_f64.sqrt())).sqrt();
+        assert!((v - 4.91).abs() < 0.01);
+        assert!((back - corner - 2.0 * (v / 1000.0 - v * v / (2.0 * 1000.0 * 50.0))).abs() < 1e-9, "{corner}");
+        // two feeds in a line: no stop between them
+        use crate::plan::{Job, Mv, Section};
+        let mv = |x: f64, feed: f64| Mv { x, y: 0.0, power: 0.5, feed, rapid: false };
+        let sections = vec![Section { layer: Default::default(), moves: vec![mv(20.0, 3000.0), mv(40.0, 1200.0)].into(), depth: 0.0, repeat: 1 }];
+        let t = estimate(&Job { sections, ..Default::default() }, &m).time_s;
+        // 0 → 50 → 20 over the first, 20 → 0 over the second
+        let want = 0.08 + (20.0 - 1.25 - 1.05) / 50.0 + 0.02 + (20.0 - 0.2) / 20.0;
+        assert!((t - want).abs() < 1e-9, "{t} {want}");
+    }
+
+    /// The square of a laser test, from its log: X 800 and Y 240 mm/s², rows of 25 mm at 100 mm/s, 0.2 mm apart. A row
+    /// took 0.407 s on the laser.
+    #[test]
+    fn each_axis_has_its_own_acceleration() {
+        let m = Machine { accel: 240.0, axis_accel: [800.0, 240.0], ..Default::default() };
+        let rows: Vec<(f64, f64)> = (0..100).flat_map(|i| {
+            let (a, b, y) = if i % 2 == 0 { (0.0, 25.0, i as f64 * 0.2) } else { (25.0, 0.0, i as f64 * 0.2) };
+            [(a, y), (b, y)]
+        }).collect();
+        let row = timed(&rows, 100.0, &m) / 100.0;
+        assert!((row - 0.407).abs() < 0.02, "{row}");
+        // the acceleration changed by hand: that one, on both
+        let slow = timed(&rows, 100.0, &Machine { accel: 200.0, ..m.clone() });
+        assert!((slow - timed(&rows, 100.0, &Machine { accel: 200.0, ..Default::default() })).abs() < 1e-9);
     }
 
     #[test]
