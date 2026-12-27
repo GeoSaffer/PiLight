@@ -30,8 +30,8 @@ use pilight_core::ruida_job::{num5, read5, split};
 const ACK_WAIT: Duration = Duration::from_secs(4);
 /// The same for a question or an order.
 const QUICK: Duration = Duration::from_millis(600);
-/// Frames run at this speed, mm/s (capped by the machine's max rate).
-const FRAME_SPEED: f64 = 300.0;
+/// Frames run at this speed, mm/s.
+const FRAME_SPEED: f64 = 100.0;
 /// The head is at a corner of the frame when this near it, µm.
 const FRAME_NEAR: i64 = 100;
 /// A frame's move is over, wherever it ended, once the head hasn't moved for this long.
@@ -454,8 +454,6 @@ struct Frame {
     sent: Option<((i64, i64), Instant)>,
     /// the move under way is the two-axis one
     slanted: bool,
-    /// the first corner is reached
-    begun: bool,
     /// this laser didn't take the two-axis move
     one_axis: bool,
     /// where the head was last, and since when
@@ -596,9 +594,10 @@ impl RuidaSession {
         };
     }
 
-    /// Moves a frame on, one move at a time. Sides along X or Y (and the way to the first corner) go with the move the
-    /// jog buttons use, from where the head is: the one seen working on real lasers. A slanted side (framing an outline)
-    /// tries the two-axis move, and goes one axis at a time if the head doesn't end up where it should.
+    /// Moves a frame on, one move at a time. Sides along X or Y go with the move the jog buttons use, from where the
+    /// head is: the one seen working on real lasers. Diagonal moves (to the first corner, slanted outline sides, and
+    /// returning to the start) try the two-axis move, and fall back to one axis at a time if the head doesn't end up
+    /// where it should.
     fn follow_frame<R: Runtime>(&mut self, h: &Host<R>) {
         let (Some(f), Some(p)) = (&mut self.frame, self.pos) else { return };
         let near = |a: i64, b: i64| (a - b).abs() <= FRAME_NEAR;
@@ -625,7 +624,6 @@ impl RuidaSession {
         }
         while f.to.front().is_some_and(|c| near(p.0, c.0) && near(p.1, c.1)) {
             f.to.pop_front();
-            f.begun = true;
         }
         let Some(&(x, y)) = f.to.front() else {
             self.frame = None;
@@ -783,7 +781,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
             .map(|(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64))
             .or(self.pos);
         let to = pts.iter().map(|&(x, y)| ((x * 1000.0).round() as i64, (y * 1000.0).round() as i64)).chain(back).collect();
-        self.frame = Some(Frame { to, speed: FRAME_SPEED.min(m.max_rate / 60.0).max(1.0), sent: None, slanted: false, begun: false, one_axis: false, at: ((i64::MIN, 0), Instant::now()) });
+        self.frame = Some(Frame { to, speed: FRAME_SPEED.min(m.max_rate / 60.0).max(1.0), sent: None, slanted: false, one_axis: false, at: ((i64::MIN, 0), Instant::now()) });
         self.m = m;
         h.console("info", "Framing (laser off)…".into());
         self.status(h);
