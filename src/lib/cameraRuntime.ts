@@ -63,49 +63,88 @@ export function openCamera(deviceId: string): Promise<HTMLVideoElement> {
   return next;
 }
 
+/** Keep a live `<video>` connected off-screen when not shown in the Align dialog, so WebKitGTK keeps decoding frames. */
+export function parkVideo(el: HTMLVideoElement | null = video) {
+  if (!el || typeof document === "undefined" || !document.body) return;
+  el.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
+  if (el.parentElement !== document.body) document.body.appendChild(el);
+}
+
+/** Race a promise against a timeout; rejects with an AbortError if it stalls so `opening` never deadlocks. */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new DOMException(what, "AbortError")), ms);
+    p.then(
+      (v) => { clearTimeout(id); resolve(v); },
+      (e) => { clearTimeout(id); reject(e); },
+    );
+  });
+}
+
 async function openNow(deviceId: string): Promise<HTMLVideoElement> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error(tr("Camera access isn't available in this window."));
   const key = `${deviceId} ${wanted}`;
   // already open: closing it to open it again at once fails on Windows, where a webcam takes a moment to be let go
-  if (deviceId && openFor === key && streaming()) {
+  if (deviceId && openFor === key && streaming() && video!.videoWidth > 0) {
     await video!.play().catch(() => {});
     return video!;
   }
   closeCamera();
-  const got = await getStream(deviceId);
-  const el = document.createElement("video");
-  el.muted = true;
-  el.playsInline = true;
-  el.srcObject = got;
-  stream = got;
-  video = el;
-  openFor = `${deviceId || (got.getVideoTracks()[0]?.getSettings().deviceId ?? "")} ${wanted}`;
-  // the browser pauses a video that's taken off the page (the align window's next step), and its last picture would
-  // then be used for every photo: keep it running for as long as it's the camera
-  el.addEventListener("pause", () => { if (video === el) el.play().catch(() => {}); });
-  // unplugged, or lost by the USB port: forget it, so the next photo opens it again
-  got.getVideoTracks().forEach((t) => t.addEventListener("ended", () => { if (stream === got) closeCamera(); }));
-  await el.play();
-  if (!el.videoWidth) await Promise.race([new Promise((r) => el.addEventListener("loadedmetadata", r, { once: true })), wait(5000)]);
-  return el;
-}
-
-/** The camera's stream: tried again while the camera is still being let go, then at smaller sizes. */
-async function getStream(deviceId: string): Promise<MediaStream> {
   let last: unknown;
   for (const size of sizesToTry(wanted)) {
     const { w, h } = sizeOf(size);
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let got: MediaStream | null = null;
+      let el: HTMLVideoElement | null = null;
       try {
-        return await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: w }, height: { ideal: h } },
-          audio: false,
-        });
+        got = await withTimeout(
+          navigator.mediaDevices.getUserMedia({
+            video: {
+              deviceId: deviceId ? { exact: deviceId } : undefined,
+              width: { ideal: w },
+              height: { ideal: h },
+              // Prefer high-fps MJPEG over 1–3 fps uncompressed YUY2 on 4K USB cameras (GStreamer / WebKitGTK).
+              frameRate: { ideal: 30 },
+            },
+            audio: false,
+          }),
+          8000,
+          "getUserMedia timed out",
+        );
+        el = document.createElement("video");
+        el.autoplay = true;
+        el.muted = true;
+        el.playsInline = true;
+        el.srcObject = got;
+        parkVideo(el);
+        await withTimeout(el.play().catch(() => {}), 5000, "video.play timed out");
+        if (!el.videoWidth) {
+          await Promise.race([
+            new Promise<void>((r) => el!.addEventListener("loadedmetadata", () => r(), { once: true })),
+            new Promise<void>((r) => el!.addEventListener("loadeddata", () => r(), { once: true })),
+            wait(5000),
+          ]);
+        }
+        if (!el.videoWidth) {
+          throw new DOMException("Camera produced no video frames", "AbortError");
+        }
+        const vid = el;
+        stream = got;
+        video = vid;
+        openFor = `${deviceId || (got.getVideoTracks()[0]?.getSettings().deviceId ?? "")} ${wanted}`;
+        // the browser pauses a video that's taken off the page (the align window's next step), and its last picture would
+        // then be used for every photo: keep it running for as long as it's the camera
+        vid.addEventListener("pause", () => { if (video === vid) vid.play().catch(() => {}); });
+        // unplugged, or lost by the USB port: forget it, so the next photo opens it again
+        got.getVideoTracks().forEach((t) => t.addEventListener("ended", () => { if (stream === got) closeCamera(); }));
+        return vid;
       } catch (e) {
         last = e;
+        if (got) got.getTracks().forEach((t) => t.stop());
+        if (el) { el.srcObject = null; el.remove(); }
         const name = (e as DOMException)?.name;
         if (name !== "NotReadableError" && name !== "AbortError") throw e;
-        await wait(700);
+        await wait(500);
       }
     }
   }
@@ -134,10 +173,15 @@ export function cameraError(e: unknown): string {
 
 export function closeCamera() {
   const old = stream;
+  const oldEl = video;
   stream = null;
   video = null;
   openFor = "";
   old?.getTracks().forEach((t) => t.stop());
+  if (oldEl) {
+    oldEl.srcObject = null;
+    oldEl.remove();
+  }
 }
 
 /** Wait until the camera over the bed has a picture newer than now (nothing to wait for with a photo). */
@@ -566,7 +610,22 @@ async function openSaved(calib: CameraCalib) {
   } catch (e) {
     const name = (e as DOMException)?.name;
     if (name !== "OverconstrainedError" && name !== "NotFoundError") throw e;
-    const same = (await listCameras()).filter((c) => c.id && c.label === calib.label);
+    let cams = await listCameras();
+    // Before permission is granted in a fresh WebKitGTK session, enumerateDevices returns empty ids/labels.
+    // If there's a single camera, open it to unlock labels and verify it matches the saved calibration.
+    if (cams.length === 1 && !cams[0].id) {
+      await openCamera("");
+      const unlocked = openDeviceId();
+      cams = await listCameras();
+      const hit = cams.find((c) => c.id === unlocked);
+      if (hit && (!calib.label || hit.label === calib.label)) {
+        setState((s) => ({ cameraDevice: hit.id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: hit.id } } }));
+        saveCalibs();
+        return;
+      }
+      closeCamera();
+    }
+    const same = cams.filter((c) => c.id && c.label === calib.label);
     if (same.length !== 1) throw e;
     await openCamera(same[0].id);
     setState((s) => ({ cameraDevice: same[0].id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: same[0].id } } }));
