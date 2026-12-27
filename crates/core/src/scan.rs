@@ -258,7 +258,8 @@ impl<'a> ScanRun<'a> {
             return false;
         }
         let (layer, slice, grid, whole, mask, src) = (&self.scan.layer, self.scan.slice, &self.grid, &self.whole, &self.mask, &self.scan.src);
-        let (pmin, pmax) = (layer.power_min / 100.0, layer.power_max / 100.0);
+        let active_max = if layer.laser_source == "2" { layer.power2.unwrap_or(layer.power_max) } else { layer.power_max };
+        let (pmin, pmax) = (layer.power_min / 100.0, active_max / 100.0);
         let gs = layer.dither == Dither::Grayscale;
         let pw = |v: f32| -> f64 {
             let v = v as f64;

@@ -767,7 +767,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
         })
         .collect();
     let feed = layer.speed * 60.0;
-    let power = layer.power_max / 100.0;
+    let power = active_power(layer);
     let n = paths.len();
     let boxes: Vec<BBox> = paths.iter().map(path_bbox).collect();
     let contains = |i: usize, j: usize| -> bool {
@@ -1172,9 +1172,15 @@ pub fn offset_rings(paths: &[Path], interval: f64) -> Vec<Vec<Path>> {
     rings
 }
 
+/// The layer's burning power (0..1): Tube 2's own power when only Tube 2 burns, else `power_max`.
+fn active_power(layer: &Layer) -> f64 {
+    let pct = if layer.laser_source == "2" { layer.power2.unwrap_or(layer.power_max) } else { layer.power_max };
+    pct / 100.0
+}
+
 fn plan_offset_fill(b: &mut Builder, paths: &[Path], layer: &Layer) {
     let feed = layer.speed * 60.0;
-    let power = layer.power_max / 100.0;
+    let power = active_power(layer);
     let mut rings = offset_rings(paths, layer.interval);
     if layer.offset_from_inside {
         rings.reverse();
@@ -1219,7 +1225,7 @@ fn fill_at(b: &mut Builder, paths: &[Path], layer: &Layer, angle: f64) {
     closed.iter().flatten().for_each(|p| bb.add(*p));
     let iv = layer.interval.max(0.01);
     let feed = layer.speed * 60.0;
-    let power = layer.power_max / 100.0;
+    let power = active_power(layer);
     let ov = layer.overscan.max(0.0);
     let back = |x: f64, y: f64| rotate(Pt::new(x, y), angle);
     let near = (2.0 * ov + 4.0 * iv).max(5.0);

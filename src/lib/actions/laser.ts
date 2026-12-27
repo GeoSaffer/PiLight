@@ -656,6 +656,21 @@ export const dotFrames = (m: Machine) => m.motion === "gantry" && !!m.redDot?.on
 /** Frame: the tab is held in front until the frame has gone to its laser. */
 export const frameJob = (opts: { laserOff?: boolean } = {}) => holdTab(() => frameJobNow(opts));
 
+/** Frame offset in design coords when framing a Tube-2-only job on a dual-tube Ruida with offset enabled.
+ *  Returns [0, 0] for Tube 1, both tubes together, or mixed jobs. */
+function ruidaFrameShift(m: Machine, doc: import("../types").Doc): [number, number] {
+  if (m.controller !== "ruida" || m.options?.tubes !== "2" || m.options?.head2OffsetOn !== "1") return [0, 0];
+  const used = new Set(doc.items.map((i) => i.layerId));
+  const burning = doc.layers.filter((l) => l.enabled && l.mode !== "tool" && used.has(l.id));
+  if (!burning.length || !burning.every((l) => l.laserSource === "2")) return [0, 0];
+  const ox = Number(m.options?.head2OffsetX ?? "0") || 0;
+  const oy = Number(m.options?.head2OffsetY ?? "0") || 0;
+  // Convert machine-space (-ox, -oy) shift into design-space shift for this machine's origin
+  const dx = m.origin === "rearRight" ? ox : -ox;
+  const dy = m.origin === "frontLeft" ? oy : -oy;
+  return [dx, dy];
+}
+
 async function frameJobNow(opts: { laserOff?: boolean }) {
   if (nestShowing() || pluginFocusing()) return;
   await textsDrawn(); // words just typed
@@ -713,9 +728,11 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
     // galvo lasers (USB cards, xTool galvos) keep tracing until stopped: the Frame button then reads "Framing…"
     // (and the P3 keeps the frame ready for its button until then)
     const loops = s.connKind === "usb-galvo" || m.motion === "galvo" || capsFor(m).frameWaits;
+    const [sdx, sdy] = ruidaFrameShift(m, runDoc(s.doc, s));
+    const shiftPt = ([x, y]: [number, number]): [number, number] => [x + sdx, y + sdy];
     const sent = shapes
-      ? api.frameShapes(s.session, galvoRotaryShapes(shapes, m), placedMachine(m), s.materialHeight)
-      : api.frameXtoolV2(s.session, [...loop, loop[0]], placedMachine(m), s.materialHeight);
+      ? api.frameShapes(s.session, galvoRotaryShapes(shapes, m).map((sh) => sh.map(shiftPt)), placedMachine(m), s.materialHeight)
+      : api.frameXtoolV2(s.session, [...loop, loop[0]].map(shiftPt), placedMachine(m), s.materialHeight);
     return sent
       .then(() => { if (loops) setState({ framing: true, dotOn: false }); })
       .catch((e) => toast(String(e), "error"));
