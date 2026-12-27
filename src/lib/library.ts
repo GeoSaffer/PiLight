@@ -100,8 +100,8 @@ export function settingsOf(l: Layer, m?: Machine | null): CutSettings {
 
 /** The powers a layer burns with where it hasn't its own: corners as the rest, the second tube as the first. */
 const powersOf = (s: Pick<Layer, "powerMax" | "cornerPower" | "power2" | "cornerPower2" | "laserSource">) => {
-  const both = s.laserSource === "both", power2 = both ? s.power2 ?? s.powerMax : 0;
-  return { cornerPower: s.powerMax - Math.min(s.cornerPower ?? s.powerMax, s.powerMax), power2: both ? power2 - s.powerMax : 0, cornerPower2: power2 - Math.min(s.cornerPower2 ?? power2, power2) };
+  const has2 = s.laserSource === "both" || s.laserSource === "2", power2 = has2 ? s.power2 ?? s.powerMax : 0;
+  return { cornerPower: s.powerMax - Math.min(s.cornerPower ?? s.powerMax, s.powerMax), power2: has2 ? power2 - s.powerMax : 0, cornerPower2: power2 - Math.min(s.cornerPower2 ?? power2, power2) };
 };
 
 /** Keys where the layer no longer matches the entry it was applied from (Cut and Line count as different types). */

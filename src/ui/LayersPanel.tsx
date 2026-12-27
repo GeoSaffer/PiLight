@@ -467,7 +467,7 @@ export function LayersPanel() {
               const patch: Partial<Layer> = { laserSource: nextSrc };
               if (which === 2 && on && layer.power2 === undefined) {
                 patch.power2 = layer.powerMax;
-                patch.cornerPower2 = layer.cornerPower ?? layer.powerMax;
+                patch.cornerPower2 = layer.cornerPower;
               }
               up(patch);
               if (on) setEditTube(which);
@@ -540,17 +540,20 @@ export function LayersPanel() {
               const editingT2 = isDualTube && editTube === 2;
               const corners = has("cornerPower") && (layer.mode === "line" || (layer.mode === "fill" && layer.offsetFill));
               const curMax = editingT2 ? (layer.power2 ?? layer.powerMax) : layer.powerMax;
-              const curMin = editingT2 ? (layer.cornerPower2 ?? curMax) : (layer.cornerPower ?? curMax);
+              const curCorner = editingT2 ? layer.cornerPower2 : layer.cornerPower;
+              const curMin = curCorner ?? curMax;
+              const snapT2 = (): Partial<Layer> =>
+                isDualTube && layer.power2 === undefined
+                  ? { power2: layer.powerMax, cornerPower2: layer.cornerPower }
+                  : {};
               const setMax = (v: number) => {
                 const nextMax = Math.max(pMinLim, Math.min(pMaxLim, v));
-                const nextMin = Math.min(curMin, nextMax);
+                // Leave Min unset so it follows Power until the user explicitly types a Min power
+                const nextCorner = curCorner !== undefined ? Math.min(curCorner, nextMax) : undefined;
                 if (editingT2) {
-                  up(corners ? { power2: nextMax, cornerPower2: nextMin } : { power2: nextMax });
+                  up(corners && curCorner !== undefined ? { power2: nextMax, cornerPower2: nextCorner } : { power2: nextMax });
                 } else {
-                  const snap: Partial<Layer> = isDualTube && layer.power2 === undefined
-                    ? { power2: layer.powerMax, cornerPower2: layer.cornerPower ?? layer.powerMax }
-                    : {};
-                  up(corners ? { powerMax: nextMax, cornerPower: nextMin, ...snap } : { powerMax: nextMax, ...snap });
+                  up(corners && curCorner !== undefined ? { powerMax: nextMax, cornerPower: nextCorner, ...snapT2() } : { powerMax: nextMax, ...snapT2() });
                 }
               };
               const setMin = (v: number) => {
@@ -559,10 +562,7 @@ export function LayersPanel() {
                 if (editingT2) {
                   up({ power2: nextMax, cornerPower2: nextMin });
                 } else {
-                  const snap: Partial<Layer> = isDualTube && layer.power2 === undefined
-                    ? { power2: layer.powerMax, cornerPower2: layer.cornerPower ?? layer.powerMax }
-                    : {};
-                  up({ powerMax: nextMax, cornerPower: nextMin, ...snap });
+                  up({ powerMax: nextMax, cornerPower: nextMin, ...snapT2() });
                 }
               };
               return (
