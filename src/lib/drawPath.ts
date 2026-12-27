@@ -40,9 +40,11 @@ const made = new WeakMap<Path[], Path2D>();
 const came = new WeakMap<Path[], { base: Path[]; dx: number; dy: number }>();
 const counts = new WeakMap<Path[], number>();
 const rawBoxes = new WeakMap<Path[], BBox | null>();
-type BitmapEntry = { key: string; canvas: HTMLCanvasElement; pad: number; k: number; box: BBox };
+type BitmapEntry = { key: string; style: string; canvas: HTMLCanvasElement; pad: number; k: number; box: BBox };
 const bitmapsFilled = new WeakMap<Path[], BitmapEntry>();
+const bitmapsFilledSel = new WeakMap<Path[], BitmapEntry>();
 const bitmapsOutline = new WeakMap<Path[], BitmapEntry>();
+const bitmapsOutlineSel = new WeakMap<Path[], BitmapEntry>();
 
 /** Total vertex count of `paths`, cached on its base array. */
 export function pointCount(paths: Path[]): number {
@@ -108,8 +110,38 @@ export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null 
   if (!(k > 0)) return null;
   const cw = Math.max(1, Math.ceil(bw * k + 2 * pad));
   const ch = Math.max(1, Math.ceil(bh * k + 2 * pad));
-  const key = `${Math.round(k * 100)}|${st.dpr}|${st.color}|${st.fill ? 1 : 0}|${st.dashed ? 1 : 0}|${st.selected ? st.accent : ""}|${st.baseAlpha.toFixed(2)}|${st.selAlpha.toFixed(2)}`;
-  const cache = st.fill ? bitmapsFilled : bitmapsOutline;
+  const plainStyle = `${st.dpr}|${st.color}|${st.fill ? 1 : 0}|${st.dashed ? 1 : 0}|${st.baseAlpha.toFixed(2)}`;
+  const selStyle = `${plainStyle}|${st.accent}|${st.selAlpha.toFixed(2)}`;
+  const kTag = Math.round(k * 100);
+  const plainKey = `${kTag}|${plainStyle}`;
+  const selKey = `${kTag}|${selStyle}`;
+  const plainCache = st.fill ? bitmapsFilled : bitmapsOutline;
+  const selCache = st.fill ? bitmapsFilledSel : bitmapsOutlineSel;
+  const wrap = (e: BitmapEntry): DrawnBitmap => {
+    const mmPerPx = 1 / e.k;
+    return {
+      canvas: e.canvas,
+      x: e.box.minX + dx - e.pad * mmPerPx,
+      y: e.box.minY + dy - e.pad * mmPerPx,
+      w: e.canvas.width * mmPerPx,
+      h: e.canvas.height * mmPerPx,
+    };
+  };
+  const nearScale = (e: BitmapEntry) => e.k >= k * 0.5 && e.k <= k * 2;
+  if (st.allowClamped) {
+    if (st.selected) {
+      const se = selCache.get(base);
+      if (se && se.style === selStyle && (se.key === selKey || nearScale(se))) return wrap(se);
+    }
+    // During active drag/pan, reuse an already-cached unselected bitmap instead of stalling frame 0
+    // to rasterize the expensive rounded selection glow across tens of thousands of vertices.
+    const pe = plainCache.get(base);
+    if (pe && pe.style === plainStyle && (pe.key === plainKey || nearScale(pe))) return wrap(pe);
+  }
+  const drawSel = st.selected && !st.allowClamped;
+  const cache = drawSel ? selCache : plainCache;
+  const style = drawSel ? selStyle : plainStyle;
+  const key = drawSel ? selKey : plainKey;
   let entry = cache.get(base);
   if (!entry || entry.key !== key) {
     const canvas = entry?.canvas ?? document.createElement("canvas");
@@ -130,7 +162,7 @@ export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null 
       octx.fillStyle = st.color + "55";
       octx.fill(path, "evenodd");
     }
-    if (st.selected) {
+    if (drawSel) {
       octx.globalAlpha = 0.4;
       octx.lineJoin = "round";
       octx.strokeStyle = st.accent;
@@ -138,22 +170,15 @@ export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null 
       octx.stroke(path);
       octx.lineJoin = "miter";
     }
-    octx.globalAlpha = st.selected ? st.selAlpha : st.baseAlpha;
+    octx.globalAlpha = drawSel ? st.selAlpha : st.baseAlpha;
     octx.strokeStyle = st.color;
     octx.lineWidth = 1.25 / lineScale;
     if (st.dashed) octx.setLineDash([5 / lineScale, 4 / lineScale]);
     octx.stroke(path);
-    entry = { key, canvas, pad, k, box };
+    entry = { key, style, canvas, pad, k, box };
     cache.set(base, entry);
   }
-  const mmPerPx = 1 / entry.k;
-  return {
-    canvas: entry.canvas,
-    x: entry.box.minX + dx - entry.pad * mmPerPx,
-    y: entry.box.minY + dy - entry.pad * mmPerPx,
-    w: entry.canvas.width * mmPerPx,
-    h: entry.canvas.height * mmPerPx,
-  };
+  return wrap(entry);
 }
 
 function one(p: Path): Path2D {

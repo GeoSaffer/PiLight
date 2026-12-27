@@ -31,7 +31,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setCanvasInteracting, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
 import { headOnDesign, jobOrigin } from "../lib/frame";
 import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
@@ -39,7 +39,7 @@ import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
-import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn, type DrawnBitmap } from "../lib/drawPath";
+import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, pointCount, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { useLengthUnit } from "./fields";
@@ -58,7 +58,7 @@ import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeTy
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
-  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[] }
+  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[]; snap?: { xs: SnapLines["x"]; ys: SnapLines["y"] } }
   | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
@@ -87,7 +87,7 @@ const CORNER_GAP = 15;
 const CUT_RED = "#ff3b30";
 export function DesignCanvas() {
   usePrefs(); // redraw when the grid preference changes
-  useThemeSeq(); // …and when the theme changes
+  const themeSeq = useThemeSeq(); // …and when the theme changes
   const ref = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const doc = useStore((s) => s.doc);
@@ -121,6 +121,13 @@ export function DesignCanvas() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cursor, setCursor] = useState<Pt | null>(null);
   const drag = useRef<Drag | null>(null);
+  const dragRaf = useRef<number | null>(null);
+  const pendingMove = useRef<{ cursor: Pt; pan?: { ox: number; oy: number } } | null>(null);
+  const cancelDragRaf = () => {
+    if (dragRaf.current != null) { cancelAnimationFrame(dragRaf.current); dragRaf.current = null; }
+    pendingMove.current = null;
+  };
+  useEffect(() => () => { cancelDragRaf(); setCanvasInteracting(false); }, []);
   const [, force] = useState(0);
   const polyline = useRef<Pt[]>([]);
   // the last measurement stays on screen until Esc, another measurement, or another tool
@@ -153,7 +160,7 @@ export function DesignCanvas() {
       force((n) => n + 1);
     };
     const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; mods(e.altKey, e.shiftKey); };
-    const off = () => { ctrlDown.current = false; mods(false, false); };
+    const off = () => { ctrlDown.current = false; setCanvasInteracting(false); mods(false, false); };
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", key, true);
     window.addEventListener("blur", off);
@@ -177,6 +184,31 @@ export function DesignCanvas() {
   // (a swipe is known by its first point: Shift makes a new line from it at every step)
   const wipe = wiped.current && swipes.some((s) => s[0] === wiped.current!.pts[0]) ? wiped.current : null;
   const drawn = wipe ? { ...doc, items: wipe.items } : packed ? { ...doc, items: doc.items.filter((i) => !waiting?.has(i.id)).map((i) => packed.get(i.id) ?? i) } : doc;
+  const col = useMemo(() => {
+    const css = getComputedStyle(document.documentElement);
+    const cache = new Map<string, string>();
+    return (n: string) => {
+      let v = cache.get(n);
+      if (v === undefined) { v = css.getPropertyValue(n).trim(); cache.set(n, v); }
+      return v;
+    };
+  }, [themeSeq]);
+  const layers = useMemo(() => new Map(doc.layers.map((l) => [l.id, l])), [doc.layers]);
+  const textPaths = useMemo(() => shownPaths(doc), [doc]);
+  const ordered = useMemo(() => inBurnOrder(drawn), [drawn]);
+  const together = useMemo(
+    () =>
+      fillsTogether(
+        ordered.filter((it): it is VectorItem => {
+          const l = layers.get(it.layerId);
+          return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
+        }),
+        itemBox,
+      ),
+    [ordered, layers, textPaths],
+  );
+  const grouped = useMemo(() => groupedIds(sel.length ? doc.items : [], inGroup), [sel.length ? doc.items : null, inGroup]);
+  useEffect(() => { pruneLooks(new Set(doc.items.map((i) => i.id))); }, [doc.items]);
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
@@ -375,8 +407,6 @@ export function DesignCanvas() {
       c.height = ch;
     } else ctx.reset();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(document.documentElement);
-    const col = (n: string) => css.getPropertyValue(n).trim();
     ctx.fillStyle = col("--canvas-bg");
     ctx.fillRect(0, 0, size.w, size.h);
 
@@ -524,9 +554,6 @@ export function DesignCanvas() {
     // items (the ones a Weld / Subtract / … preview replaces fade back)
     const bp = boolPreview && boolPreview.ids.every((id) => sel.includes(id)) ? boolPreview : null;
     const fading = new Set(bp && !bp.keep ? bp.ids : []);
-    const layers = new Map(doc.layers.map((l) => [l.id, l]));
-    pruneLooks(new Set(doc.items.map((i) => i.id)));
-    const textPaths = shownPaths(doc);
     const moving = drag.current?.kind === "move" && drag.current.moved ? drag.current : null;
     const movingIds = moving ? new Set(moving.ids) : null;
     const shiftOf = (id: string): [number, number] => (movingIds?.has(id) ? [moving!.dx, moving!.dy] : [0, 0]);
@@ -558,11 +585,9 @@ export function DesignCanvas() {
         ctx.stroke(p);
       }, mdx, mdy);
     };
-    const ordered = inBurnOrder(drawn);
     const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
     // a picture gets a box only while it's selected (round every picture it's a distraction: the user, 2026-12-22), and
     // not as part of a group, where it looked selected on its own (the user, 2026-12-23): the group's frame has it
-    const grouped = groupedIds(sel.length ? doc.items : [], inGroup);
     const boxed = new Set(sel.filter((id) => !grouped.has(id)));
     // a picture hides what's under it: outlines that burn before one are drawn again over it
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
@@ -571,8 +596,6 @@ export function DesignCanvas() {
       return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
     };
     const faint = (it: Item) => fading.has(it.id) || outside.has(it.id);
-    // a layer's shapes fill as one, as they engrave: with the first of them, so every outline is on top
-    const together = fillsTogether(ordered.filter(fills), itemBox);
     const filled = new Set<string>();
     const selectedBitmaps = new Map<string, DrawnBitmap>();
     for (const it of ordered) {
@@ -816,7 +839,7 @@ export function DesignCanvas() {
     }
     // a dot inside each corner, to drag for that corner's radius
     const turning = drag.current?.kind === "corner" ? drag.current : null;
-    const over = turning ? null : cursor && cornerAt(cursor);
+    const over = turning || drag.current ? null : cursor && cornerAt(cursor);
     for (const c of turning ? [asStyle(turning.corner, turning.cove ?? !!turning.corner.cove)] : roundable()) {
       const v = toPx(handleOf(c, CORNER_GAP / view.scale, turning?.r));
       const on = !!turning || c === over;
@@ -1227,6 +1250,7 @@ export function DesignCanvas() {
     if (tool !== "select" || packed || sel.length !== 1 || getState().textEditId) return [];
     const it = doc.items.find((i) => i.id === sel[0]);
     if (it?.kind !== "vector" || unitOf(it, inGroup) || !pickable(it)) return [];
+    if (!it.shape && pointCount(it.paths) >= 1200) return [];
     const roomy = (c: Corner) => (c.max / c.tanHalf) * view.scale >= 24;
     // being moved: the corners it had before, shifted, instead of finding them again at every step
     const d = drag.current;
@@ -1274,11 +1298,11 @@ export function DesignCanvas() {
     return { xs, ys };
   };
   /** Snap a moving box; returns the adjusted delta and sets guides. */
-  const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean) => {
+  const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean, cached?: { xs: SnapLines["x"]; ys: SnapLines["y"] }) => {
     guides.current = [];
     if (off) return { dx, dy };
     const tol = 7 / view.scale;
-    const { xs, ys } = snapTargets(exclude);
+    const { xs, ys } = cached ?? snapTargets(exclude);
     const mx = [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx];
     const my = [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy];
     const sx = nearestLine(mx, xs, tol), sy = nearestLine(my, ys, tol);
@@ -1446,6 +1470,14 @@ export function DesignCanvas() {
   const onDown = (e: React.PointerEvent) => {
     if (e.button === 2) return; // right button: the context menu handles it
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      onDownInner(e);
+    } finally {
+      setCanvasInteracting(drag.current !== null);
+    }
+  };
+
+  const onDownInner = (e: React.PointerEvent) => {
     const p = toMm(e);
     if (e.button === 1 || tool === "pan" || spaceDown.current) {
       drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
@@ -1587,19 +1619,53 @@ export function DesignCanvas() {
 
   const onMove = (e: React.PointerEvent) => {
     const p = toMm(e);
-    setCursor(p);
     mouse.current = { clientX: e.clientX, clientY: e.clientY };
     altDown.current = e.altKey;
     shiftDown.current = e.shiftKey;
+    const d = drag.current;
+    if (d?.kind === "move") {
+      let dx = p.x - d.start.x, dy = p.y - d.start.y;
+      if (d.pick && !d.moved && Math.hypot(dx, dy) * view.scale < 4) return; // a click, not a drag
+      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      d.moved = true;
+      if (d.box) {
+        const ids = new Set(d.ids);
+        d.snap ??= snapTargets(ids);
+        ({ dx, dy } = snapBox(d.box, dx, dy, ids, e.altKey, d.snap));
+      }
+      d.dx = dx;
+      d.dy = dy;
+      pendingMove.current = { cursor: p };
+      if (dragRaf.current == null) {
+        dragRaf.current = requestAnimationFrame(() => {
+          dragRaf.current = null;
+          const pm = pendingMove.current;
+          pendingMove.current = null;
+          if (pm) setCursor(pm.cursor);
+          force((n) => n + 1);
+        });
+      }
+      return;
+    }
+    if (d?.kind === "pan") {
+      userZoomed.current = true; // a resize of the panel leaves it where it was moved to
+      pendingMove.current = { cursor: p, pan: { ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy } };
+      if (dragRaf.current == null) {
+        dragRaf.current = requestAnimationFrame(() => {
+          dragRaf.current = null;
+          const pm = pendingMove.current;
+          pendingMove.current = null;
+          if (pm?.pan) setView((v) => ({ ...v, ox: pm.pan!.ox, oy: pm.pan!.oy }));
+        });
+      }
+      return;
+    }
+    setCursor(p);
     if (ownFocus && getState().heightPicking) {
       setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
     }
-    const d = drag.current;
     if (!d) return;
-    if (d.kind === "pan") {
-      userZoomed.current = true; // a resize of the panel leaves it where it was moved to
-      setView((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }));
-    } else if (d.kind === "guide") {
+    if (d.kind === "guide") {
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
       d.moved = true;
       // off the work area it goes away
@@ -1616,16 +1682,6 @@ export function DesignCanvas() {
         b = { x: a.x + r * Math.cos(ang), y: a.y + r * Math.sin(ang) };
       }
       measure.current = { ...measure.current, b };
-    } else if (d.kind === "move") {
-      let dx = p.x - d.start.x, dy = p.y - d.start.y;
-      if (d.pick && !d.moved && Math.hypot(dx, dy) * view.scale < 4) return; // a click, not a drag
-      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
-      d.moved = true;
-      const ids = new Set(d.ids);
-      if (d.box) ({ dx, dy } = snapBox(d.box, dx, dy, ids, e.altKey));
-      d.dx = dx;
-      d.dy = dy;
-      force((n) => n + 1);
     } else if (d.kind === "corner") {
       // in whole tenths of a mm (hundredths of an inch), finer with Alt
       const step = (radiusUnits === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
@@ -1716,8 +1772,12 @@ export function DesignCanvas() {
   };
 
   const onUp = () => {
+    const pan = pendingMove.current?.pan;
+    cancelDragRaf();
+    if (pan) setView((v) => ({ ...v, ox: pan.ox, oy: pan.oy }));
     const d = drag.current;
     drag.current = null;
+    setCanvasInteracting(false);
     guides.current = [];
     if (!d) return;
     if (d.kind === "move" && d.moved) {
@@ -1729,6 +1789,9 @@ export function DesignCanvas() {
         return to;
       }) });
       pushHistory(d.before);
+    } else if (d.kind === "move" || d.kind === "pan") {
+      // redraw once idle so full-res outlines / selection glow restore after drag/pan
+      force((n) => n + 1);
     } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
@@ -1920,12 +1983,12 @@ export function DesignCanvas() {
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
-        if (drag.current?.kind === "plugin") { cancelTool(drag.current.tool); drag.current = null; force((n) => n + 1); return; }
-        if (drag.current?.kind === "move") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
+        if (drag.current?.kind === "plugin") { cancelDragRaf(); cancelTool(drag.current.tool); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
+        if (drag.current?.kind === "move") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // a guideline goes back where it was
-        if (drag.current?.kind === "guide") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
+        if (drag.current?.kind === "guide") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
-        if (drag.current?.kind === "erase") { drag.current = null; force((n) => n + 1); return; }
+        if (drag.current?.kind === "erase") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
         if (pen.current.length) { finishPen(false); return; }
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().markPicking) { setState({ markPicking: 0 }); return; }
@@ -2009,6 +2072,7 @@ export function DesignCanvas() {
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
+        onPointerCancel={onUp}
         onPointerLeave={() => { mouse.current = null; setCursor(null); }}
         onDoubleClick={(e) => {
           if (tool === "line") return finishLine(false);

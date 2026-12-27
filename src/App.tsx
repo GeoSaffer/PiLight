@@ -7,7 +7,7 @@ import { api, events, inTauri } from "./lib/api";
 import { accelFromEvent, commandForKey, effectiveKeys, isWindows, menuMisses, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
-import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
+import { getState, inBackground, inTab, isCanvasInteracting, log, onCanvasInteracting, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, watchCutLine, autosaveTick, offerRecovery, openWaitingFiles, requestClose, handleMenu, runCommand, importFile, pasteClipboard,
 } from "./lib/actions";
@@ -407,12 +407,21 @@ export default function App() {
     if (machine) rememberChoice(machine.id);
   }, [machine?.id]);
 
-  // keep the estimate fresh (debounced)
+  // keep the estimate fresh (debounced), paused while dragging on the canvas so IPC serialization never stalls mid-drag
   useEffect(() => {
     if (!machine) return;
     if (outFor === doc && getState().outputKey === key) return;
-    const t = setTimeout(() => generateNow(true), 600);
-    return () => clearTimeout(t);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      clearTimeout(t);
+      if (!isCanvasInteracting()) t = setTimeout(() => generateNow(true), 600);
+    };
+    schedule();
+    const off = onCanvasInteracting((on) => {
+      if (on) clearTimeout(t);
+      else schedule();
+    });
+    return () => { clearTimeout(t); off(); };
   }, [doc, machine, key]);
 
   // window title: PiLight and its version (the user, 2026-12-08); each tab says its file and laser (laser tabs, 2026-12-07)
