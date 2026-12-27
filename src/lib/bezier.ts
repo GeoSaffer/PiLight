@@ -171,6 +171,27 @@ export function autoSymmetric(nodes: CurveNode[], i: number, closed: boolean): C
   return { ...n, in: at(n.in, a), out: at(n.out, b), sym: true };
 }
 
+/** Every node symmetric. One that's smooth already keeps its direction, so a circle or an even curve stays as it is; a
+ *  corner gets the direction of its neighbors, and an end the handle it's missing. */
+export function symmetricNodes(nodes: CurveNode[], closed: boolean): CurveNode[] {
+  return nodes.map((n, i) => {
+    const auto = autoSymmetric(nodes, i, closed);
+    if (!closed && (i === 0 || i === nodes.length - 1)) {
+      const { sym: _s, ...end } = auto;
+      return n.in || n.out ? { ...end, in: end.in && (n.in ?? end.in), out: end.out && (n.out ?? end.out) } : end;
+    }
+    if (!n.in || !n.out) return auto;
+    const a = Math.hypot(n.in.x - n.x, n.in.y - n.y), b = Math.hypot(n.out.x - n.x, n.out.y - n.y);
+    if (!(a > 1e-6) || !(b > 1e-6)) return auto;
+    const dx = (n.out.x - n.x) / b - (n.in.x - n.x) / a, dy = (n.out.y - n.y) / b - (n.in.y - n.y) / a, l = Math.hypot(dx, dy);
+    // (2: one straight line through the node)
+    if (l < 1.99) return auto;
+    if (Math.abs(a - b) < 1e-6) return { ...n, smooth: true, sym: true };
+    const k = (a + b) / 2 / l;
+    return { ...n, in: { x: n.x - dx * k, y: n.y - dy * k }, out: { x: n.x + dx * k, y: n.y + dy * k }, smooth: true, sym: true };
+  });
+}
+
 /** Drag segment i so its point at t moves by d: both handles give by the least that does it. Near a node the pull is
  *  as if a little farther in, or the handles would shoot off. A straight segment becomes a curve. */
 export function bendSegment(nodes: CurveNode[], i: number, t: number, d: Pt): CurveNode[] {

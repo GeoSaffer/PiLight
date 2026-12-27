@@ -141,7 +141,7 @@ export function PathBadge({ view }: { view: View }) {
         ref={badge}
         className={`text-badge shape-badge ${path ? "on" : ""}`}
         style={{ left: b.maxX * view.scale + view.ox + 8, top: b.minY * view.scale + view.oy - 2 }}
-        title={t("Show the text's path, to move, resize or reshape it, and how the text sits on it")}
+        title={t("Show the text's path, to reshape, move or resize it, and how the text sits on it")}
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.preventDefault()}
         onClick={click}

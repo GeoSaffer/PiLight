@@ -184,10 +184,11 @@ export function DesignCanvas() {
   const nodeTool = isNodeTool(tool);
   const editItem = nodeTool ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !unitOf(i, inGroup)) as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
-  /** Handles are shown for selected nodes and their neighbors. */
+  /** Handles are shown for selected nodes and their neighbors; for all of a text's path, unless that's a crowd. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
     const out: { pi: number; ki: number; which: "in" | "out"; at: Pt }[] = [];
     const show = new Set<string>();
+    const all = !!editItem && editNodes.reduce((n, ns) => n + ns.length, 0) <= 24 && shownPaths(doc).has(editItem.id);
     for (const k of nodeSel) {
       const [pi, ki] = parseKey(k);
       const n = editNodes[pi]?.length ?? 0;
@@ -197,7 +198,7 @@ export function DesignCanvas() {
       show.add(nodeKey(pi, (ki + n - 1) % n));
     }
     editNodes.forEach((ns, pi) => ns.forEach((nd, ki) => {
-      if (!show.has(nodeKey(pi, ki))) return;
+      if (!all && !show.has(nodeKey(pi, ki))) return;
       if (nd.in) out.push({ pi, ki, which: "in", at: nd.in });
       if (nd.out) out.push({ pi, ki, which: "out", at: nd.out });
     }));

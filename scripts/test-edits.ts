@@ -1236,11 +1236,34 @@ function check(ok: unknown, what: string) {
     check(P.pathItem(old, "q", doc).paths[0].pts.length === text.text.onPath.guide.pts.length, "path text: one from before has its line to edit");
     check(P.pathItem(text, "q", { ...doc, layers: [{ ...doc.layers[0], id: "b" }] } as any).layerId === "a", "path text: a layer that's gone gives the text's");
 
+    // symmetric nodes, so all of it can be shaped at once (the user, 2026-12-27)
+    const Bz = await import("../src/lib/bezier");
+    const even = (n: any) => !!n.in && !!n.out && Math.abs(n.in.x + n.out.x - 2 * n.x) < 1e-6 && Math.abs(n.in.y + n.out.y - 2 * n.y) < 1e-6 && n.sym && n.smooth;
+    const easy = P.easyPath(circle);
+    check(easy.shape === spec && easy.paths[0].nodes!.every(even) && easy.paths[0].pts === circle.paths[0].pts, "path text: a circle stays a circle, with symmetric nodes");
+    const square = { kind: "vector", id: "s", layerId: "a", name: "S", shape: { ...spec, type: "rect" }, paths: G.shapePaths({ ...spec, type: "rect" }) } as any;
+    const soft = P.easyPath(square);
+    check(!soft.shape && soft.paths[0].nodes!.length === 4 && soft.paths[0].nodes!.every(even), "path text: a square's corners get handles");
+    check(P.easyPath(square, false) === square, "path text: a square text already goes round stays square");
+    const straight = P.easyPath({ kind: "vector", id: "l", layerId: "a", name: "L", paths: [{ closed: false, pts: [{ x: 0, y: 0 }, { x: 30, y: 0 }] }] } as any).paths[0];
+    check(straight.nodes![0].out!.x === 10 && straight.nodes![1].in!.x === 20 && !straight.nodes![0].in && straight.pts.every((q) => q.y === 0), "path text: a line's ends get a handle each, and it's still straight");
+    const uneven = Bz.symmetricNodes([{ x: 0, y: 0, out: { x: 5, y: 9 } }, { x: 20, y: 10, in: { x: 14, y: 10 }, out: { x: 22, y: 10 } }, { x: 40, y: 0 }], false);
+    check(even(uneven[1]) && uneven[1].out!.x === 24 && uneven[0].out!.y === 9 && !!uneven[2].in, "path text: uneven handles keep their direction");
+
     // in the app's own design
     S.setState({ doc: shown, selection: ["p"], inGroup: null } as never);
     check(S.getState().doc === shown, "path text: shown while it's selected");
     S.setState({ selection: ["t"] });
     check(S.getState().doc.items.length === 1, "path text: hidden when the text is");
+    const A = await import("../src/lib/actions");
+    A.editTextPath("t");
+    const st = S.getState();
+    check(st.tool === "node" && st.doc.items.length === 2 && st.selection[0] === (of(st.doc).text.onPath.shown as string) && (st.doc.items[1] as any).paths[0].nodes.every(even), "Edit Path opens its nodes");
+    S.setState({ tool: "select" });
+    check(S.getState().doc.items.length === 2, "Esc goes on to moving it whole");
+    S.setState({ tool: "node" });
+    S.setState({ selection: ["t"] });
+    check(S.getState().tool === "select" && S.getState().doc.items.length === 1, "a click on the text puts the path away, and node editing too");
   }
 
   // each imported picture on an image layer of its own (PiLight#106)

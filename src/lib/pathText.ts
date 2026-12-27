@@ -1,18 +1,20 @@
 // A text on a path keeps the path: the shape it was put on leaves the design and goes along inside the text
 // (`onPath.shape`), hidden, so nobody has to delete it (the user, 2026-12-19). Edit Path puts it back in the design as
-// an ordinary object, to move, resize or node-edit while the text follows (`onPath.shown`: its id there). It's in the
+// an ordinary object, to node-edit, move or resize while the text follows (`onPath.shown`: its id there). It's in the
 // design only while it's selected by itself: select anything else and it goes back into the text. It never runs.
+import { nodesOf, symmetricNodes, withNodes } from "./bezier";
 import { groupPath, noGroups, putIn } from "./groups";
 import { layoutOnPath, type Glyph, type OnPath } from "./textPath";
-import type { Doc, Item, Path, TextSpec, VectorItem } from "./types";
+import type { Doc, Item, Path, Pt, TextSpec, VectorItem } from "./types";
 
 export type PathText = VectorItem & { text: TextSpec & { onPath: OnPath } };
 export const isPathText = (it: Item | undefined): it is PathText => it?.kind === "vector" && !!it.text?.onPath;
 
 const pathLength = (p: Path) => p.pts.reduce((t, q, i) => (i ? t + Math.hypot(q.x - p.pts[i - 1].x, q.y - p.pts[i - 1].y) : 0), 0);
+const guideIndex = (it: VectorItem) => it.paths.reduce((k, p, i) => (pathLength(p) > pathLength(it.paths[k]) ? i : k), 0);
 /** The line a text follows on a shape: its longest outline. */
 export const guideOf = (it: VectorItem): Path => {
-  const { closed, pts } = it.paths.reduce((a, b) => (pathLength(b) > pathLength(a) ? b : a));
+  const { closed, pts } = it.paths[guideIndex(it)];
   return { closed, pts };
 };
 
@@ -26,6 +28,20 @@ export function pathItem(text: PathText, id: string, doc: Doc): VectorItem {
 
 /** A shape as a text keeps it, out of any groups. */
 export const keptShape = (it: VectorItem): VectorItem => noGroups(it);
+
+/** A text's path with symmetric nodes, so all of it can be shaped by its handles at once (the user, 2026-12-27). One whose
+ *  outline that doesn't change is still the circle it was. `changing` off: only if it doesn't change. */
+export function easyPath(it: VectorItem, changing = true): VectorItem {
+  if (it.text) return it;
+  const longest = guideIndex(it), old = it.paths[longest], had = nodesOf(old), nodes = symmetricNodes(had, old.closed);
+  const same = (a?: Pt, b?: Pt) => (!a && !b) || (!!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) < 1e-6);
+  const kept = had.every((n, i) => same(n.in, nodes[i].in) && same(n.out, nodes[i].out));
+  if (!kept && !changing) return it;
+  const paths = it.paths.map((p, i) => (i !== longest ? p : kept ? { ...p, nodes } : withNodes(nodes, p.closed)));
+  if (kept) return { ...it, paths };
+  const { shape: _s, made: _m, ...rest } = it;
+  return { ...rest, paths };
+}
 
 /** Texts' paths that are in the design now, to be edited: they're not part of the job. */
 export function shownPaths(doc: Pick<Doc, "items">): Set<string> {

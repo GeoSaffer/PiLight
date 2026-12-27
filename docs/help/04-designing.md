@@ -285,13 +285,15 @@ You can lay text along a curve, such as round a circle:
 2. Select both.
 3. Click {{tools.textOnPath}} **Put text on path** on the **Shape Tools** toolbar, or right-click and choose **Put Text on Path**.
 
-The shape is now the text's path. It's hidden and isn't engraved, but PiLight keeps it with the text, and shows it as a
+The shape is now the text's path. Its nodes become symmetric, so every one has handles to shape the curve with, and
+corners become round. (While you edit the path, you can right-click a node and choose **Corner** to make it a corner
+again.) The path is hidden and isn't engraved, but PiLight keeps it with the text, and shows it as a
 dotted line while the text is selected. If you want the shape engraved too, duplicate it first.
 
 A selected text on a path has two small buttons at its top-right corner. **A** has the text's own settings, and
 double-clicking the text lets you type in it. The {{tools.textOnPath}} button below it is for the path. Click it to show
-the path: move it, resize it, or double-click it to change its nodes, and the text follows. Click the button again, press
-**Esc** or select something else to hide the path again.
+the path with its nodes: drag the nodes, their handles or the line itself, and the text follows. Press **Esc** once to
+move or resize the whole path, and again to hide it. Clicking the button again or the text hides it too.
 
 While the path is shown, a small window beside it has these settings:
 

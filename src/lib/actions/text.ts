@@ -5,13 +5,14 @@ import { getPrefs, setPrefs } from "../prefs";
 import { api } from "../api";
 import { bendPaths, itemBox, unionBox, uprightText } from "../geom";
 import { mapNode } from "../bezier";
-import { addItems, commit, getState, inTab, layerFor, newId, preview, selectedItems, setState, subscribeStore, toast, updateItems } from "../store";
-import { followPaths, guideOf, isPathText, keptShape, pathItem, type PathText } from "../pathText";
+import { addItems, commit, getState, inTab, isNodeTool, layerFor, newId, preview, selectedItems, setState, subscribeStore, toast, updateItems } from "../store";
+import { easyPath, followPaths, guideOf, isPathText, keptShape, pathItem, shownPaths, type PathText } from "../pathText";
 import { inkRoom, layoutOnPath, layoutText, type Glyph, type Ink } from "../textPath";
 import { advance, defaultVars, expand } from "../variableText";
 import type { BarKind, BarcodeSpec, BBox, Doc, Item, Path, TextSpec, VectorItem } from "../types";
 import { align, flip } from "./arrange";
 import { plain } from "./shapes";
+import { unitOf } from "../groups";
 
 // ---------------------------------------------------------------- text
 
@@ -496,7 +497,13 @@ export function textAndGuide(items: Item[] = selectedItems()) {
 export async function putTextOnPath() {
   const pair = textAndGuide();
   if (!pair) return toast(tr("Select one text item and the shape it should follow."), "error");
-  const { text, shape } = pair;
+  const { text } = pair;
+  // a line of many points (drawn by hand, traced) first gets curves through it: a handle on every point is no use
+  const drawn = pair.shape.paths, dense = drawn.some((p) => !p.nodes && p.pts.length > 24);
+  const curved = dense && !pair.shape.text ? await api.fitCurves(drawn, 0.1, 50).catch(() => drawn) : drawn;
+  const now = textAndGuide();
+  if (now?.text !== text || now.shape !== pair.shape) return; // changed meanwhile
+  const shape = easyPath(curved === drawn ? pair.shape : { ...pair.shape, paths: curved });
   const spec: TextSpec = { ...text.text!, onPath: { guide: guideOf(shape), offset: 0, spacing: 0, lift: 0, flip: false, shape: keptShape(shape) } };
   await swapText(text, spec, [shape.id], isPathText(text) ? oldShape(text) : []);
 }
@@ -524,15 +531,16 @@ async function swapText(it: VectorItem, spec: TextSpec, out: string[], add: Vect
 }
 
 /** Put a text's path in the design to be edited; the text follows it, and it's hidden again when something else is selected. */
+/** Its path is in the design to be changed, by its nodes first (the user, 2026-12-27); Esc goes on to moving and resizing it. */
 export function editTextPath(id: string) {
-  const { doc } = getState();
+  const { doc, inGroup } = getState();
   const it = doc.items.find((i) => i.id === id);
   if (!isPathText(it) || it.text.onPath.shown) return;
   void lettersFor(it); // so the text follows as soon as it can
-  const path = pathItem(it, newId(), doc);
+  const path = easyPath(pathItem(it, newId(), doc), false);
   const text: VectorItem = { ...it, text: { ...it.text, onPath: { ...it.text.onPath, shape: path, shown: path.id } } };
   // not a step to undo: nothing has changed yet
-  setState({ doc: { ...doc, items: doc.items.flatMap((i) => (i.id === id ? [text, path] : [i])) }, selection: [path.id], tool: "select" });
+  setState({ doc: { ...doc, items: doc.items.flatMap((i) => (i.id === id ? [text, path] : [i])) }, selection: [path.id], tool: path.text || unitOf(path, inGroup) ? "select" : "node", nodeSel: [] });
 }
 
 /** The letters of the texts whose paths are being edited, by what they depend on (null while they're being made) */
@@ -551,14 +559,16 @@ async function lettersFor(it: PathText) {
 // texts follow their paths, whatever changes them
 let seen: [Doc, string[]] | null = null;
 function follow() {
-  const { doc, selection } = getState();
+  const { doc, selection, tool } = getState();
   if (seen?.[0] === doc && seen[1] === selection) return;
   seen = [doc, selection];
   const next = followPaths(doc, selection, (it) => {
     void lettersFor(it);
     return letters.get(lettersKey(it)) ?? null;
   });
-  if (next !== doc) setState({ doc: next });
+  // a path that's put away takes node editing with it: a click on the text shouldn't show the letters' nodes
+  const away = isNodeTool(tool) && shownPaths(doc).size > shownPaths(next).size;
+  if (next !== doc) setState({ doc: next, ...(away ? { tool: "select", nodeSel: [] } : {}) });
 }
 subscribeStore(follow);
 
