@@ -172,6 +172,11 @@ fn flag_svg(code: &str) -> Option<String> {
         "es" => r##"<path fill="#aa151b" d="M0 4h24v16H0z"/><path fill="#f1bf00" d="M0 8h24v8H0z"/>"##.to_string(),
         "fi" => r##"<path fill="#fff" d="M0 4h24v16H0z"/><path stroke="#002f6c" stroke-width="4.4" d="M8.7 4v16M0 12h24"/>"##.to_string(),
         "fr" => beside("#002654", "#fff", "#ce1126"),
+        "he" => concat!(
+            r##"<path fill="#fff" d="M0 4h24v16H0z"/><path fill="#0038b8" d="M0 5.5h24V8H0zM0 16h24v2.5H0z"/>"##,
+            r##"<path fill="none" stroke="#0038b8" stroke-width=".7" d="M12 8.9l2.69 4.65H9.31zM12 15.1l-2.69-4.65h5.38z"/>"##
+        )
+        .to_string(),
         "it" => beside("#009246", "#fff", "#ce2b37"),
         "ru" => across("#fff", "#0039a6", "#d52b1e"),
         "sv" => r##"<path fill="#006aa7" d="M0 4h24v16H0z"/><path stroke="#fecc02" stroke-width="3.2" d="M9 4v16M0 12h24"/>"##.to_string(),

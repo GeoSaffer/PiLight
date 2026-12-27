@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { isPlasma, plasmaOf } from "../lib/plasma";
 import { PlasmaLayerFields } from "./PlasmaFields";
-import { DEFAULT_SETTINGS, entryId, entryLabel, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, type LibraryType, type MaterialEntry } from "../lib/library";
+import { DEFAULT_SETTINGS, entryId, entryLabelText, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, typeAndNameText, type LibraryType, type MaterialEntry } from "../lib/library";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
 import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
@@ -17,6 +17,7 @@ import type { Dither } from "../lib/types";
 import { Num, Segmented, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { layerFieldsFor } from "../lib/pidev/layerFields";
 import { addMakerMaterials, makerMaterialsFor } from "../lib/makerMaterials";
+import { modeHint, modeText } from "../lib/layerMode";
 
 const ORDER = LIBRARY_TYPES.map(([c]) => c);
 
@@ -42,7 +43,7 @@ export function MaterialLibrary() {
     const src = scope === "machine" ? entries.filter((e) => suitsLaser(e, machine)) : entries;
     const needle = q.trim().toLowerCase();
     return src
-      .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
+      .filter((e) => !needle || `${e.material} ${typeAndName(e)} ${typeAndNameText(e)} ${e.notes} ${e.machineName}`.toLowerCase().includes(needle))
       .sort((a, b) =>
         a.material.localeCompare(b.material) || ORDER.indexOf(libraryType(a)) - ORDER.indexOf(libraryType(b)) ||
         (a.thickness ?? 0) - (b.thickness ?? 0) || a.name.localeCompare(b.name));
@@ -190,7 +191,7 @@ export function MaterialLibrary() {
                       return (
                         <div key={t} className="lib-branch">
                           <button className="lib-type" onClick={() => flip(key)} aria-expanded={isOpen(key)}>
-                            <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{LIBRARY_TYPES.find(([c]) => c === t)?.[1] ?? t}
+                            <span className="lib-chev">{isOpen(key) ? "▾" : "▸"}</span>{modeText(t)}
                             <span className="lib-count">{es.length}</span>
                           </button>
                           {isOpen(key) && es.map((e) => (
@@ -227,7 +228,7 @@ export function MaterialLibrary() {
               <>
                 <div className="lib-title">
                   <button className={`lib-star ${isFavorite(current, machine?.id) ? "on" : ""}`} title={tr("Favorite for this laser")} onClick={() => toggleFavorite(current.id)}>{isFavorite(current, machine?.id) ? "★" : "☆"}</button>
-                  {entryLabel(current, units)}
+                  {entryLabelText(current, units)}
                 </div>
                 <div className="muted-text">
                   {current.source === "lightburn" ? (" " + tr("· imported from LightBurn")) : current.source === "shared" ? (" " + tr("· came with a shared laser")) : current.source === "import" ? (" " + tr("· imported")) : ""}
@@ -265,8 +266,8 @@ export function MaterialLibrary() {
                       label={tr("Type")}
                       value={libraryType(current)}
                       onChange={(c) => up(libraryTypePatch(current, c))}
-                      options={LIBRARY_TYPES.map(([v, label]) => [v, label] as [LibraryType, string])}
-                      hint={LIBRARY_TYPES.find(([v]) => v === libraryType(current))?.[2]}
+                      options={LIBRARY_TYPES.map(([v]) => [v, modeText(v)] as [LibraryType, string])}
+                      hint={modeHint(libraryType(current))}
                     />}
                   </div>
                   <label className="field">
@@ -304,7 +305,7 @@ export function MaterialLibrary() {
                         <button className="btn" onClick={() => up({ machineId: machine.id, machineName: machine.name })} title={tr("Re-tag this setting for the selected machine")}>{tr("Use for this machine")}</button>
                       )}
                       <button className="btn danger" onClick={async () => {
-                        if (await ask(tr("Delete “{v}” from the library?", { v: String(entryLabel(current)) }), { title: tr("Delete setting"), kind: "warning" })) { deleteEntry(current.id); setSel(null); }
+                        if (await ask(tr("Delete “{v}” from the library?", { v: String(entryLabelText(current)) }), { title: tr("Delete setting"), kind: "warning" })) { deleteEntry(current.id); setSel(null); }
                       }}>{tr("Delete")}</button>
                     </>
                   )}

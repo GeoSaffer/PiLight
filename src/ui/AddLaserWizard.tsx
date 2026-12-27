@@ -3,7 +3,7 @@
 //   By model           manufacturer, model, power             → connection → name
 //   LightBurn defs     import a .lbdev / .lbvendor / .lbzip                        → connection → name
 //   Custom             driver, size, focus, camera, homing    → connection → name
-import { t as tr } from "../lib/i18n";
+import { bidi, t as tr } from "../lib/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Installed } from "../lib/pidev/installed";
@@ -305,8 +305,8 @@ function Summary({ m }: { m: Machine }) {
   const extras = [m.autoFocus && "auto focus", m.camera && "camera", m.homeOnConnect && tr("homes when connected"), m.zAxis && "motorized Z"].filter(Boolean);
   return (
     <div className="wiz-summary">
-      <div><span>{isCutter(m) ? tr("Machine") : tr("Laser")}</span>{isCutter(m) ? kind : <>{kind}{powerUnknown(LASER_CATALOG, catalog(), m) ? "" : ` ${m.watts} W`} · {m.motion === "galvo" ? "galvo" : "gantry"}</>}</div>
-      <div><span>{tr("Work area")}</span>{fmtSizeU(m.bedW, m.bedH, getState().units)}{m.maxHeight ? (" " + tr("· {maxHeight} tall", { maxHeight: String(fmtLen(m.maxHeight, getState().units)) })) : ""}</div>
+      <div><span>{isCutter(m) ? tr("Machine") : tr("Laser")}</span>{isCutter(m) ? kind : <>{kind}{powerUnknown(LASER_CATALOG, catalog(), m) ? "" : bidi(` ${m.watts} W`)} · {m.motion === "galvo" ? "galvo" : "gantry"}</>}</div>
+      <div><span>{tr("Work area")}</span>{bidi(fmtSizeU(m.bedW, m.bedH, getState().units))}{m.maxHeight ? (" " + tr("· {maxHeight} tall", { maxHeight: String(fmtLen(m.maxHeight, getState().units)) })) : ""}</div>
       <div><span>{tr("Controller")}</span>{usesFireControl(m) ? "Langmuir FireControl" : driverOf(m)?.label ?? tr("Unknown")}</div>
       <div><span>{tr("Connection")}</span>{conn}</div>
       {extras.length > 0 && <div><span>{tr("Features")}</span>{extras.join(", ")}</div>}
@@ -677,7 +677,7 @@ function GrblWhich({ said, where, onPick, onBack, makers: every = grblCatalog(ca
       {model && model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">{tr("Laser power")}</span>
-          <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), `${p} W`])} />
+          <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), bidi(`${p} W`)])} />
         </div>
       )}
       <div className="row">
@@ -809,7 +809,7 @@ function ModelStep({ onPick: done }: { onPick: (m: Machine) => void }) {
       {model.powers.length > 1 && (
         <div className="field">
           <span className="field-label">{tr("Laser power (optional: used for simulating and starting settings)")}</span>
-          <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), `${p} W`])} />
+          <Segmented<string> value={String(watts)} onChange={(v) => setWatts(+v)} options={model.powers.map((p) => [String(p), bidi(`${p} W`)])} />
         </div>
       )}
       {imp && (

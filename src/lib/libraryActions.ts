@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import { findLayer, isSubKey, patchSub } from "./subLayers";
 import { modePatch } from "./layerMode";
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, isFavorite, libraryType, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
+import { entryId, entryLabel, entryLabelText, isFavorite, libraryType, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
 import { forgetPhotos, type MaterialPhoto } from "./materialPhotos";
 
 let loaded = false;
@@ -93,7 +93,7 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
     layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, patch) : doc.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
   });
   if (!isStarter && e.machineId && m && e.machineId !== m.id)
-    toast(t("Applied “{v}” — note it was tuned on {machineName}, not this machine.", { v: String(entryLabel(e)), machineName: String(e.machineName) }));
+    toast(t("Applied “{v}” — note it was tuned on {machineName}, not this machine.", { v: String(entryLabelText(e)), machineName: String(e.machineName) }));
 }
 
 /** Save a layer's current settings as a new library entry. */
@@ -120,7 +120,7 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
   addEntries([e]);
   const doc = getState().doc;
   commit({ ...doc, layers: doc.layers.map((x) => (x.id === layerId ? { ...x, material: { entryId: e.id, label: entryLabel(e) } } : x)) });
-  toast(t("Saved “{v}” to the material library.", { v: String(entryLabel(e)) }));
+  toast(t("Saved “{v}” to the material library.", { v: String(entryLabelText(e)) }));
 }
 
 /** Overwrite an entry with a layer's (tweaked) settings. */

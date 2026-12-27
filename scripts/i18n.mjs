@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LOCALES = join(ROOT, "src/locales");
-const CODES = ["cs", "de", "es", "fi", "fr", "it", "ru", "sv", "uk", "zh-CN"];
+const CODES = ["cs", "de", "es", "fi", "fr", "he", "it", "ru", "sv", "uk", "zh-CN"];
 const check = process.argv.includes("--check");
 
 function walk(dir, exts, out = []) {

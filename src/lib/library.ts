@@ -3,9 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { MATERIALS } from "./materials";
 import type { Dither, Layer, LayerMode, Machine } from "./types";
-import { fromOperation, MODE_CHOICES, modeChoice, modeLabel, tubePowersOf, type ModeChoice } from "./layerMode";
+import { fromOperation, MODE_CHOICES, modeChoice, modeLabel, modeName, tubePowersOf, type ModeChoice } from "./layerMode";
 import type { MaterialPhoto } from "./materialPhotos";
-import { t } from "./i18n";
+import { bidi, t } from "./i18n";
 import { isPlasma, plasmaOf, type PlasmaCut } from "./plasma";
 import { bladeOf, type BladeCut } from "./blade";
 import { defaultSpeedUnit, fmtSpeed, type SpeedUnit, type Units } from "./units";
@@ -138,8 +138,16 @@ export const libraryTypePatch = (e: Pick<MaterialEntry, "settings">, c: LibraryT
 export const typeAndName = (e: Pick<MaterialEntry, "name" | "settings" | "cut">) =>
   `${modeLabel({ mode: e.settings.mode, cut: e.cut })}${e.name ? ` · ${e.name}` : ""}`;
 
+/** The same, with the type name translated for the interface (use this when showing it to the user). */
+export const typeAndNameText = (e: Pick<MaterialEntry, "name" | "settings" | "cut">) =>
+  `${modeName({ mode: e.settings.mode, cut: e.cut })}${e.name ? ` · ${e.name}` : ""}`;
+
 export const entryLabel = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings" | "cut">, u: Units = "mm") =>
   `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndName(e)}`;
+
+/** The same, with the type name translated for the interface. */
+export const entryLabelText = (e: Pick<MaterialEntry, "material" | "thickness" | "name" | "settings" | "cut">, u: Units = "mm") =>
+  `${e.material}${e.thickness != null ? ` · ${thicknessLabel(e.thickness, u)}` : ""} · ${typeAndNameText(e)}`;
 
 /** "Cut", "Cut (10 W)", "Cutting 3 mm", "Kiss cut": a name that says the setting cuts ("Cut-out" doesn't). */
 const saysCut = (name: string | undefined) => /\bcut(ting)?\b(?![\s-]*outs?\b)/i.test(name ?? "");
@@ -176,12 +184,12 @@ export const thicknessLabel = (mm: number, u: Units = "mm") => (u === "in" ? `${
 export function summary(s: Partial<CutSettings>, u: Units = "mm", su: SpeedUnit = defaultSpeedUnit(u)): string {
   const sp = s.speed == null ? "?" : fmtSpeed(s.speed, su);
   const p = s.plasma;
-  if (p) return [sp, `${t("Kerf")} ${u === "in" ? `${(p.kerf / 25.4).toFixed(3)} in` : `${p.kerf} mm`}`, p.amps ? `${p.amps} A` : ""].filter(Boolean).join(" · ");
+  if (p) return [sp, `${t("Kerf")} ${u === "in" ? `${(p.kerf / 25.4).toFixed(3)} in` : `${p.kerf} mm`}`, p.amps ? `${p.amps} A` : ""].filter(Boolean).map(bidi).join(" · ");
   // the type (Cut, Fill…) is shown beside it, so it isn't repeated here
   const parts = [sp, `${s.powerMax ?? "?"}%`];
   if (s.passes && s.passes > 1) parts.push(`×${s.passes}`);
   if (s.mode && s.mode !== "line" && s.interval) parts.push(u === "in" ? `${(s.interval / 25.4).toFixed(4)} in` : `${s.interval} mm`);
-  return parts.join(" · ");
+  return parts.map(bidi).join(" · ");
 }
 
 // ---------------------------------------------------------------- persistence

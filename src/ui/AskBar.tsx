@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { askPiLight, canUndoAsk, closeAsk, endTalk, showAsk, stopAsking, undoAsk, useAsk } from "../lib/ask";
 import { setState, useStore } from "../lib/store";
-import { t } from "../lib/i18n";
+import { isRtl, t } from "../lib/i18n";
 
 export function AskBar() {
   const { asked, open } = useAsk();
@@ -42,7 +42,7 @@ function AskBox() {
   const box = useRef<HTMLDivElement>(null);
   const [right, setRight] = useState(false);
   useLayoutEffect(() => {
-    const place = () => { const line = box.current?.parentElement?.getBoundingClientRect(); if (line && box.current) setRight(line.left + box.current.offsetWidth > window.innerWidth - 8); };
+    const place = () => { const line = box.current?.parentElement?.getBoundingClientRect(); if (line && box.current) setRight(isRtl() ? line.right - box.current.offsetWidth < 8 : line.left + box.current.offsetWidth > window.innerWidth - 8); };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);

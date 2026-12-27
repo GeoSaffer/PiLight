@@ -1,5 +1,5 @@
 import { CROSS_CURSOR } from "./cursors";
-import { t } from "../lib/i18n";
+import { bidi, t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { autoLens as findLens, calibrate, type CameraCalib } from "../lib/camera";
@@ -480,7 +480,7 @@ export function CameraAlign() {
               <div className="warning">⚠ {result.error}</div>
             ) : (
               <div className="result">
-                <div className={`quality q-${quality}`}>{t("Accuracy:")}{" "}<b>{fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2)}</b>{" "}{t("average, worst square")}{" "}{fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2)} — {quality}
+                <div className={`quality q-${quality}`}>{t("Accuracy:")}{" "}<b>{bidi(fmtLenU(result.rmsMm, getState().units, getState().units === "in" ? 4 : 2))}</b>{" "}{t("average, worst square")}{" "}{bidi(fmtLenU(result.maxMm, getState().units, getState().units === "in" ? 4 : 2))} — {quality}
                 </div>
                 {quality === "poor" && <div className="warning">{t("The squares don't fit well. Check that each one is on a square's centre, in order (1 →")}{" "}{N}{t(", row by row from the back left), and that the lens correction is on.")}</div>}
                 <Toggle label={t("Correct lens distortion automatically")} value={autoLens} onChange={setAutoLens} />

@@ -1,0 +1,81 @@
+/* Right-to-left fixes for Hebrew (applied only while <html class="rtl"> is set). */
+
+/* The Pi + Light word mark is always read left to right. */
+html.rtl .brand {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* The rail moves to the right in RTL. Its flyouts are positioned left:44px in LTR (out from a left rail),
+   which in RTL would open them off the right edge of the window; anchor them on the other side instead. */
+html.rtl .toolrail .shapes-pop {
+  left: auto;
+  right: 44px;
+}
+
+/* Machine output, command lines and code examples keep their natural left-to-right order. */
+html.rtl .mono,
+html.rtl .console,
+html.rtl .gcode-text,
+html.rtl textarea.gcode-block,
+html.rtl .mcp-snippet,
+html.rtl pre,
+html.rtl code {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+/* Numeric coordinate read-outs contain no Hebrew and should read X then Y. */
+html.rtl .pos-xy {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Keep a label's trailing ellipsis on its logical (right) side. */
+html.rtl .lib-row,
+html.rtl .lib-laser,
+html.rtl .lib-mat,
+html.rtl .lib-type {
+  text-align: right;
+}
+
+/* Pictures of the real machine or design: left stays left. Mirrored, the arrow that moves the head right would
+   sit on the left, and the 3 × 3 anchor and origin points would be swapped. */
+html.rtl .jog-pad,
+html.rtl .anchor-grid,
+html.rtl .tb-anchor,
+html.rtl .red-dot-arrows {
+  direction: ltr;
+}
+
+/* "10 mm", not "mm 10" */
+html.rtl .jog-steps button,
+html.rtl .red-dot-sizes button {
+  direction: ltr;
+}
+
+/* Toolbars: the grip, the divider and the labels change sides. */
+html.rtl .tb { padding: 2px 0 2px 8px; border-right: 0; border-left: 1px solid var(--line); }
+html.rtl .tb-grip { margin-right: 0; margin-left: 4px; }
+html.rtl .tb .field-label { text-align: left; }
+html.rtl .tb-overflow { right: auto; left: 0; }
+
+/* "-12", not "12-" */
+html.rtl input[inputmode] {
+  direction: ltr;
+  text-align: right;
+}
+
+/* A closed branch's arrow points the way it opens. */
+html.rtl .lib-chev,
+html.rtl .laser-tree-arrow {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+/* Drawings, and the words typed on the design, are placed from the left. */
+html.rtl canvas,
+html.rtl .text-in-place {
+  direction: ltr;
+}

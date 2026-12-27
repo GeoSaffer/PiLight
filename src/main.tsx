@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 const SimWindow = lazy(() => import("./ui/SimWindow").then((m) => ({ default: m.SimWindow })));
 import { isSimWindow } from "./lib/simLink";
 import "./styles.css";
+import "./styles-rtl.css";
 import { getPrefs } from "./lib/prefs";
 import { applyTheme, prefTheme, loadCustomThemes } from "./lib/themes";
 import { followUiScale } from "./lib/uiScale";

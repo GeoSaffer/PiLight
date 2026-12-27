@@ -30,7 +30,7 @@ import { upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
 import { OffsetForm } from "./OffsetDialog";
 import { nothingToCalibrate } from "./CalibrateDialog";
-import { t } from "../lib/i18n";
+import { isRtl, t } from "../lib/i18n";
 
 // ---------------------------------------------------------------- icons
 
@@ -462,7 +462,7 @@ function targetAt(area: HTMLElement, x: number, y: number): Target | null {
     const rr = rows[r].getBoundingClientRect();
     if (y > rr.bottom) continue;
     const bars = [...rows[r].querySelectorAll<HTMLElement>(":scope > .tb")];
-    let index = bars.findIndex((b) => { const br = b.getBoundingClientRect(); return x < br.left + br.width / 2; });
+    let index = bars.findIndex((b) => { const br = b.getBoundingClientRect(), mid = br.left + br.width / 2; return isRtl() ? x > mid : x < mid; });
     if (index < 0) index = bars.length;
     return { row: r, index };
   }
@@ -517,12 +517,13 @@ function fitRows(area: HTMLElement): Record<string, number> {
     for (const el of row.querySelectorAll<HTMLElement>(":scope > .tb-lead, :scope > .tb-trail")) avail -= el.getBoundingClientRect().width + gap;
     const sizes = info.map(({ tb, items }) => {
       const r = tb.getBoundingClientRect();
-      const padR = parseFloat(getComputedStyle(tb).paddingRight) || 0;
+      const rtl = isRtl(); // then a toolbar starts at its right edge and ends at its left
+      const pad = parseFloat(getComputedStyle(tb).paddingInlineEnd) || 0;
       // width with the first k items showing, plus a »
       const upTo = (k: number) => {
         const lastShown = items[k - 1];
-        const right = lastShown ? lastShown.getBoundingClientRect().right : tb.querySelector(".tb-grip")!.getBoundingClientRect().right;
-        return right - r.left + padR + MORE_W;
+        const last = (lastShown ?? tb.querySelector(".tb-grip")!).getBoundingClientRect();
+        return (rtl ? r.right - last.left : last.right - r.left) + pad + MORE_W;
       };
       const n = info.find((x) => x.tb === tb)!.items.length;
       // smallest it gets: its first control and a » (LightBurn keeps the first one showing)

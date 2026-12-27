@@ -5,7 +5,7 @@ import { bladePatch, isBlade, isCutter } from "../lib/blade";
 import { BladeMachineFields } from "./BladeFields";
 import { PlasmaMachineFields } from "./PlasmaFields";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { t } from "../lib/i18n";
+import { bidi, t } from "../lib/i18n";
 import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api, events } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
@@ -799,7 +799,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
             {jcz && (g.cor ? (
               <div className="field" title={t("Set by the correction file (as in LightBurn)")}>
                 <span className="field-label">{t("Field lens")}</span>
-                <span className="field-lens">{Math.round((65536 / g.cor.unitsPerMm) * 100) / 100} mm</span>
+                <span className="field-lens">{bidi(`${Math.round((65536 / g.cor.unitsPerMm) * 100) / 100} mm`)}</span>
               </div>
             ) : (
               <Num label={t("Field lens")} unit="mm" value={g.fieldSize ?? 0} min={0} step={1} onChange={(fieldSize) => set({ fieldSize })} hint={t("The lens's full reach, which can be bigger than the work area (the Omni 1's 150 mm lens: 165). 0 = the work area's width")} />

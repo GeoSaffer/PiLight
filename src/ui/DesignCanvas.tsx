@@ -22,7 +22,7 @@ import { PathBadge, TextBadge } from "./TextBadge";
 import { ShapeBadge } from "./ShapeBadge";
 import { ImageBadge } from "./ImageBadge";
 import { PluginBadge } from "./PluginBadge";
-import { t } from "../lib/i18n";
+import { isRtl, t } from "../lib/i18n";
 
 /** "42.30 mm · Δx 30.00 Δy 29.83 · 44.8°" (or inches). Angles are counterclockwise from →, as on paper. */
 export function measureText(a: Pt, b: Pt, u: Units) {
@@ -705,6 +705,7 @@ export function DesignCanvas() {
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
+      if (isRtl()) ctx.direction = "rtl"; // the word before the size
       ctx.fillText(t("Material {size}", { size: fmtSizeU(piece.maxX - piece.minX, piece.maxY - piece.minY, units) }), a.x, a.y - 3);
       ctx.restore();
     }
@@ -1999,7 +2000,7 @@ export function DesignCanvas() {
       <PagesBar />
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
-        {at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((at.x / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(at.x.toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}
+        <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((at.x / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(at.x.toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>
 
         {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}

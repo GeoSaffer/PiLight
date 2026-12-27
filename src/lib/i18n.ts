@@ -23,6 +23,7 @@ export const LANGUAGES: { code: string; name: string }[] = [
   { code: "es", name: "Español" },
   { code: "fi", name: "Suomi" },
   { code: "fr", name: "Français" },
+  { code: "he", name: "עברית" },
   { code: "it", name: "Italiano" },
   { code: "ru", name: "Русский" },
   { code: "sv", name: "Svenska" },
@@ -51,14 +52,23 @@ const plain = (en: string) => {
   return i < 0 ? en : en.slice(0, i);
 };
 
+/** In a right-to-left language "10 mm/s" would read "mm/s 10": keep a number and its unit together, left to right
+ *  (between a left-to-right isolate and its end). The numbers before it too: "400 × 400 mm", "1–4000 kHz", "X 5  Y 8 mm". */
+const NUMBER = String.raw`[-+±]?\d+(?:[.,]\d+)*`;
+const NUMBER_UNIT = new RegExp(String.raw`(?:\bX )?${NUMBER}(?:(?: ?[×–] ?|, | +Y )${NUMBER})* (?:(?:mm|in|cm|m)(?:\/(?:s|min|m))?(?![\w/])|(?:kHz|ns|dpi|DPI|W|A|MB|KB)(?!\w))`, "g");
+export const bidi = (s: string) => (isRtl() ? s.replace(NUMBER_UNIT, "\u{2066}$&\u{2069}") : s);
+
 /** The interface text in the language in use. */
 export function t(en: string, vars?: Record<string, string | number>): string {
   const s = dict[en] || plain(en);
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+  return bidi(vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s);
 }
 
 /** The language in use, as a BCP 47 tag (for Intl number and date formats). */
 export const language = () => (lang === PSEUDO ? "en" : lang);
+
+/** Right-to-left interface languages (the page direction is set once, before the UI is imported). */
+export const isRtl = () => ["he", "ar", "fa", "ur"].includes(language().split("-")[0].toLowerCase());
 
 /** What "Match the system" (the choice until someone picks another) uses: the computer's first language
  *  PiLight supports, else English. Text not translated yet still shows in English. */
@@ -117,6 +127,9 @@ export async function loadLanguage(pref: string, menus = true) {
     lang = "en";
   }
   document.documentElement.lang = language();
+  const rtl = isRtl();
+  document.documentElement.dir = rtl ? "rtl" : "ltr";
+  document.documentElement.classList.toggle("rtl", rtl);
   // the native menus translate their own labels from the same text
   if (menus) {
     syncRecentMenu();

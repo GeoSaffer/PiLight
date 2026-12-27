@@ -10,6 +10,7 @@ other language is one file in `src/locales/`:
 | `es.json` | Español |
 | `fi.json` | Suomi |
 | `fr.json` | Français |
+| `he.json` | עברית |
 | `it.json` | Italiano |
 | `ru.json` | Русский |
 | `sv.json` | Svenska |
@@ -25,10 +26,11 @@ if it's one of the languages above, and English otherwise.
 
 ## Translating
 
-All ten languages have a complete first translation. Most of the Czech (2026-12-27) comes from LaserDog by
+All eleven languages have a complete first translation. Most of the Czech (2026-12-27) comes from LaserDog by
 VileDog Labs; an AI assistant wrote the rest of it, about one text in seven. The Ukrainian (2026-12-27) started from
 LaserDog too; an AI assistant corrected about two thirds of it and wrote what was missing. It and the others (Italian 2026-12-18; German,
-Spanish, French and Chinese 2026-12-19; Russian 2026-12-23; Finnish and Swedish 2026-12-27) were written by an AI assistant from the English and
+Spanish, French and Chinese 2026-12-19; Russian 2026-12-23; Hebrew 2026-12-26; Finnish and
+Swedish 2026-12-27) were written by an AI assistant from the English and
 haven't been checked by a native speaker yet:
 corrections are the most useful help right now, especially laser terms (cut,
 engrave, score, kerf, lead-in, overcut, air assist, frame…).
@@ -62,6 +64,13 @@ Pick **Pseudo (shows untranslated text, for translators)** at the bottom of the
 translating shows in accented letters inside ⟦ ⟧. Anything still in plain
 English isn't in the files yet: please report it.
 
+### Right-to-left languages
+
+For Hebrew (and later Arabic, Persian or Urdu) the whole window is mirrored: `<html dir="rtl" class="rtl">`, set in
+`src/lib/i18n.ts`. What must not mirror goes in `src/styles-rtl.css`: pictures of the machine or the design, such as
+the jog arrows and the 3 × 3 anchor grid, and code. A number with its unit ("10 mm/s") keeps its order through `bidi()`,
+which `t()` already calls.
+
 ## For developers
 
 - Every piece of interface text goes through `t("English text")` from
@@ -82,5 +91,5 @@ English isn't in the files yet: please report it.
   or `i18n.ts`: they run before the language is read.
 - Numbers and dates: use `Intl` with `language()` from i18n.ts.
 - Ready for translating (2026-12-18): the native menus, toolbars, panels, the design canvas, and the dialogs, wizards
-  and messages made in TypeScript. Messages from the Rust side and the help pages are still English-only. All eight
+  and messages made in TypeScript. Messages from the Rust side and the help pages are still English-only. All eleven
   languages cover all of it.

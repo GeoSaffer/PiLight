@@ -1,5 +1,5 @@
 // Help ▸ Getting Started.
-import { t } from "../lib/i18n";
+import { bidi, t } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -59,7 +59,7 @@ export function GettingStarted() {
         <div className="gs-body">
           {step(1, t("Your machine"), (
             <>
-              {machine ? <>{t("Using")}{" "}<b>{machine.name}</b> ({fmtSizeU(machine.bedW, machine.bedH, units)}). </> : null}{t("Pick it in the Laser panel, or set up your own.")}<div className="row">
+              {machine ? <>{t("Using")}{" "}<b>{machine.name}</b> ({bidi(fmtSizeU(machine.bedW, machine.bedH, units))}). </> : null}{t("Pick it in the Laser panel, or set up your own.")}<div className="row">
                 <button className="btn small" onClick={() => { close(); openMachineSettings(); }}>{t("Check its settings…")}</button>
                 <button className="btn small" onClick={() => { close(); openNewMachine(); }}>{t("Add my laser…")}</button>
               </div>

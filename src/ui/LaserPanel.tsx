@@ -35,7 +35,7 @@ import { focusKey, PILIGHT } from "../lib/plugins/steps";
 import { JogArrows, JogSteps } from "./JogPad";
 import { describe } from "../lib/series";
 import { useKeyTip } from "./keyTip";
-import { t } from "../lib/i18n";
+import { bidi, t } from "../lib/i18n";
 
 const KIND_LABEL: Record<string, string> = { diode: t("Diode"), co2: "CO2", fiber: t("Fiber"), mopa: "MOPA", uv: "UV", plasma: t("Plasma"), blade: t("Blade") };
 
@@ -221,8 +221,8 @@ export function LaserPane() {
             <div className="machine-facts">
               <span className={`badge k-${machine.kind}`}>{KIND_LABEL[machine.kind]}</span>
               <span>{machine.motion === "galvo" ? t("Galvo") : t("Gantry")}</span>
-              <span>{fmtSizeU(machine.bedW, machine.bedH, units)}</span>
-              {!isCutter(machine) && <span>{machine.watts} W</span>}
+              <span>{bidi(fmtSizeU(machine.bedW, machine.bedH, units))}</span>
+              {!isCutter(machine) && <span>{bidi(`${machine.watts} W`)}</span>}
               {sim && <span className="sim-tag" title={t("Simulated: nothing burns")}>{t("Simulated")}</span>}
               <span className={`conn-dot ${connected ? "on" : ""}`}>{connected ? status?.state ?? t("Connected") : t("Offline")}</span>
             </div>

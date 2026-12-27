@@ -19,7 +19,7 @@ import {
 } from "../lib/dock";
 import { WinContext, learnPlaces, onScreen, openPanels, panelsWin, placeIn, popupMenu, useWin, type PageWindow } from "../lib/panelsWindow";
 import { api } from "../lib/api";
-import { t } from "../lib/i18n";
+import { isRtl, t } from "../lib/i18n";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
 import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, RotaryPane } from "./LaserPanel";
@@ -60,7 +60,8 @@ function dropTarget(ev: MouseEvent): { over: Where | null; index: number | null 
     const strip = g.querySelector(".dock-tabs")?.getBoundingClientRect();
     let index: number | null = null;
     if (strip && y >= strip.top && y <= strip.bottom) {
-      index = tabs.findIndex((tab) => x < tab.getBoundingClientRect().left + tab.offsetWidth / 2);
+      const before = (mid: number) => (isRtl() ? x > mid : x < mid);
+      index = tabs.findIndex((tab) => before(tab.getBoundingClientRect().left + tab.offsetWidth / 2));
       if (index < 0) index = tabs.length;
     }
     return { over, index };
@@ -281,8 +282,9 @@ export function DockSidebar() {
     track(e, (ev) => setSplit((ev.clientY - r.top) / r.height), saveLayout);
   };
   const widthDown = (e: React.MouseEvent) => {
-    const right = ref.current!.getBoundingClientRect().right;
-    track(e, (ev) => setWidth(right - ev.clientX), saveLayout);
+    // in a right-to-left language the dock is on the left and its free edge on the right
+    const { left, right } = ref.current!.getBoundingClientRect(), rtl = isRtl();
+    track(e, (ev) => setWidth(rtl ? ev.clientX - left : right - ev.clientX), saveLayout);
   };
   return (
     <aside className={`sidebar dock${win === window ? "" : " own"}`} ref={ref} style={win === window ? { width: d.width, minWidth: tabsMin || undefined } : undefined}>

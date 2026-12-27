@@ -12,7 +12,7 @@ import { fmtLen, fmtSpeed } from "../lib/units";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { capsFor } from "../lib/caps";
 import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
-import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndName } from "../lib/library";
+import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndNameText } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer } from "../lib/actions";
@@ -932,7 +932,7 @@ export function MaterialPicker({ layerId, cuts }: { layerId: string; cuts?: bool
           placeholder={t("Favorite Materials")}
           hint={favs.length ? t("Apply one of this laser's favorite settings to the layer") : t("No favorites for this laser yet: star materials in the material library to list them here")}
           onChange={pick}
-          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndName(e)} — ${summary(e.settings, units, su)}` })))}
+          options={byMaterial(favs).flatMap(([mat, es]) => es.map((e) => ({ value: e.id, group: mat, label: `${e.thickness != null ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndNameText(e)} — ${summary(e.settings, units, su)}` })))}
         />
         <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={22} /></button>
         <button className={`icon-btn ${saving ? "on" : ""}`} title={t("Save these settings to the library…")} onClick={() => setSaving(!saving)}><MenuIcon id="file.save" size={22} /></button>

@@ -3,7 +3,7 @@
 // front. Each tab says its file, its laser, how it is (a dot: not connected, ready, running with %, alarm) and
 // whether it has unsaved changes. Drag a tab left or right to put it elsewhere in the bar.
 import { useRef, useState } from "react";
-import { t } from "../lib/i18n";
+import { isRtl, t } from "../lib/i18n";
 import { getState, moveTab, useStore } from "../lib/store";
 import { closeTabAsking, goToTab, newLaserTab, tabLabels, type TabLabel } from "../lib/tabs";
 
@@ -43,7 +43,8 @@ export function LaserTabs() {
       tabs.forEach((el, i) => {
         if (order[i] === id) return;
         const r = el.getBoundingClientRect();
-        if (ev.clientX > r.left + r.width / 2) to++;
+        const mid = r.left + r.width / 2;
+        if (isRtl() ? ev.clientX < mid : ev.clientX > mid) to++;
       });
       if (to !== from) moveTab(id, to);
     };

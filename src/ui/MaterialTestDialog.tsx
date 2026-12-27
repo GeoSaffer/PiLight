@@ -2,7 +2,7 @@
 // layout; labels are engraved with the grid. A picture on the left shows roughly how it will come out. The test is
 // on a page of its own while the window is open, so Frame and Start burn it and closing leaves nothing in the
 // design (lib/actions/materialTest.ts); Add to Project keeps a copy, one layer per square.
-import { t } from "../lib/i18n";
+import { bidi, t } from "../lib/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getState, setState, switchPage, toast, useStore } from "../lib/store";
 import { patchMachine } from "../lib/machineSettings";
@@ -307,7 +307,7 @@ export function MaterialTestDialog() {
           <div className="test-facts">
             <div><em>{t("Squares")}</em><b>{plan.cells.length}</b></div>
             <div><em>{t("Estimated time")}</em><b className={timeNow === undefined ? "stale" : undefined}>{timeS !== undefined ? fmtTime(timeS) : "…"}</b></div>
-            <div><em>{t("Size")}</em><b>{fmtSizeU(plan.fullWidth, plan.fullHeight, units, units === "in" ? 2 : 0)}</b></div>
+            <div><em>{t("Size")}</em><b>{bidi(fmtSizeU(plan.fullWidth, plan.fullHeight, units, units === "in" ? 2 : 0))}</b></div>
           </div>
           <div className="muted-text test-note">{t("Shading is a guide from each square's settings, darker for more energy. Your material decides the real result.")}</div>
           <div className="mini-title">{t("Place it")}</div>
