@@ -38,13 +38,22 @@ function LaserAsk() {
 function UploadNote() {
   const up = useStore((s) => s.upload);
   const name = useStore((s) => s.machine?.name);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!up) return;
+    if (!up) {
+      setShown(false);
+      return;
+    }
+    // Wait briefly before showing the full-screen modal so quick uploads don't blink the window
+    const delay = setTimeout(() => setShown(true), 450);
     // never stuck on screen: give up after 3 minutes (the Console has the details)
     const t = setTimeout(() => getState().upload?.since === up.since && setState({ upload: null }), 180_000);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(delay);
+      clearTimeout(t);
+    };
   }, [up]);
-  if (!up) return null;
+  if (!up || !shown) return null;
   return (
     <div className="modal-back">
       <div className="modal pairing-dialog" role="dialog" aria-label={tr("Sending the job to the laser")} aria-live="polite">
