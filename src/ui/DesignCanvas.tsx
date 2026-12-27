@@ -7,7 +7,7 @@ import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shor
 import { upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, DEFAULT_ANCHOR, keepsShape, loadSizeLock, resizeBy, sideWay, skewBy } from "../lib/anchor";
-import { getPrefs, usePrefs } from "../lib/prefs";
+import { getPrefs, nudgeDistance, usePrefs } from "../lib/prefs";
 
 /** Does a selection box from `a` to `b` pick what it touches (else what's wholly inside)? Preferences ▸ Workspace. */
 const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m === "touch" || (m === "direction" && b.x < a.x); };
@@ -1970,8 +1970,36 @@ export function DesignCanvas() {
       if (document.querySelector(".modal-back") || panelsWin()?.document.querySelector(".modal-back")) return;
       if (e.key === " ") { spaceDown.current = true; e.preventDefault(); return; }
       const lb = getPrefs().lightburnKeys;
-      // ⌘ / Ctrl keys are the menus' or the app's (App.tsx, lib/shortcuts commandForKey)
-      if (e.metaKey || e.ctrlKey) return;
+      const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      const nudgeByArrow = () => {
+        const dir = arrows[e.key];
+        if (!dir) return false;
+        const nm = isNodeTool(getState().tool);
+        const st = nudgeDistance(getPrefs(), e);
+        const [dx, dy] = dir;
+        if (nm && getState().nodeSel.length) {
+          e.preventDefault();
+          nudgeNodes(dx * st, dy * st);
+          return true;
+        }
+        if (getState().selection.length) {
+          e.preventDefault();
+          const ids = new Set(getState().selection);
+          commit({ ...getState().doc, items: getState().doc.items.map((it: Item) => (ids.has(it.id) ? translate(it, dx * st, dy * st) : it)) });
+          return true;
+        }
+        return false;
+      };
+      // ⌘ / Ctrl keys are the menus' or the app's (App.tsx, lib/shortcuts commandForKey),
+      // except Ctrl/⌘ + arrow which nudges when no custom shortcut claims the key.
+      if (e.metaKey || e.ctrlKey) {
+        if (!arrows[e.key]) return;
+        const accel = accelFromEvent(e);
+        const st0 = getState();
+        if (accel && commandForKey(st0.keyMap, new Set(), accel, true)) return;
+        nudgeByArrow();
+        return;
+      }
       // LightBurn: Alt + arrow aligns the selected shapes (nodes still nudge); fixed, not in Customize Shortcuts
       const lbAlt = lb && e.altKey && !e.shiftKey && !isNodeTool(getState().tool) && getState().selection.length ? LB_ALT_ARROWS[e.key] : undefined;
       if (lbAlt) { e.preventDefault(); handleMenu(lbAlt.id); return; }
@@ -2012,21 +2040,7 @@ export function DesignCanvas() {
       }
       if (e.key === "Enter" && polyline.current.length) finishLine(false);
       if (e.key === "Enter" && pen.current.length) finishPen(false);
-      const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      if (arrows[e.key] && nodeMode && getState().nodeSel.length) {
-        e.preventDefault();
-        const st = (getState().units === "in" ? 2.54 : 1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
-        const [dx, dy] = arrows[e.key];
-        nudgeNodes(dx * st, dy * st);
-        return;
-      }
-      if (arrows[e.key] && getState().selection.length) {
-        e.preventDefault();
-        const st = (getState().units === "in" ? 2.54 : 1) * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1);
-        const [dx, dy] = arrows[e.key];
-        const ids = new Set(getState().selection);
-        commit({ ...getState().doc, items: getState().doc.items.map((it: Item) => (ids.has(it.id) ? translate(it, dx * st, dy * st) : it)) });
-      }
+      nudgeByArrow();
     };
     const ku = (e: KeyboardEvent) => { if (e.key === " ") spaceDown.current = false; };
     const on = (w: Window) => {

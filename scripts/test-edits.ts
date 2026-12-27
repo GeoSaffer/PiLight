@@ -1813,6 +1813,36 @@ function check(ok: unknown, what: string) {
     off();
   }
 
+  // arrow-key nudge distances in Preferences
+  {
+    const { DEFAULT_PREFS, nudgeDistance, sanitizePrefs } = await import("../src/lib/prefs");
+    const mod = (over: Partial<{ shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({
+      shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...over,
+    });
+    check(
+      nudgeDistance(DEFAULT_PREFS, mod()) === 1 &&
+      nudgeDistance(DEFAULT_PREFS, mod({ ctrlKey: true })) === 0.1 &&
+      nudgeDistance(DEFAULT_PREFS, mod({ metaKey: true })) === 0.1 &&
+      nudgeDistance(DEFAULT_PREFS, mod({ altKey: true })) === 0.1 &&
+      nudgeDistance(DEFAULT_PREFS, mod({ shiftKey: true })) === 10,
+      "nudgeDistance: defaults for plain, Ctrl/Cmd/Alt, and Shift",
+    );
+    const custom = { nudgeStep: 2.5, nudgeCtrlStep: 0.25, nudgeShiftStep: 25 };
+    check(
+      nudgeDistance(custom, mod()) === 2.5 &&
+      nudgeDistance(custom, mod({ ctrlKey: true })) === 0.25 &&
+      nudgeDistance(custom, mod({ shiftKey: true })) === 25,
+      "nudgeDistance: uses configured preference values",
+    );
+    const bad = sanitizePrefs({ nudgeStep: 0, nudgeCtrlStep: -5, nudgeShiftStep: 9999 });
+    check(
+      bad.nudgeStep === DEFAULT_PREFS.nudgeStep &&
+      bad.nudgeCtrlStep === DEFAULT_PREFS.nudgeCtrlStep &&
+      bad.nudgeShiftStep === 500,
+      "sanitizePrefs: falls back on non-positive nudge steps and clamps large values",
+    );
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
