@@ -43,7 +43,7 @@ import { drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn } from "
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { useLengthUnit } from "./fields";
-import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, withGroups, zoomBus } from "../lib/actions";
+import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { asStyle, cornersOf, handleOf, radiusAt, roundCorner, type Corner } from "../lib/corners";
@@ -343,6 +343,7 @@ export function DesignCanvas() {
   // zooming or panning under a mouse that stays put: it's over another place now
   const mouse = useRef<{ clientX: number; clientY: number } | null>(null);
   useEffect(() => { if (mouse.current) setCursor(toMm(mouse.current)); }, [view]);
+  useEffect(() => { setPastePointer(() => (mouse.current ? toMm(mouse.current) : null)); return () => setPastePointer(() => null); }, [view]);
   const toPx = (p: Pt) => ({ x: p.x * view.scale + view.ox, y: p.y * view.scale + view.oy });
 
   // What a click picks: an object only when the pointer is within PICK_PX
@@ -1957,7 +1958,7 @@ export function DesignCanvas() {
           const hit = pickAt(p);
           const at = snapPt(p, false); // where Add Guideline puts one
           guides.current = [];
-          showCanvasMenu(hit, at).catch(() => {});
+          showCanvasMenu(hit, at, p).catch(() => {});
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}

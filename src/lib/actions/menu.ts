@@ -79,7 +79,7 @@ export function handleMenu(id: string) {
     // (the Edit menu's own Cut / Copy / Paste are the OS's; these are for the context menu)
     "edit.cut": cutSelection,
     "edit.copy": copySelection,
-    "edit.paste": pasteClipboard,
+    "edit.paste": () => pasteClipboard(),
     "edit.delete": deleteSelection,
     "edit.selectAll": () => {
       if (inTextField()) return (activeDoc().activeElement as HTMLInputElement).select?.();

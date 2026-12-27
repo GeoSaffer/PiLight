@@ -14,7 +14,7 @@ import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/la
 import { findLayer } from "../lib/subLayers";
 import {
   breakAtNode, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
-  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteHasContent, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
+  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, maskImage, maskPair, moveSelectionToLayer, pasteClipboard, pasteHasContent, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
@@ -112,8 +112,8 @@ export async function showLayerMenu(key: string, selectAll?: () => void) {
   await popupMenu(await Menu.new({ items }));
 }
 
-/** Build and show the menu. `hit` is the object under the pointer (null = empty canvas); `at`: where a guideline would go. */
-export async function showCanvasMenu(hit: Item | null, at?: Pt) {
+/** Build and show the menu. `hit` is the object under the pointer (null = empty canvas); `at`: where a guideline would go; `pasteAt`: where Paste does. */
+export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
   await prepare();
   const st = getState();
   // right-clicking something that isn't selected selects it (with its group), like a left click
@@ -133,7 +133,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt) {
   if (!sel.length) {
     if (inside) items.push(exit, SEP);
     items.push(
-      { text: t("Paste"), accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
+      { text: t("Paste"), accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: () => pasteClipboard(pasteAt), ...ic("edit.paste") },
       { text: t("Select All"), action: run("edit.selectAll"), ...key("edit.selectAll"), ...ic("edit.selectAll") },
       SEP,
       { text: t("Import Image…"), action: run("file.import"), ...key("file.import"), ...ic("file.import") },
@@ -153,7 +153,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt) {
     items.push(
       { text: t("Cut"), accelerator: "CmdOrCtrl+X", action: run("edit.cut"), ...ic("edit.cut") },
       { text: t("Copy"), accelerator: "CmdOrCtrl+C", action: run("edit.copy"), ...ic("edit.copy") },
-      { text: t("Paste"), accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: run("edit.paste"), ...ic("edit.paste") },
+      { text: t("Paste"), accelerator: "CmdOrCtrl+V", enabled: pasteHasContent(), action: () => pasteClipboard(pasteAt), ...ic("edit.paste") },
       { text: t("Duplicate"), action: run("edit.duplicate"), ...key("edit.duplicate"), ...ic("edit.duplicate") },
       { text: t("Delete"), action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,

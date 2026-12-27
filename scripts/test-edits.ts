@@ -901,6 +901,23 @@ function check(ok: unknown, what: string) {
     fresh(); A.enterGroup("g1");
     await C.nestSelection({ style: "any", margin: 2, group: true, into: "area", pieceW: 100, pieceH: 100 });
     check(x("e") === 40 && x("a") !== 0 && /^g1>auto[^>]*$/.test(path("a")) && /^g1>auto[^>]*>g2$/.test(path("c")), "in a group: nesting packs its parts only, and keeps them in it");
+    // Paste goes to the pointer (the user, 2026-12-27)
+    {
+      fresh(); setState({ selection: ["e"] }); A.copySelection();
+      const mid = (id: string) => { const b = unionBox([it(id)])!; return `${((b.minX + b.maxX) / 2).toFixed(1)},${((b.minY + b.maxY) / 2).toFixed(1)}`; };
+      const here = (): string => mid(getState().selection[0]), e = unionBox([it("e")])!, ex = (e.minX + e.maxX) / 2, ey = (e.minY + e.maxY) / 2;
+      A.setPastePointer(() => ({ x: 120, y: 80 }));
+      A.pasteClipboard(); check(here() === "120.0,80.0", `Paste at the pointer (${here()})`);
+      A.pasteClipboard(); check(here() === "125.0,85.0", `again there: beside the last one (${here()})`);
+      S.undo(); A.pasteClipboard(); check(here() === "125.0,85.0", `undone and again: the same place (${here()})`);
+      A.pasteClipboard({ x: 30, y: 200 }); check(here() === "30.0,200.0", `Paste where the right-click was (${here()})`);
+      A.setPastePointer(() => null);
+      fresh(); setState({ selection: ["e"] }); A.copySelection(); A.pasteClipboard();
+      check(here() === `${(ex + 10).toFixed(1)},${(ey + 10).toFixed(1)}`, `the pointer elsewhere: beside the original (${here()})`);
+      fresh(); setState({ selection: ["c", "d", "a", "b"] }); A.copySelection(); A.pasteClipboard({ x: 100, y: 100 });
+      const b = unionBox(getState().selection.map(it))!;
+      check(Math.abs((b.minX + b.maxX) / 2 - 100) < 1e-6 && Math.abs((b.minY + b.maxY) / 2 - 100) < 1e-6 && getState().selection.length === 4, "several pasted keep their places round the pointer");
+    }
     // the group goes away
     fresh(); A.enterGroup("g1"); A.enterGroup("g2"); setState({ selection: ["c", "d"] }); A.deleteSelection();
     check(getState().inGroup === "g1", "an emptied group is left for the one round it");

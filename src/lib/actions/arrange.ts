@@ -10,7 +10,7 @@ import { addItems, commit, finishEdit, getState, layerFor, newId, selectedItems,
 import { isPathText } from "../pathText";
 import { takeTextOffPath } from "./text";
 import { alongPathPlacements, type AlongPath } from "../textPath";
-import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
+import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { autoGroupId, freshGroups, isIn, noGroups, objectsOf, pathTo, popGroup, pushGroup, takeOut, unitOf } from "../groups";
 import { imageCache } from "./importing";
 
@@ -53,14 +53,32 @@ export function moveSelectionToLayer(layerId: string) {
 }
 export function copySelection() {
   clipboard = selectedItems().map((i) => structuredClone(takeOut(i)));
+  lastPaste = null;
 }
+/** Where the pointer is on the design, for Paste; null when it isn't over it. Set by the canvas. */
+let pointer: () => Pt | null = () => null;
+export const setPastePointer = (f: () => Pt | null) => { pointer = f; };
+/** The last paste at the pointer: where, how many went there, and one of its objects */
+let lastPaste: { at: Pt; n: number; id: string } | null = null;
 export function cutSelection() {
   copySelection();
   deleteSelection();
 }
-export function pasteClipboard() {
+/** Paste with the middle at the pointer (the user, 2026-12-27), or at `at`, where a right-click was; away from the design
+ *  (the Edit menu, the toolbar), a little below and to the right of the last one. */
+export function pasteClipboard(at: Pt | null = pointer()) {
   if (!clipboard.length) return;
-  const items = cloneWithNewGroups(clipboard, 10, 10);
+  const b = at && unionBox(clipboard);
+  let dx = 10, dy = 10, n = 0;
+  if (at && b) {
+    // again without moving the pointer: beside the last one, not hidden exactly on top of it
+    const l = lastPaste;
+    if (l && Math.hypot(l.at.x - at.x, l.at.y - at.y) < 0.5) n = l.n + (getState().doc.items.some((i) => i.id === l.id) ? 1 : 0);
+    dx = at.x - (b.minX + b.maxX) / 2 + 5 * n;
+    dy = at.y - (b.minY + b.maxY) / 2 + 5 * n;
+  }
+  const items = cloneWithNewGroups(clipboard, dx, dy);
+  lastPaste = at && b ? { at, n, id: items[0].id } : null;
   clipboard = items.map((i) => structuredClone(i));
   addItems(items);
 }

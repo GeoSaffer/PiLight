@@ -871,8 +871,9 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
 ## Copying and undoing
 
 - **Edit ▸ Undo** (**⌘Z**, Ctrl+Z) and **Edit ▸ Redo** (**⇧⌘Z**, Ctrl+Y) step back and forward through your changes.
-- **Cut**, **Copy** and **Paste** (**⌘X**, **⌘C**, **⌘V**; Ctrl+X, Ctrl+C, Ctrl+V). Pasted objects land a little
-  below and to the right of the originals.
+- **Cut**, **Copy** and **Paste** (**⌘X**, **⌘C**, **⌘V**; Ctrl+X, Ctrl+C, Ctrl+V). What you paste lands with its
+  middle at the mouse pointer, or where you right-clicked. With the pointer away from the design, as when you use the
+  Edit menu or the toolbar button, it lands a little below and to the right of the original.
 - **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
 
 Copies of grouped objects get groups of their own, so they never join the originals' groups.
