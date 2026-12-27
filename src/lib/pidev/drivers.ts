@@ -469,6 +469,11 @@ export const DRIVERS: DriverDescriptor[] = [
         hint: t("When sending a file whose name already exists in controller memory, replace it without asking"),
         user: { label: t("Overwrite existing files"), values: { "0": t("No"), "1": t("Yes") } },
       },
+      autoIncrementFiles: {
+        values: ["0", "1"], default: "0",
+        hint: t("When sending a file to controller memory, automatically add 1 to the number in the last sent filename"),
+        user: { label: t("Auto-increment file name on send"), values: { "0": t("No"), "1": t("Yes") } },
+      },
     },
     connect: { kinds: [["ruida", "Network"], ["serial", "USB"]], links: { usb: "serial", ethernet: "ruida", wifi: "ruida" } },
     layerFields: {

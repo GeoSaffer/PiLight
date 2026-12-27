@@ -82,5 +82,27 @@ check(!openPanes(getLayout()).includes("files") && !isPaneVisible(getLayout(), "
 setFilesPaneEnabled(true);
 check(openPanes(getLayout()).includes("files"), "switching back to Ruida restores Files pane");
 
+// Ruida LightBurn-style Send filename helpers
+const { sanitizeRuidaName, projectRuidaName, incrementRuidaName, defaultRuidaSendName, loadLastRuidaSendName, saveLastRuidaSendName } = await import("../src/lib/ruidaSendName");
+check(sanitizeRuidaName("Diseño_final 01.pl") === "DISENO_F", "sanitize strips accents, spaces, and clamps to 8 ASCII chars");
+check(projectRuidaName("/home/user/Caja_Madera.pilight", null) === "CAJA_MAD", "project name strips directory and extension");
+check(projectRuidaName(null, "molde1.lbrn2") === "MOLDE1", "fallback to projectName when no projectPath");
+check(projectRuidaName(null, null) === "", "empty when no project is open");
+check(incrementRuidaName("JOB1") === "JOB2", "increments trailing number");
+check(incrementRuidaName("JOB09") === "JOB10", "preserves zero padding on rollover");
+check(incrementRuidaName("JOB007") === "JOB008", "preserves multi-digit zero padding");
+check(incrementRuidaName("ABCDEFG9") === "ABCDEF10", "trims prefix to stay within 8 chars on rollover");
+check(incrementRuidaName("V1_TEST") === "V2_TEST", "increments embedded number when no trailing digits");
+check(incrementRuidaName("A1_B9") === "A1_B10", "increments last numeric group when multiple numbers exist");
+check(incrementRuidaName("CAJA") === "CAJA", "leaves names without numbers unchanged");
+check(incrementRuidaName("99999999") === "00000001", "wraps 8-digit overflow cleanly within 8 chars");
+check(defaultRuidaSendName({ lastSent: "", projectPath: "/tmp/molde1.pilight", projectName: null, autoIncrement: true }) === "MOLDE1", "first send suggests open project name without pre-incrementing");
+check(defaultRuidaSendName({ lastSent: "MOLDE1", projectPath: "/tmp/other.pilight", projectName: null, autoIncrement: false }) === "MOLDE1", "remembers last sent name when auto-increment is off");
+check(defaultRuidaSendName({ lastSent: "MOLDE1", projectPath: "/tmp/other.pilight", projectName: null, autoIncrement: true }) === "MOLDE2", "auto-increments last sent name when enabled");
+saveLastRuidaSendName("test01");
+check(loadLastRuidaSendName() === "TEST01", "persists and reloads sanitized last sent name");
+saveLastRuidaSendName("");
+check(loadLastRuidaSendName() === "TEST01", "empty save does not overwrite stored last sent name");
+
 console.log(failed ? `${failed} of ${checks} dock checks failed` : `${checks} dock checks passed`);
 process.exit(failed ? 1 : 0);

@@ -17,6 +17,7 @@ import { t } from "../i18n";
 import { pickSerialPort } from "../serialPorts";
 import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api, events } from "../api";
+import { saveLastRuidaSendName } from "../ruidaSendName";
 import { unionBox } from "../geom";
 import { getState, packedPreview, holdTab, inTab, newSessionId, setState, tabLocal, toast, log, type AppState, type ConnKind } from "../store";
 import { jobLost, jobStarted, jobStopping } from "../jobLog";
@@ -611,6 +612,7 @@ export async function storeRuidaJob(name: string): Promise<boolean> {
         res = await sendOnce(res.name, true);
       }
       if (res.state !== "stored") return false;
+      if (name.trim()) saveLastRuidaSendName(res.name);
       setState({ heightOk: false });
       toast(t("Sent “{name}” to controller memory.", { name: res.name }));
       if (hasVariableText(doc)) await advanceVars();

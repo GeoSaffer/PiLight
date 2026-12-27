@@ -1,5 +1,5 @@
 import { isBlade, isCutter } from "../lib/blade";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { focusMacro, takesGcode } from "../lib/macros";
@@ -13,7 +13,8 @@ import { bedUpY } from "../lib/coords";
 // design points shown with 0,0 at the lower left
 const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? t("{v}, {v2} in", { v: String((x / 25.4).toFixed(2)), v2: String((bedUpY(y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(x.toFixed(1)), v2: String(bedUpY(y).toFixed(1)) }));
 import { CameraRow } from "./CameraRow";
-import { sanitizeRuidaName } from "./RuidaFilesDialog";
+import { RuidaSendDialog } from "./RuidaFilesDialog";
+import { defaultRuidaSendName, loadLastRuidaSendName } from "../lib/ruidaSendName";
 import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, ownJobFile, simulating } from "../lib/connKinds";
@@ -465,11 +466,20 @@ export function JobPane() {
   const noFrame = !!machine && capsFor(machine).noFrame && !sim;
   const redDot = !!machine && holdsRedDot(machine);
   const fileList = useStore((s) => linkCaps(s).fileList);
-  const [jobName, setJobName] = useState("");
-  const sendNamed = async () => {
-    const clean = sanitizeRuidaName(jobName);
-    if (clean !== jobName) setJobName(clean);
-    await storeRuidaJob(clean);
+  const [sendPrompt, setSendPrompt] = useState<string | null>(null);
+  const onSendClick = (e: MouseEvent) => {
+    const s = getState();
+    const suggested = defaultRuidaSendName({
+      lastSent: loadLastRuidaSendName(),
+      projectPath: s.projectPath,
+      projectName: s.projectName,
+      autoIncrement: s.machine?.options?.autoIncrementFiles === "1",
+    });
+    if (e.shiftKey) {
+      void storeRuidaJob(suggested);
+      return;
+    }
+    setSendPrompt(suggested);
   };
   return (
       <Section>
@@ -525,23 +535,25 @@ export function JobPane() {
         </div>}
         {!toFile && fileList && (
           <div className="job-buttons ruida-send-row">
-            <input
-              className="mono"
-              maxLength={8}
-              value={jobName}
-              onChange={(e) => setJobName(sanitizeRuidaName(e.target.value))}
-              placeholder={t("Auto (PL…)")}
-              title={t("Filename to store in controller memory (max 8 ASCII chars; leave empty for a unique PL… name)")}
-            />
             <button
-              className="btn"
+              className="btn ruida-send-btn"
               disabled={!connected || running || uploading}
-              onClick={sendNamed}
-              title={t("Send the current job to the controller's memory without starting it")}
+              onClick={onSendClick}
+              title={t("Send the current job to the controller's memory without starting it (Shift-click to send without asking for a name)")}
             >
               {t("Send")}
             </button>
           </div>
+        )}
+        {sendPrompt !== null && (
+          <RuidaSendDialog
+            initialName={sendPrompt}
+            onCancel={() => setSendPrompt(null)}
+            onSend={(name) => {
+              setSendPrompt(null);
+              void storeRuidaJob(name);
+            }}
+          />
         )}
         {!toFile && onLaser && !stopsFrames && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
         {!toFile && stopsFrames && (

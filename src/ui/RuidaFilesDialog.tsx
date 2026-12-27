@@ -1,12 +1,17 @@
 // Ruida controller memory file list pane (dockable tab): list, multi-select, calculate run time, start, delete, delete all.
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api, events, type RuidaFile } from "../lib/api";
 import { linkCaps } from "../lib/caps";
 import { isPaneVisible, useDock } from "../lib/dock";
 import { t } from "../lib/i18n";
+import { useWin } from "../lib/panelsWindow";
+import { sanitizeRuidaName } from "../lib/ruidaSendName";
 import { toast, useStore } from "../lib/store";
 import { Section } from "./fields";
+
+export { sanitizeRuidaName };
 
 function fmtMs(ms: number): string {
   if (!(ms > 0)) return "—";
@@ -17,8 +22,73 @@ function fmtMs(ms: number): string {
   return `${m}:${String(s).padStart(2, "0")}.${String(rem).padStart(3, "0")}`;
 }
 
-export function sanitizeRuidaName(s: string): string {
-  return s.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 8);
+/** LightBurn-style filename prompt shown when clicking Send on a Ruida laser. */
+export function RuidaSendDialog({
+  initialName,
+  onSend,
+  onCancel,
+}: {
+  initialName: string;
+  onSend: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const win = useWin();
+  const [name, setName] = useState(initialName);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    win.addEventListener("keydown", onKey, true);
+    return () => win.removeEventListener("keydown", onKey, true);
+  }, [win, onCancel]);
+
+  const submit = () => onSend(sanitizeRuidaName(name));
+
+  return createPortal(
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal ruida-send-dialog" role="dialog" aria-label={t("Send to Laser")}>
+        <h2>{t("Send to Laser")}</h2>
+        <label className="field">
+          <span className="field-label">{t("File name")}</span>
+          <input
+            ref={inputRef}
+            type="text"
+            className="mono"
+            maxLength={8}
+            value={name}
+            placeholder={t("Auto (PL…)")}
+            onChange={(e) => setName(sanitizeRuidaName(e.target.value))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+        </label>
+        <p className="muted-text">{t("Max 8 ASCII characters (A–Z, 0–9, _, -). Leave empty for an automatic name. Shift-click Send to skip this dialog.")}</p>
+        <div className="row">
+          <span className="spacer" />
+          <button className="btn" onClick={onCancel}>{t("Cancel")}</button>
+          <button className="btn go" onClick={submit}>{t("Send")}</button>
+        </div>
+      </div>
+    </div>,
+    win.document.body,
+  );
 }
 
 export function FilesPane() {
