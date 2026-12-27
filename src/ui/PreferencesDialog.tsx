@@ -157,6 +157,7 @@ export function PreferencesDialog() {
                   </section>
                   <section>
                     <h3>{t("When PiLight opens")}</h3>
+                    {storeApp && <Toggle label={t("Check for plugin updates")} value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint={t("If you've installed plugins, PiLight looks for newer versions when it starts.")} />}
                     {!storeApp && <Toggle label={t("Check for updates")} value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint={t("If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time.")} />}
                     <Toggle label={t("Show Getting Started")} value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint={t("It's always in Help ▸ Getting Started")} />
                   </section>

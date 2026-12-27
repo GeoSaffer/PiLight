@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { api, events, inTauri } from "./lib/api";
-import { accelFromEvent, commandForKey, effectiveKeys, isPluginsKey, isWindows, menuMisses, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
+import { accelFromEvent, commandForKey, effectiveKeys, isWindows, menuMisses, oncePerPress, plainZoom, tipKey, toolKeyLabel } from "./lib/shortcuts";
 import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, log, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
@@ -322,11 +322,7 @@ export default function App() {
       // panels' own window, which has no menu bar on Windows and Linux; and the ones Linux's menus miss
       const noMenu = isWindows || menuMisses(a) || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
       const id = commandForKey(st.keyMap, new Set(noMenu ? [] : st.menuItems.map(([i]) => i)), a, true);
-      if (!id) {
-        if (!isPluginsKey(a) || Object.values(st.keyMap).some((ks) => ks.some((k) => isPluginsKey(k)))) return;
-        e.preventDefault();
-        return setState({ pluginsOpen: true });
-      }
+      if (!id) return;
       e.preventDefault();
       if (first(id, "key", performance.now())) runCommand(id);
     };

@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 repo=$PWD
+. scripts/official.sh
 newest=2.35      # the newest glibc the packages may ask for: Ubuntu 22.04's
 out=$HOME/PiLight-build  # kept apart from target/: what the VM's own system built doesn't run in the container
 image=pilight-build
@@ -16,6 +17,8 @@ rm -rf "$out/release/bundle"
 podman run --rm --userns=keep-id --security-opt label=disable \
   -v "$repo:$repo" -v "$out:$out" -v "$HOME/.cargo:$HOME/.cargo" -v "$HOME/.rustup:$HOME/.rustup:ro" \
   -v "$HOME/.local/node:$HOME/.local/node:ro" -v "$HOME/.cache/tauri-container:$HOME/.cache/tauri" \
+  -v "$PILIGHT_REGISTRY:$PILIGHT_REGISTRY:ro" -v "$PILIGHT_PLUGIN_KEYS:$PILIGHT_PLUGIN_KEYS:ro" \
+  -e PILIGHT_REGISTRY="$PILIGHT_REGISTRY" -e PILIGHT_PLUGIN_KEYS="$PILIGHT_PLUGIN_KEYS" \
   -e HOME="$HOME" -e PATH="$HOME/.local/node/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin" \
   -e CARGO_TARGET_DIR="$out" -e CARGO_INCREMENTAL=0 -e APPIMAGE_EXTRACT_AND_RUN=1 -w "$repo" "$image" \
   bash -c 'ldd --version | head -1; cargo test --workspace --no-fail-fast || { echo TESTS FAILED; exit 1; }
@@ -34,6 +37,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 dpkg-deb -x "$out"/release/bundle/deb/PiLight_*.deb "$tmp/deb"
 (cd "$tmp" && "$out"/release/bundle/appimage/PiLight_*.AppImage --appimage-extract >/dev/null)
+official_has "$tmp/deb/usr/bin/pilight"
 check "$tmp/deb" "The .deb"
 check "$tmp/squashfs-root" "The AppImage"
 

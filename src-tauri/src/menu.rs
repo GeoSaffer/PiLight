@@ -316,7 +316,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.materialTest", &tr("Material Test…"), None)?)
         .separator()
         // the keys' editor (Customize Shortcuts); Help ▸ Keyboard Shortcuts lists them
-        // (the Plugins window has no item here yet: PLUGINS_KEY in src/lib/shortcuts.ts)
+        .item(&item(app, "tools.plugins", &tr("Plugins…"), Some("CmdOrCtrl+Alt+Shift+P"))?)
         .item(&item(app, "tools.shortcuts", &tr("Keyboard Shortcuts…"), None)?);
     let tools = with_plugins(app, "tools", tools)?.build()?;
 

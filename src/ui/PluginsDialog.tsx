@@ -1,4 +1,4 @@
-// The Plugins window (PLUGINS_KEY in shortcuts.ts opens it; it's on no menu yet): PiLight's list to browse, and the feature plugins installed, each on or off, what it may do and what it last said. One goes in
+// The Plugins window (Tools ▸ Plugins…): PiLight's list to browse, and the feature plugins installed, each on or off, what it may do and what it last said. One goes in
 // after a look at what it asks for. Files can be loaded only in Developer Mode, and only those made for this computer.
 import { useEffect, useState } from "react";
 import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
@@ -140,18 +140,6 @@ export function PluginsDialog() {
                 <button className="btn small" onClick={resumePlugins}>{t("Turn Them On")}</button>
               </div>
             )}
-            <div className="plugin-developer">
-              <Toggle label={t("Developer Mode")} value={st.developer} onChange={setDeveloper} />
-              {st.developer && (
-                <>
-                  <span className="muted-text">{t("For writing and testing plugins. PiLight loads plugin files whose plugin.json lists this computer's ID.")}</span>
-                  <div className="plugin-device">
-                    <span>{t("This computer's ID:")} <code>{st.computer || "—"}</code></span>
-                    {st.computer && <button className="btn small" onClick={() => navigator.clipboard.writeText(st.computer).then(() => toast(t("Copied.")), (e) => toast(String(e), "error"))}>{t("Copy")}</button>}
-                  </div>
-                </>
-              )}
-            </div>
             {!st.plugins.length && <p className="muted-text">{t("No plugins yet.")}</p>}
             {st.plugins.map((p) => {
               const { id, name, description, commands, version } = p.manifest, block = blockedIn(st, p), here = forHere(st, p), update = p.signed !== null ? updateFor(st.list, id, version) : null;
@@ -194,6 +182,18 @@ export function PluginsDialog() {
                 </div>
               );
             })}
+            <div className="plugin-developer">
+              <Toggle label={t("Developer Mode")} value={st.developer} onChange={setDeveloper} />
+              {st.developer && (
+                <>
+                  <span className="muted-text">{t("For writing and testing plugins. PiLight loads plugin files whose plugin.json lists this computer's ID.")}</span>
+                  <div className="plugin-device">
+                    <span>{t("This computer's ID:")} <code>{st.computer || "—"}</code></span>
+                    {st.computer && <button className="btn small" onClick={() => navigator.clipboard.writeText(st.computer).then(() => toast(t("Copied.")), (e) => toast(String(e), "error"))}>{t("Copy")}</button>}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
         <footer>

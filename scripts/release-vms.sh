@@ -22,6 +22,8 @@ files=("dist-win/$exe" "dist-win/$zip" "dist-linux/$deb" "dist-linux/$app")
 gh release view "$tag" >/dev/null || { echo "$tag isn't released yet: npm run release first."; exit 1; }
 
 if [[ "${1:-}" != --check ]]; then
+  # both were built with the plugin registry's part (scripts/official.sh; build-release.sh checks the Linux one itself)
+  ssh pilight-win 'findstr /m /c:"PiLight registry 1" PiLight\target\release\pilight.exe' > /dev/null || { echo "The Windows build has no plugin registry."; exit 1; }
   mkdir -p dist-win dist-linux
   scp -q "pilight-win:PiLight/target/release/bundle/nsis/$exe" dist-win/
   scp -q "pilight-linux:PiLight/target/release/bundle/deb/$deb" "pilight-linux:PiLight/target/release/bundle/appimage/$app" dist-linux/

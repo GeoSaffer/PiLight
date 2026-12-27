@@ -39,9 +39,11 @@ whatsnew=$(awk -v v="### $version" '
 built="$dmg.commit" # the commit the DMG was built from
 build() {
 rm -f "$built"
+. scripts/official.sh
 zsh scripts/sign-mac.sh --check # before the long build
 npx tauri build --target universal-apple-darwin --bundles app
 app="target/universal-apple-darwin/release/bundle/macos/PiLight.app"
+official_has "$app/Contents/MacOS/pilight"
 zsh scripts/sign-mac.sh "$app" "$dmg"
 git rev-parse HEAD > "$built"
 echo "Built $dmg ($(du -h "$dmg" | cut -f1))"

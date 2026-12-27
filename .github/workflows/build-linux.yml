@@ -11,6 +11,10 @@ on:
         description: "Tag, branch or commit to build"
         required: true
         default: main
+      official:
+        description: "For a release: with the plugin registry's part, which isn't open source (needs the repository's secrets)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -43,7 +47,26 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - run: npm ci
       - run: cargo test --workspace --no-fail-fast
-      - run: npx tauri build --bundles deb,appimage
+      - if: ${{ !inputs.official }}
+        run: npx tauri build --bundles deb,appimage
+      # the compiler quotes code in its messages and this log is public, so nothing of it is shown
+      - name: Build for a release
+        if: ${{ inputs.official }}
+        env:
+          REGISTRY_PART: ${{ secrets.REGISTRY_PART }}
+          KEY_PIECE: ${{ secrets.KEY_PIECE }}
+        run: |
+          [ -n "$REGISTRY_PART" ] && [ -n "$KEY_PIECE" ] || { echo "The secrets REGISTRY_PART and KEY_PIECE aren't set."; exit 1; }
+          umask 077
+          mkdir "$RUNNER_TEMP/private"
+          printf %s "$REGISTRY_PART" | base64 -d > "$RUNNER_TEMP/private/registry.rs"
+          printf %s "$KEY_PIECE" | base64 -d > "$RUNNER_TEMP/private/key-piece.json"
+          unset REGISTRY_PART KEY_PIECE
+          export PILIGHT_REGISTRY="$RUNNER_TEMP/private" PILIGHT_PLUGIN_KEYS="$RUNNER_TEMP/private/key-piece.json"
+          . scripts/official.sh
+          npx tauri build --bundles deb,appimage > "$RUNNER_TEMP/private/build.log" 2>&1 || { echo "The build failed. Try it on the Linux VM to see why."; exit 1; }
+          official_has target/release/pilight
+          rm -rf "$RUNNER_TEMP/private"
       # nothing in either package may need a newer C library than Ubuntu 22.04's (as in scripts/linux-vm/build-release.sh)
       - name: Check the packages
         run: |

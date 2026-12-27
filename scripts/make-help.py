@@ -410,7 +410,7 @@ def page(title: str, file: str, body: str, pages, toc, current: str, prev=None, 
 {pager}
   </div></main>
 </div>
-<footer>PiLight is free, now and forever. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
+<footer>PiLight: Freedom to Create. Something missing or wrong here? Use <b>Help ▸ Report a Problem…</b> in PiLight.</footer>
 <script>{SCRIPT}</script>
 </body>
 </html>

@@ -12,6 +12,7 @@ $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $tauri = "$root\src-tauri"
 $exe = "$root\target\release\pilight.exe"
 if (-not (Test-Path $exe)) { "No release build at $exe"; exit 1 }
+if (-not (Select-String -Path $exe -Pattern "PiLight registry 1" -SimpleMatch -Quiet)) { "$exe was built without the plugin registry (scripts/official.sh)"; exit 1 }
 # the Store takes no version that starts with 0, and keeps the fourth number for itself: 1.2.3 is 1.2.3.0
 $v = [version](Get-Content "$tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version
 if ($Store -and $v.Major -eq 0) { "The Store takes PiLight from 1.0.0 on, this is $v"; exit 1 }
