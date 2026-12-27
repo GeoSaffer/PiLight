@@ -792,7 +792,7 @@ The {{tools.apps}} Apps button on the rail opens three built-in tools:
   - **Other barcodes:** Code 128, Code 39, Code 93, Interleaved 2 of 5 for cartons, and Codabar.
 
   Right-click one later and choose **Edit Barcode…** to change it.
-- {{tools.boxMaker}} **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut.
+- {{tools.boxMaker}} **Box Maker**: designs boxes with finger joints, or tabs and slots, ready to cut. Pick the kind of box under **Type**.
   - **Rectangular** boxes can have dividers and a fitted or sliding lid. **Hexagonal** boxes have six equal walls and an
     optional fitted lid; **Across flats** is the distance between two opposite walls.
   - **Curved** boxes have rounded corners and a single wall that bends round them, with rows of cuts that make it

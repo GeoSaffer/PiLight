@@ -5,7 +5,7 @@ import { DEFAULT_HEX, makeHexBox, type HexParams } from "../lib/hexBox";
 import { DEFAULT_CURVED, makeCurvedBox, type CurvedParams, type CutShape } from "../lib/curvedBox";
 import { commit, cutLayerFor, getState, newId, setState, toast, useStore } from "../lib/store";
 import type { Item, Path } from "../lib/types";
-import { Num, PopSelect, Segmented, Toggle, useLengthUnit } from "./fields";
+import { Num, PopSelect, Segmented, Select, Toggle, useLengthUnit } from "./fields";
 import { fmtDimsU, fmtSizeU } from "../lib/units";
 import { CompartmentRow, TopView } from "./Compartments";
 import type { BoxModel } from "./Box3D";
@@ -99,7 +99,9 @@ export function BoxMaker() {
         </header>
         <div className="box-body">
           <div className="box-form">
-            <Segmented<BoxMode>
+            {/* a pulldown, as more types are coming (the user, 2026-12-27) */}
+            <Select<BoxMode>
+              label={t("Type")}
               value={mode}
               options={[["box", t("Rectangular")], ["hex", t("Hexagonal")], ["curved", t("Curved")]]}
               onChange={setMode}
