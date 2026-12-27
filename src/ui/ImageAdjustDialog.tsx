@@ -3,7 +3,7 @@
 // real line interval, so what's shown is what engraves. Changes apply on OK as one undo step.
 import { pixelRatio } from "../lib/uiScale";
 import { t as tr } from "../lib/i18n";
-import { stepNumeric, wheelMult } from "../lib/wheelInputs";
+import { stepNumeric, wheelDir, wheelMult } from "../lib/wheelInputs";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { api } from "../lib/api";
 import { commit, getState, setState, toast, useStore } from "../lib/store";
@@ -243,11 +243,12 @@ function Slider(props: { label: string; value: number; min: number; max: number;
     const el = inputRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (e.deltaY === 0) return;
+      const dir = wheelDir(e);
+      if (!dir) return;
       e.preventDefault();
       e.stopPropagation();
       const p = live.current;
-      const next = stepNumeric(p.value, e.deltaY < 0 ? 1 : -1, p.step, p.min, p.max, wheelMult(e));
+      const next = stepNumeric(p.value, dir, p.step, p.min, p.max, wheelMult(e));
       if (next !== p.value) {
         setText(null);
         p.onChange(next);

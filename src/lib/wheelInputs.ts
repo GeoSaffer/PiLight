@@ -15,6 +15,13 @@ export function wheelMult(e: { shiftKey: boolean; ctrlKey: boolean }): number {
   return e.shiftKey ? 10 : e.ctrlKey ? 5 : 1;
 }
 
+/** Step direction for a wheel event: +1 (scroll up / increase), -1 (scroll down / decrease), or 0.
+ *  Falls back to `deltaX` when `Shift` swaps vertical wheel into horizontal scroll (GTK/WebKit/macOS/Chromium). */
+export function wheelDir(e: { deltaX: number; deltaY: number; shiftKey?: boolean }): 1 | -1 | 0 {
+  const delta = e.deltaY !== 0 ? e.deltaY : e.shiftKey ? e.deltaX : 0;
+  return delta < 0 ? 1 : delta > 0 ? -1 : 0;
+}
+
 /** Step `cur` by `dir * step * mult`, clamped to `[min, max]` and rounded to avoid float noise. */
 export function stepNumeric(
   cur: number,
@@ -40,7 +47,8 @@ export function enableRangeWheel(w: Window): () => void {
   const valueSet = Object.getOwnPropertyDescriptor(Input.prototype, "value")?.set;
 
   const onWheel = (e: WheelEvent) => {
-    if (e.deltaY === 0 || !(e.target instanceof Input) || e.target.type !== "range" || e.target.disabled) return;
+    const dir = wheelDir(e);
+    if (!dir || !(e.target instanceof Input) || e.target.type !== "range" || e.target.disabled) return;
     const el = e.target;
     const min = el.min !== "" ? Number(el.min) : 0;
     const max = el.max !== "" ? Number(el.max) : 100;
@@ -48,7 +56,6 @@ export function enableRangeWheel(w: Window): () => void {
     const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
     const cur = Number(el.value);
     if (!Number.isFinite(cur)) return;
-    const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1;
     const next = stepNumeric(cur, dir, step, Number.isFinite(min) ? min : undefined, Number.isFinite(max) ? max : undefined, wheelMult(e));
     e.preventDefault();
     e.stopPropagation();

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, pickedUnits, speedUnitFor, toDisplay, unitChoices, unitLabel, type SpeedUnit, type Units } from "../lib/units";
 import { setFieldUnit, usePrefs } from "../lib/prefs";
-import { wheelMult } from "../lib/wheelInputs";
+import { wheelDir, wheelMult } from "../lib/wheelInputs";
 import { t } from "../lib/i18n";
 
 interface NumProps {
@@ -150,7 +150,8 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
     const el = inputRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (live.current.props.disabled || e.deltaY === 0) return;
+      const dir = wheelDir(e);
+      if (live.current.props.disabled || !dir) return;
       e.preventDefault();
       e.stopPropagation();
       if (!wheelHold.current) {
@@ -159,7 +160,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
         window.clearTimeout(wheelHold.current.timer);
       }
       wheelHold.current.timer = window.setTimeout(stopWheelHold, 400);
-      nudge(e.deltaY < 0 ? 1 : -1, wheelMult(e));
+      nudge(dir, wheelMult(e));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);

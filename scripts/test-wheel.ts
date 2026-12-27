@@ -1,6 +1,6 @@
 // What scrolling does over the design (src/lib/wheel.ts): npm run -s test-wheel
 import { wheelAction, wheelClicks, type WheelIn } from "../src/lib/wheel";
-import { stepNumeric, wheelMult } from "../src/lib/wheelInputs";
+import { stepNumeric, wheelDir, wheelMult } from "../src/lib/wheelInputs";
 let bad = 0, n = 0;
 const ok = (c: boolean, what: string) => { n++; if (!c) { bad++; console.log("✗ " + what); } };
 const ev = (p: Partial<WheelIn>): WheelIn => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...p });
@@ -36,6 +36,11 @@ ok("pan" in wheelAction({ ...mac(4.000244140625), metaKey: true }, "auto", false
 ok(wheelMult({ shiftKey: false, ctrlKey: false }) === 1, "plain wheel is 1x");
 ok(wheelMult({ shiftKey: false, ctrlKey: true }) === 5, "Ctrl+wheel is 5x");
 ok(wheelMult({ shiftKey: true, ctrlKey: false }) === 10, "Shift+wheel is 10x");
+ok(wheelDir({ deltaX: 0, deltaY: -100, shiftKey: false }) === 1, "wheel up is +1");
+ok(wheelDir({ deltaX: 0, deltaY: 100, shiftKey: false }) === -1, "wheel down is -1");
+ok(wheelDir({ deltaX: -100, deltaY: 0, shiftKey: true }) === 1, "Shift+wheel swapped to negative deltaX is +1");
+ok(wheelDir({ deltaX: 100, deltaY: 0, shiftKey: true }) === -1, "Shift+wheel swapped to positive deltaX is -1");
+ok(wheelDir({ deltaX: -100, deltaY: 0, shiftKey: false }) === 0, "plain horizontal scroll without Shift is ignored");
 ok(stepNumeric(10, 1, 1, 0, 100) === 11, "steps up by 1");
 ok(stepNumeric(10, 1, 1, 0, 100, 5) === 15, "Ctrl steps by 5x");
 ok(stepNumeric(10, -1, 1, 0, 100, 10) === 0, "Shift steps by 10x and clamps to min");
