@@ -1813,6 +1813,21 @@ function check(ok: unknown, what: string) {
     off();
   }
 
+  // arithmetic expressions and relative shorthand in numeric inputs
+  {
+    const { evalNumericExpr } = await import("../src/lib/numericExpr");
+    check(evalNumericExpr("30", 10) === 30, "numericExpr: plain number");
+    check(evalNumericExpr("+30", 30, { allowNegative: false }) === 60, "numericExpr: +30 relative to 30 = 60");
+    check(evalNumericExpr("+ 30", -10, { allowNegative: true }) === 20, "numericExpr: +30 relative on signed field");
+    check(evalNumericExpr("-10", 30, { allowNegative: false }) === 20, "numericExpr: -10 relative on non-negative field");
+    check(evalNumericExpr("-10", 30, { allowNegative: true }) === -10, "numericExpr: -10 stays literal on signed field");
+    check(evalNumericExpr("+-10", 30, { allowNegative: true }) === 20, "numericExpr: +-10 subtracts relative on signed field");
+    check(evalNumericExpr("*2", 30) === 60 && evalNumericExpr("/4", 100) === 25, "numericExpr: * and / relative shorthand");
+    check(evalNumericExpr("30+30", 30) === 60 && evalNumericExpr("10+20*3", 0) === 70 && evalNumericExpr("(10+20)*3", 0) === 90, "numericExpr: operator precedence and parentheses");
+    check(evalNumericExpr("30×2", 0) === 60 && evalNumericExpr("30÷2", 0) === 15 && evalNumericExpr("30−5", 0) === 25, "numericExpr: unicode operators");
+    check(evalNumericExpr("10/0", 30) === null && evalNumericExpr("30+", 30) === null && evalNumericExpr("abc", 30) === null && evalNumericExpr("10 20", 30) === null, "numericExpr: rejects invalid expressions and div-by-zero");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

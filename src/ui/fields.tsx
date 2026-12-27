@@ -5,6 +5,7 @@ import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, pickedUnits, speedUnitFor, toDisplay, unitChoices, unitLabel, type SpeedUnit, type Units } from "../lib/units";
 import { setFieldUnit, usePrefs } from "../lib/prefs";
 import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { evalNumericExpr } from "../lib/numericExpr";
 import { t } from "../lib/i18n";
 
 interface NumProps {
@@ -99,6 +100,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   const fmt = (v: number) => (props.blank != null && v === props.blank ? "" : num(v));
   const [text, setText] = useState(fmt(props.value));
   useEffect(() => setText(fmt(props.value)), [props.value, props.unit]);
+  const allowNegative = props.min == null || props.min < 0;
   const commit = () => {
     // untouched text: don't write back a rounded copy of the value
     if (text === fmt(props.value)) return;
@@ -106,16 +108,16 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
       if (props.value !== props.blank) props.onChange(props.blank);
       return;
     }
-    let v = parseFloat(text);
-    if (isNaN(v)) return setText(fmt(props.value));
+    let v = evalNumericExpr(text, props.value, { allowNegative });
+    if (v === null) return setText(fmt(props.value));
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
+    setText(fmt(props.value));
     if (v !== props.value) props.onChange(v);
-    else setText(fmt(v));
   };
   const typed = (s: string) => {
-    const v = parseFloat(s);
-    if (props.onTyping && !isNaN(v) && v >= (props.min ?? -Infinity) && v <= (props.max ?? Infinity)) props.onTyping(v);
+    const v = evalNumericExpr(s, props.value, { allowNegative });
+    if (props.onTyping && v !== null && v >= (props.min ?? -Infinity) && v <= (props.max ?? Infinity)) props.onTyping(v);
   };
   // the latest text and props, for a held spinner button (its timer outlives the render that started it)
   const live = useRef({ text, props });

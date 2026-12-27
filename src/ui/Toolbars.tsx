@@ -20,6 +20,7 @@ import {
 } from "../lib/toolbars";
 import { inPopList, Num, Toggle } from "./fields";
 import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { evalNumericExpr } from "../lib/numericExpr";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
 import { buttonsFor, getPlugins, hasUpdates, usePlugins } from "../lib/plugins/host";
@@ -445,7 +446,7 @@ function PropsBar() {
             onChange={(e) => setRot(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
-              const v = parseFloat(rot);
+              const v = evalNumericExpr(rot, 0, { allowNegative: true });
               if (v) rotateSelection(-v); // stored y runs down, so negate for counterclockwise
               setRot("0");
             }}
