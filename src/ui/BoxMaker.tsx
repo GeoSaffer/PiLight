@@ -75,7 +75,7 @@ export function BoxMaker() {
   const fits = extentW <= bedW - 10 && extentH <= bedH - 10;
 
   /** The parts' names, and at each edge the part that joins it there, as text on a Tool layer of their own */
-  const namesFor = async (parts: Item[], box: string): Promise<Item[]> => {
+  const namesFor = async (parts: Item[]): Promise<Item[]> => {
     const { textFont: font } = getPrefs(), items: Item[] = [];
     // the same words are only drawn once
     const drawn = new Map<string, { spec: TextSpec; paths: Path[] }>();
@@ -92,12 +92,12 @@ export function BoxMaker() {
           drawn.set(key, d);
         }
         if (!d.paths.length) continue; // a font with no letters for it
-        const it: Item = { kind: "vector", id: newId(), layerId: "", name: `Text “${l.text}”`, paths: d.paths, text: d.spec, groupId: box, innerGroups: [own] };
+        const it: Item = { kind: "vector", id: newId(), layerId: "", name: `Text “${l.text}”`, paths: d.paths, text: d.spec, groupId: own };
         const b = textBox(d.paths), x = l.x + o.x + 10, y = l.y + o.y + 10;
         items.push(rotateAbout(translate(it, x - (b.minX + b.maxX) / 2, y - (b.minY + b.maxY) / 2), x, y, l.turn));
       }
-      // a part and its names stay together when the box is taken apart
-      if (labels.length) parts[i] = { ...parts[i], innerGroups: [own] };
+      // a part and its names are one object; the parts are loose, ready to nest (the user, 2026-12-27)
+      if (labels.length) parts[i] = { ...parts[i], groupId: own };
     }
     return items;
   };
@@ -106,15 +106,14 @@ export function BoxMaker() {
     adding.current = true;
     try {
       // drawn at their real size: the layer's Kerf offset (half the kerf) makes the fit
-      const gid = newId("g");
       const items: Item[] = [];
       for (let i = 0; i < panels.length; i++) {
         const pn = panels[i];
         const o = origins[i];
         const paths: Path[] = pn.paths.map((path) => movePath(path, o.x + 10, o.y + 10));
-        items.push({ kind: "vector", id: newId(), layerId: "", name: `Box – ${pn.name}`, paths, groupId: gid });
+        items.push({ kind: "vector", id: newId(), layerId: "", name: `Box – ${pn.name}`, paths });
       }
-      const words = names ? await namesFor(items, gid) : [];
+      const words = names ? await namesFor(items) : [];
       // only now: the design can have changed while the words were drawn
       const doc = getState().doc, { id: layerId, layers } = cutLayerFor(kerf / 2, "Box"), nameLayer = t("Part names");
       // its output off: with it on, Frame would trace every word

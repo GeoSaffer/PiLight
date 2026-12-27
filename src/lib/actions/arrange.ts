@@ -195,18 +195,23 @@ export function exitGroup() {
   setState({ inGroup: pathTo(doc.items, gid).at(-2) ?? null, selection: doc.items.filter((i) => isIn(i, gid)).map((i) => i.id), nodeSel: [], tool: "select", textEditId: null });
 }
 
+/** Change what's selected together with the rest of its groups: with one layer hidden, or only one layer's objects
+ *  selected, a group would otherwise be torn in two (a box's parts lost their names, the user, 2026-12-27). */
+function updateWhole(f: (it: Item) => Item) {
+  const { doc, selection } = getState(), ids = withGroups(selection), set = new Set(ids);
+  commit({ ...doc, items: doc.items.map((it) => (set.has(it.id) ? f(it) : it)) }, { selection: ids });
+}
+
 export function groupSelection() {
-  const sel = getState().selection;
   // a group counts as one object: grouping a lone group again would only wrap it
   if (objectsOf(selectedItems()).length < 2) return toast(tr("Select two or more objects to group."));
   const gid = newId("g");
-  updateItems(sel, (it) => pushGroup(it, gid));
+  updateWhole((it) => pushGroup(it, gid));
 }
 
 export function ungroupSelection() {
-  const sel = getState().selection;
   // one level at a time: a group inside the group comes back as a group
-  updateItems(sel, (it) => popGroup(it));
+  updateWhole((it) => popGroup(it));
 }
 
 export function distribute(horizontal: boolean) {

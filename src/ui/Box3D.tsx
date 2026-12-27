@@ -7,7 +7,7 @@ import { lying, placesOf, type BoxModel } from "../lib/boxLabels";
 import type { Panel } from "../lib/boxMaker";
 import type { CurvedResult } from "../lib/curvedBox";
 import { t as tr } from "../lib/i18n";
-import { cross, type Place, type PluginBox } from "../lib/plugins/boxes";
+import { cross, toBox, type Bend, type Place, type PluginBox } from "../lib/plugins/boxes";
 import { cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import { pixelRatio } from "../lib/uiScale";
 
@@ -18,12 +18,46 @@ const sizeOf = (m: BoxModel, t: number) => ({ x: 0, y: 0, z: 0, ...(m.kind === "
 /** as a plugin's parts take it up, also those of a lid that's hidden */
 function placed(box: PluginBox, t: number) {
   const all = new THREE.Box3();
-  for (const { w, h, place } of box.panels) if (place) for (const [a, b, c] of [[0, 0, 0], [w, h, t], [w, 0, 0], [0, h, 0], [w, 0, t], [0, h, t], [w, h, 0], [0, 0, t]]) all.expandByPoint(new THREE.Vector3(a, b, c).applyMatrix4(standAt(place)));
+  for (const { w, h, place, paths } of box.panels) if (place?.bends?.length) {
+    const at = toBox(place, t), stops = bendStops(place.bends);
+    for (const x of [...paths[0].pts.map((q) => q.x), ...stops]) if (x >= 0 && x <= w) for (const z of [0, t]) for (const y of [0, h]) all.expandByPoint(new THREE.Vector3(...at(x, y, z)));
+  } else if (place) for (const [a, b, c] of [[0, 0, 0], [w, h, t], [w, 0, 0], [0, h, 0], [w, 0, t], [0, h, t], [w, h, 0], [0, 0, t]]) all.expandByPoint(new THREE.Vector3(a, b, c).applyMatrix4(standAt(place)));
   if (all.isEmpty()) return { w: 1, d: 1, h: 1 };
   const s = all.getSize(new THREE.Vector3());
   return { x: all.min.x, y: all.min.y, z: all.min.z, w: s.x, d: s.y, h: s.z };
 }
 const standAt = ({ at, right, down }: Place) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...right), new THREE.Vector3(...down), new THREE.Vector3(...cross(right, down))).setPosition(...at);
+
+/** Where a bent part is folded in the 3D view: every few degrees */
+const bendStops = (bends: Bend[]) => bends.flatMap(({ from, to, angle }) => { const n = Math.max(1, Math.ceil(Math.abs(angle) / 6)); return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n); });
+/** A flat part bent into its place: its triangles cut at every fold, and each corner put where it goes */
+function bend(flat: THREE.BufferGeometry, place: Place, t: number): THREE.BufferGeometry {
+  const from = flat.index ? flat.toNonIndexed() : flat, pos = from.getAttribute("position"), at = toBox(place, t);
+  type Corner = [number, number, number];
+  let all: Corner[][] = [];
+  for (let i = 0; i < pos.count; i += 3) all.push([0, 1, 2].map((k): Corner => [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)]));
+  for (const x of new Set(bendStops(place.bends!))) {
+    const next: Corner[][] = [];
+    for (const tri of all) {
+      if (tri.every((q) => q[0] <= x + 1e-6) || tri.every((q) => q[0] >= x - 1e-6)) { next.push(tri); continue; }
+      const sides: [Corner[], Corner[]] = [[], []];
+      tri.forEach((a, k) => {
+        const b = tri[(k + 1) % 3], da = a[0] - x, db = b[0] - x;
+        if (da <= 1e-6) sides[0].push(a);
+        if (da >= -1e-6) sides[1].push(a);
+        if (Math.abs(da) > 1e-6 && Math.abs(db) > 1e-6 && da * db < 0) { const f = da / (da - db), c: Corner = [x, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; sides[0].push(c); sides[1].push(c); }
+      });
+      for (const s of sides) for (let k = 2; k < s.length; k++) next.push([s[0], s[k - 1], s[k]]);
+    }
+    all = next;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(all.flat().flatMap((q) => at(...q)), 3));
+  geo.computeVertexNormals();
+  if (from !== flat) from.dispose();
+  flat.dispose();
+  return geo;
+}
 
 /** Every part of the box, standing where it goes. */
 function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
@@ -40,7 +74,21 @@ function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
     shape.holes = holes.map((h) => new THREE.Path(h));
     return new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false });
   };
-  const put = (panel: Panel, place: Place) => { if (lid || !place.lid) add(solid(panel), Math.abs(cross(place.right, place.down)[2]) > 0.7 ? FLAT : WALL).applyMatrix4(standAt(place)); };
+  const drawn = (ends: number[]) => {
+    const lines = new THREE.BufferGeometry();
+    lines.setAttribute("position", new THREE.Float32BufferAttribute(ends, 3));
+    all.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: EDGE })));
+  };
+  const put = (panel: Panel, place: Place) => {
+    if (!lid && place.lid) return;
+    const color = Math.abs(cross(place.right, place.down)[2]) > 0.7 ? FLAT : WALL;
+    if (!place.bends?.length) { add(solid(panel), color).applyMatrix4(standAt(place)); return; }
+    add(bend(solid(panel), place, t), color);
+    // the relief cuts, on both faces
+    const at = toBox(place, t), ends: number[] = [];
+    for (const { closed, pts } of panel.paths) if (!closed) for (const z of [-0.05, t + 0.05]) for (let i = 1; i < pts.length; i++) for (const q of [pts[i - 1], pts[i]]) ends.push(...at(q.x, q.y, z));
+    drawn(ends);
+  };
   if (m.kind !== "curved") {
     const places = placesOf(m, t);
     m.box.panels.forEach((panel, i) => { const at = places[i]; if (at) put(panel, at); });
@@ -58,9 +106,7 @@ function parts(m: BoxModel, t: number, lid: boolean): THREE.Group {
         ends.push(p.x + p.nx * out, p.y + p.ny * out, wallPanel.h - q.y);
       }
     }
-    const lines = new THREE.BufferGeometry();
-    lines.setAttribute("position", new THREE.Float32BufferAttribute(ends, 3));
-    all.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: EDGE })));
+    drawn(ends);
   }
   return all;
 }

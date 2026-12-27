@@ -874,6 +874,12 @@ function check(ok: unknown, what: string) {
     check(now() === "g1:a", "a click on the outer group's part goes up to it");
     setState({ selection: ["e"] });
     check(now() === "null:e", "a click outside leaves the group");
+    // part of a group selected (its other layer hidden, or Shift-click on a layer): Ungroup and Group never tear it in two
+    fresh(); setState({ selection: ["a"] }); A.ungroupSelection();
+    check(path("a") === "" && path("b") === "" && path("c") === "g2" && path("d") === "g2", `Ungroup with part of a group selected takes all of it apart (${["a", "b", "c", "d"].map(path)})`);
+    fresh(); setState({ selection: ["a", "e"] }); A.groupSelection();
+    check(/^[^>]+>g1$/.test(path("a")) && path("b") === path("a") && path("e") === path("a").split(">")[0] && path("c") === `${path("a")}>g2`, "Group with part of a group selected keeps that group whole");
+    fresh();
     // paste, group and ungroup inside
     setState({ selection: ["f", "h"] }); A.copySelection();
     A.enterGroup("g1"); A.pasteClipboard();

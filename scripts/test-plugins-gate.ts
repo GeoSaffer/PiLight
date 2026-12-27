@@ -105,7 +105,7 @@ export default async function (check: Check) {
     const [one] = boxes([{ id: "tray", title: "Tray", fields: [{ type: "number", id: "w", label: "W", value: 5 }] }]);
     check(one.id === "tray" && one.title === "Schale" && one.fields.length === 1, "a type of box is read");
     for (const [b, what] of [[[{ id: "a" }], "no title"], [[{ id: "a", title: "A", fields: [{ type: "button", id: "b", label: "B" }] }], "a button"], [[{ id: "a", title: "A", kerf: 1 }], "a setting there isn't"], [[1, 2].map(() => ({ id: "a", title: "A" })), "one id twice"], [Array.from({ length: 21 }, (_, i) => ({ id: "a" + i, title: "A" })), "too many"]] as const) check(await why(() => boxes(b)), `a box is refused: ${what}`);
-    const { readBox } = await import("../src/lib/plugins/boxes");
+    const { readBox, toBox, toPart } = await import("../src/lib/plugins/boxes");
     const part = { name: "Side", d: "M10 5H50V25H10ZM15 10H20V15H15ZM12 6L14 6" }, r = readBox({ parts: [{ ...part, place: { at: [0, 0, 100], right: [0, 2, 0], down: [0, 0, -1], lid: true } }], outside: [1, 2, 3], notes: ["Glue"] }), p = r.panels[0];
     check(p.w === 40 && p.h === 20 && p.paths.length === 3 && p.paths[0].pts[0].x === 0 && !p.paths[2].closed, "a part starts at its corner, with its outline first");
     check(JSON.stringify(p.place) === '{"at":[0,10,95],"right":[0,1,0],"down":[0,0,-1],"lid":true}' && r.notes[0] === "Glue" && r.outside?.[2] === 3, "and its place goes along");
@@ -113,6 +113,20 @@ export default async function (check: Check) {
     const round = readBox({ parts: [{ name: "Disc", d: "M10 20A10 10 0 1 1 30 20A10 10 0 1 1 10 20Z" }] }).panels[0];
     check(Math.abs(round.w - 20) < 0.01 && round.paths[0].nodes?.every((q) => q.x < 20.01), "curves stay curves where it goes");
     check(readBox({ problem: "Too small" }).problem === "Too small", "or it says what's wrong");
+    {
+      // bent parts: a wall that turns a quarter, one that turns away, and both
+      const bent = (bends: unknown, x = 0) => readBox({ parts: [{ name: "Wall", d: `M${x} 0H${x + 100}V20H${x}Z`, place: { at: [-x, 0, 20], right: [1, 0, 0], down: [0, 0, -1], bends } }] }).panels[0].place!;
+      const near = (a: readonly number[] | null, b: number[]) => !!a && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), l = 20 * Math.PI / 2;
+      const quarter = bent([{ from: 40, to: 40 + l, angle: 90 }]), end = toBox(quarter, 3)(100, 0, 0);
+      check(near(toBox(quarter, 3)(40, 5, 0), [40, 0, 15]) && near(end, [40 + 21.5, 1.5 + 20 + (60 - l), 20]), "a bent part: straight, round and straight on");
+      check(near(toBox(bent([{ from: 40, to: 40 + l, angle: -90 }]), 3)(100, 0, 3), [40 + 21.5, 1.5 - 20 - (60 - l), 20]), "or bent away from its thickness");
+      check(near(toBox(bent([{ from: 47, to: 47 + l, angle: 90 }], 7), 3)(100, 0, 0), end), "bends go along with a part that doesn't start at 0");
+      const wave = bent([{ from: 10, to: 10 + l, angle: 90 }, { from: 50, to: 50 + l, angle: -90 }]);
+      let wrong = 0;
+      for (const p of [quarter, wave]) for (let x = 0.5; x < 100; x += 0.7) for (const z of [0.1, 1.5, 2.9]) if (!near(toPart(p, 3)(toBox(p, 3)(x, 4, z)), [x, 4, z])) wrong++;
+      check(!wrong && !toPart(quarter, 3)([90, 1, 10]), `and back again: ${wrong}`);
+      for (const [b, what] of [[[{ from: 5, to: 5, angle: 90 }], "no length"], [[{ from: 20, to: 30, angle: 9 }, { from: 25, to: 40, angle: 9 }], "over each other"], [[{ from: -5, to: 5, angle: 90 }], "outside the part"], [[{ from: 5, to: 9 }], "no angle"], [[{ from: 5, to: 9, angle: 400 }], "more than once round"], [Array.from({ length: 51 }, (_, i) => ({ from: i, to: i + 1, angle: 1 })), "too many"]] as const) check(await why(async () => bent(b)), `a bend is refused: ${what}`);
+    }
     for (const [b, what] of [[{}, "no parts"], [{ parts: [{ name: "A", d: "M0 0L5 5" }] }, "no outline"], [{ parts: [{ ...part, place: { at: [0, 0] } }] }, "half a place"], [{ parts: [{ ...part, place: { at: [0, 0, 0], right: [1, 0, 0], down: [1, 1, 0] } }] }, "a crooked place"], [{ parts: [{ ...part, place: { at: [0, 0, 0], right: [0, 0, 0] } }] }, "no direction"], [{ parts: [part], kerf: 1 }, "something there isn't"], [{ parts: Array(201).fill(part) }, "too many parts"], [{ parts: [part], outside: [1, 2, "x"] }, "a size that's no number"]] as const) check(await why(() => readBox(b)), `parts are refused: ${what}`);
   }
 

@@ -15,7 +15,7 @@ import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields
 import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndNameText } from "../lib/library";
 import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
-import { fitsLayer } from "../lib/actions";
+import { fitsLayer, withGroups } from "../lib/actions";
 import { api } from "../lib/api";
 import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
@@ -260,10 +260,10 @@ export function LayersPanel() {
         hint={r.hint ?? (r.max !== undefined && sourceFirst ? t("This laser takes {min}–{max} kHz", { min: r.min ?? 1, max: r.max }) : undefined)} />
     );
   };
-  // hiding / locking a layer also lets go of anything selected on it
+  // hiding / locking a layer also lets go of anything selected on it, but not of half a group: it stays one object
   const setLayerFlag = (id: string, p: Partial<Layer>) => {
     updateLayer(id, p);
-    if (p.hidden || p.locked) setState({ selection: getState().selection.filter((sid) => getState().doc.items.find((i) => i.id === sid)?.layerId !== id) });
+    if (p.hidden || p.locked) setState({ selection: withGroups(getState().selection.filter((sid) => getState().doc.items.find((i) => i.id === sid)?.layerId !== id)) });
   };
 
   const lastSubs = runLastSubs(layers);

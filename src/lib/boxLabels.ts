@@ -4,7 +4,7 @@
 import type { Panel, RectBoxResult } from "./boxMaker";
 import type { CurvedResult } from "./curvedBox";
 import { hexCorners, type HexResult } from "./hexBox";
-import { cross, type Place, type PluginBox, type Vec } from "./plugins/boxes";
+import { toBox, toPart, type Place, type PluginBox, type Vec } from "./plugins/boxes";
 import type { Pt } from "./types";
 
 export type BoxModel = { kind: "box"; box: RectBoxResult } | { kind: "hex"; box: HexResult } | { kind: "curved"; box: CurvedResult } | { kind: "plugin"; box: PluginBox };
@@ -30,16 +30,15 @@ export function placesOf(m: BoxModel, t: number): (Place | null)[] {
 /** Words on a part: their middle in the part's drawing, how far they're turned (degrees), and the room they have */
 export interface BoxLabel { text: string; x: number; y: number; turn: number; size: number; room: number }
 
-const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const inside = (pts: Pt[], x: number, y: number) => {
   let odd = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) if (pts[i].y > y !== pts[j].y > y && x < ((pts[j].x - pts[i].x) * (y - pts[i].y)) / (pts[j].y - pts[i].y) + pts[i].x) odd = !odd;
   return odd;
 };
 function within(p: Panel, place: Place, t: number, q: Vec): boolean {
-  const r = q.map((v, i) => v - place.at[i]) as Vec, z = dot(r, cross(place.right, place.down));
-  if (z <= 0 || z >= t) return false;
-  const x = dot(r, place.right), y = dot(r, place.down);
+  const at = toPart(place, t)(q);
+  if (!at) return false;
+  const [x, y] = at;
   return x > 0 && y > 0 && x < p.w && y < p.h && p.paths.reduce((odd, { closed, pts }) => (closed && inside(pts, x, y) ? !odd : odd), false);
 }
 
@@ -65,7 +64,7 @@ export function boxLabels(m: BoxModel, t: number): BoxLabel[][] {
     const out: BoxLabel[] = [{ text: p.name, x: p.w / 2, y: p.h / 2, turn: 0, size, room: p.w * 0.6 }];
     // no room for a name at each edge and one between them
     if (!place || Math.min(p.w, p.h) < 2 * (t + GAP + small) + size + 2 * GAP) return out;
-    const corners = sides(p), normal = cross(place.right, place.down);
+    const corners = sides(p), inBox = toBox(place, t);
     corners.forEach((a, k) => {
       const b = corners[(k + 1) % corners.length], long = Math.hypot(b.x - a.x, b.y - a.y);
       if (long < 0.2 * Math.max(p.w, p.h)) return;
@@ -75,15 +74,17 @@ export function boxLabels(m: BoxModel, t: number): BoxLabel[][] {
       for (let s = 0; s < SAMPLES; s++) {
         // not the corners, where a third part can be
         const l = t + ((s + 0.5) / SAMPLES) * (long - 2 * t), x = a.x + ux * l + nx * t * 0.5, y = a.y + uy * l + ny * t * 0.5;
-        const q = place.at.map((v, j) => v + place.right[j] * x + place.down[j] * y + normal[j] * t * 0.5) as Vec;
+        const q = inBox(x, y, t * 0.5);
         panels.forEach((o, j) => { if (j !== i && places[j] && within(o, places[j]!, t, q)) n.set(j, (n.get(j) ?? 0) + 1); });
       }
       const [joined, times] = [...n].sort((x, y) => y[1] - x[1])[0] ?? [-1, 0];
       if (times < SAMPLES * 0.05) return;
       const off = t + GAP + small / 2;
+      const x = a.x + (ux * long) / 2 + nx * off, y = a.y + (uy * long) / 2 + ny * off;
+      if (!inside(p.paths[0].pts, x, y)) return; // across a notch, as at the top of a heart
       let turn = (Math.atan2(uy, ux) * 180) / Math.PI;
       if (turn > 90.01) turn -= 180; else if (turn < -89.99) turn += 180;
-      out.push({ text: panels[joined].name, x: a.x + (ux * long) / 2 + nx * off, y: a.y + (uy * long) / 2 + ny * off, turn, size: small, room: long * 0.6 - 2 * t });
+      out.push({ text: panels[joined].name, x, y, turn, size: small, room: long * 0.6 - 2 * t });
     });
     return out;
   });
