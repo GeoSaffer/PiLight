@@ -1813,6 +1813,36 @@ function check(ok: unknown, what: string) {
     off();
   }
 
+  // Undo / Redo includes selection & deselection changes without marking the document dirty
+  {
+    const St = await import("../src/lib/store");
+    const box = (id: string) => ({ kind: "vector", id, layerId: "L1", name: id, paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }] }) as any;
+    St.resetHistory();
+    St.setState({ doc: { ...St.getState().doc, layers, items: [box("s1"), box("s2"), box("s3")] }, selection: [], dirty: false });
+    St.selectItems(["s1"]);
+    St.selectItems(["s1", "s2"]);
+    St.selectItems(["s1", "s2", "s3"]);
+    St.selectItems([]); // accidental deselect
+    check(!St.getState().dirty, "selection changes alone do not mark project dirty");
+    St.undo();
+    check(St.getState().selection.join() === "s1,s2,s3", "Undo restores accidentally deselected items");
+    St.undo();
+    check(St.getState().selection.join() === "s1,s2", "Undo steps back through incremental selections");
+    St.redo();
+    check(St.getState().selection.join() === "s1,s2,s3", "Redo reapplies selection");
+    St.selectItems(["s3", "s2", "s1"]); // same set in different order → no duplicate undo step
+    St.undo();
+    check(St.getState().selection.join() === "s1,s2", "same selection in another order does not add a duplicate step");
+    // Combined with a document edit: Undo restores both doc and selection
+    const beforeDoc = St.getState().doc;
+    St.commit({ ...beforeDoc, items: beforeDoc.items.filter((i) => i.id !== "s2") }, { selection: [] });
+    check(St.getState().doc.items.length === 2 && St.getState().selection.length === 0, "edit commits new doc and selection");
+    St.undo();
+    check(St.getState().doc === beforeDoc && St.getState().selection.join() === "s1,s2", "Undo restores both previous doc and previous selection");
+    St.redo();
+    check(St.getState().doc.items.length === 2 && St.getState().selection.length === 0, "Redo restores both edited doc and post-edit selection");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

@@ -525,11 +525,41 @@ export function useDragOffset(): { dx: number; dy: number } | null {
 
 // ---------------------------------------------------------------- history
 
-const undoStack: Doc[] = [];
-const redoStack: Doc[] = [];
+interface HistoryEntry {
+  doc: Doc;
+  selection: string[];
+  inGroup: string | null;
+}
 
-/** The document before a run of changes that should undo as one (a held spinner button), or null. */
-let heldDoc: Doc | null = null;
+const undoStack: HistoryEntry[] = [];
+const redoStack: HistoryEntry[] = [];
+
+/** The snapshot before a run of changes that should undo as one (a held spinner button), or null. */
+let heldEntry: HistoryEntry | null = null;
+
+function sameSelection(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  if (a.every((id, i) => id === b[i])) return true;
+  const set = new Set(a);
+  return b.every((id) => set.has(id));
+}
+
+function pushEntry(entry: HistoryEntry) {
+  undoStack.push(entry);
+  if (undoStack.length > 200) undoStack.shift();
+  redoStack.length = 0;
+}
+
+/** Change the selection and record the previous selection on the undo stack (without marking the project dirty). */
+export function selectItems(selection: string[], extra: Partial<AppState> = {}, beforeSel?: string[], beforeInGroup?: string | null) {
+  const prevSel = beforeSel ?? state.selection;
+  const prevGroup = beforeInGroup !== undefined ? beforeInGroup : state.inGroup;
+  const nextGroup = extra.inGroup !== undefined ? extra.inGroup : state.inGroup;
+  if (!heldEntry && (!sameSelection(prevSel, selection) || prevGroup !== nextGroup)) {
+    pushEntry({ doc: state.doc, selection: prevSel, inGroup: prevGroup });
+  }
+  setState({ selection, ...extra });
+}
 
 /** Replace the document, recording undo history. */
 export function commit(doc: Doc, extra: Partial<AppState> = {}) {
@@ -541,22 +571,22 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
     const path = pathTo(state.doc.items, inside);
     doc = { ...doc, items: doc.items.map((it) => (had.has(it.id) || isIn(it, inside) ? it : putIn(it, path))) };
   }
-  if (!heldDoc) {
-    undoStack.push(state.doc);
-    if (undoStack.length > 200) undoStack.shift();
+  if (!heldEntry) {
+    pushEntry({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  } else {
+    redoStack.length = 0;
   }
-  redoStack.length = 0;
   setState({ doc, dirty: true, ...extra });
 }
 
 /** Make every commit until the returned function is called one undo step (a spinner button held down). */
 export function holdHistory(): () => void {
-  if (heldDoc) return () => {};
-  heldDoc = state.doc;
+  if (heldEntry) return () => {};
+  heldEntry = { doc: state.doc, selection: state.selection, inGroup: state.inGroup };
   return () => {
-    const before = heldDoc;
-    heldDoc = null;
-    if (before && before !== state.doc) {
+    const before = heldEntry;
+    heldEntry = null;
+    if (before && (before.doc !== state.doc || !sameSelection(before.selection, state.selection))) {
       undoStack.push(before);
       if (undoStack.length > 200) undoStack.shift();
     }
@@ -570,43 +600,55 @@ export function preview(doc: Doc) {
 
 /** Push the doc as it was before a live drag began. */
 export function pushHistory(before: Doc) {
-  undoStack.push(before);
-  redoStack.length = 0;
+  pushEntry({ doc: before, selection: state.selection, inGroup: state.inGroup });
   setState({ dirty: true });
 }
 
+function restoreEntry(e: HistoryEntry) {
+  const validSel = e.selection.filter((id) => e.doc.items.some((i) => i.id === id));
+  const validGroup = e.inGroup && pathTo(e.doc.items, e.inGroup).length ? e.inGroup : null;
+  setState({ doc: e.doc, selection: validSel, inGroup: validGroup });
+}
+
 export function undo() {
-  const d = undoStack.pop();
-  if (!d) return;
-  redoStack.push(state.doc);
-  const sp = spreads.get(state.doc);
-  if (sp?.before === d) takeSpread(sp);
-  setState({ doc: d, selection: state.selection.filter((id) => d.items.some((i) => i.id === id)) });
+  const e = undoStack.pop();
+  if (!e) return;
+  redoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  if (e.doc !== state.doc) {
+    const sp = spreads.get(state.doc);
+    if (sp?.before === e.doc) takeSpread(sp);
+  }
+  restoreEntry(e);
 }
 
 /** Make everything since the design was `first` one undo step: what a plugin's button did in several goes. */
 export function joinUndo(first: Doc) {
-  const at = undoStack.lastIndexOf(first);
+  let at = -1;
+  for (let i = undoStack.length - 1; i >= 0; i--) {
+    if (undoStack[i].doc === first) { at = i; break; }
+  }
   if (at >= 0) undoStack.length = at + 1;
 }
 
 /** Undo until the design is this one again. False: that's no longer possible, and nothing was undone. */
 export function undoTo(doc: Doc): boolean {
-  if (!undoStack.includes(doc)) return false;
+  if (!undoStack.some((e) => e.doc === doc)) return false;
   while (state.doc !== doc) undo();
   return true;
 }
 
 export function redo() {
-  const d = redoStack.pop();
-  if (!d) return;
-  undoStack.push(state.doc);
-  const sp = spreads.get(d);
-  if (sp?.before === state.doc && sp.taken.length) {
-    insertPages(sp.taken);
-    sp.taken = [];
+  const e = redoStack.pop();
+  if (!e) return;
+  undoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  if (e.doc !== state.doc) {
+    const sp = spreads.get(e.doc);
+    if (sp?.before === state.doc && sp.taken.length) {
+      insertPages(sp.taken);
+      sp.taken = [];
+    }
   }
-  setState({ doc: d });
+  restoreEntry(e);
 }
 
 export function resetHistory() {
@@ -619,7 +661,7 @@ export function resetHistory() {
 // Each page is a design of its own (shapes, layers and their settings, undo
 // history). Only the page being edited is in `doc`; switching stores it back.
 
-const histories = new Map<string, { u: Doc[]; r: Doc[] }>();
+const histories = new Map<string, { u: HistoryEntry[]; r: HistoryEntry[] }>();
 let pageSeq = 1;
 export const newPageId = () => `page${Date.now().toString(36)}${(pageSeq++).toString(36)}`;
 

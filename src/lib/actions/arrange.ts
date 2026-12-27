@@ -6,7 +6,7 @@ import { api } from "../api";
 import { t } from "../i18n";
 import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
 import { anchorPoint } from "../anchor";
-import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectedItems, setState, toast, updateItems } from "../store";
+import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectItems, selectedItems, setState, toast, updateItems } from "../store";
 import { isPathText } from "../pathText";
 import { takeTextOffPath } from "./text";
 import { alongPathPlacements, type AlongPath } from "../textPath";
@@ -229,14 +229,14 @@ export function selectedGroup(): string | null {
 /** Edit inside a group: its parts are picked and changed one by one. `part`: what was double-clicked, to select. */
 export function enterGroup(gid = selectedGroup(), part?: string) {
   if (!gid) return toast(t("Select one group to enter it."));
-  setState({ inGroup: gid, selection: part ? withGroups([part], getState().doc.items, gid) : [], nodeSel: [], tool: "select", view: "design" });
+  selectItems(part ? withGroups([part], getState().doc.items, gid) : [], { inGroup: gid, nodeSel: [], tool: "select", view: "design" });
 }
 
 /** Back out of the group being edited, one level, with that group selected. */
 export function exitGroup() {
   const { inGroup: gid, doc } = getState();
   if (!gid) return toast(t("You aren't editing inside a group."));
-  setState({ inGroup: pathTo(doc.items, gid).at(-2) ?? null, selection: doc.items.filter((i) => isIn(i, gid)).map((i) => i.id), nodeSel: [], tool: "select", textEditId: null });
+  selectItems(doc.items.filter((i) => isIn(i, gid)).map((i) => i.id), { inGroup: pathTo(doc.items, gid).at(-2) ?? null, nodeSel: [], tool: "select", textEditId: null });
 }
 
 /** Change what's selected together with the rest of its groups: with one layer hidden, or only one layer's objects

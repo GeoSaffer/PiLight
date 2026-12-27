@@ -31,7 +31,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setCanvasInteracting, setDragOffset, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, selectItems, setCanvasInteracting, setDragOffset, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
 import { headOnDesign, jobOrigin } from "../lib/frame";
 import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
@@ -60,7 +60,7 @@ type Drag =
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
   | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[]; snap?: { xs: SnapLines["x"]; ys: SnapLines["y"] } }
   | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
-  | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
+  | { kind: "marquee"; start: Pt; cur: Pt; add: boolean; beforeSel: string[] }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
   | { kind: "rotate"; center: Pt; a0: number; before: Doc; ids: string[]; deg: number }
   | { kind: "nodeMove"; start: Pt; before: Doc; id: string; keys: string[]; moved: boolean; anchor: Pt }
@@ -1415,7 +1415,7 @@ export function DesignCanvas() {
   const onNodeDown = (e: React.PointerEvent, p: Pt) => {
     if (!editItem) {
       const hit = pickAt(p, (it) => it.kind === "vector" && !unitOf(it, inGroup));
-      setState({ selection: hit ? [hit.id] : [], nodeSel: [] });
+      selectItems(hit ? [hit.id] : [], { nodeSel: [] });
       return;
     }
     // Delete nodes and Scissors: one click each; a click on another shape moves on to that one
@@ -1425,7 +1425,7 @@ export function DesignCanvas() {
       if (k) return deleteNodeAt(k);
       if (sg) return cutSegmentAt(sg.pi, sg.seg);
       const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !unitOf(it, inGroup));
-      if (other) setState({ selection: [other.id], nodeSel: [] });
+      if (other) selectItems([other.id], { nodeSel: [] });
       return;
     }
     const h = handleHit(p);
@@ -1602,7 +1602,7 @@ export function DesignCanvas() {
       const unit = withGroups([hit.id], doc.items, level);
       if (e.shiftKey) ids = sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...new Set([...withGroups(sel, doc.items, level), ...unit])];
       else if (!sel.includes(hit.id)) ids = unit;
-      setState({ inGroup: level, selection: ids, activeLayerId: hit.layerId });
+      selectItems(ids, { inGroup: level, activeLayerId: hit.layerId });
       if (packed) return;
       // several selected, as after Ungroup: dragging moves them all, a plain click picks the one clicked (issue 85)
       const pick = !e.shiftKey && sel.includes(hit.id) && unit.length < sel.length ? unit : undefined;
@@ -1615,7 +1615,7 @@ export function DesignCanvas() {
         drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false };
         return;
       }
-      drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey };
+      drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey, beforeSel: sel };
       if (!e.shiftKey) setState({ selection: [] });
     }
   };
@@ -1802,19 +1802,19 @@ export function DesignCanvas() {
         force((n) => n + 1);
       } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
     }
-    if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
+    if (d.kind === "move" && !d.moved && d.pick) selectItems(d.pick);
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "guide") {
       const now = getState().doc, next = d.moved ? placeGuide(now, d.axis, d.i, d.at) : now;
       if (next !== now) commit(next);
-      if (!d.moved) setState({ selection: [] }); // a click on nothing
+      if (!d.moved) selectItems([]); // a click on nothing
       force((n) => n + 1);
     }
     if (d.kind === "ink") finishInk(d.pts);
     if (d.kind === "plugin") { dropTool(d.tool, d); force((n) => n + 1); }
     if (d.kind === "erase") finishErase(d.pts);
     if (d.kind === "nodeMarquee" && d.other && Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y) * view.scale < 4) {
-      setState({ selection: [d.other], nodeSel: [] });
+      selectItems([d.other], { nodeSel: [] });
     } else if (d.kind === "nodeMarquee" && editItem) {
       const x0 = Math.min(d.start.x, d.cur.x), x1 = Math.max(d.start.x, d.cur.x);
       const y0 = Math.min(d.start.y, d.cur.y), y1 = Math.max(d.start.y, d.cur.y);
@@ -1837,7 +1837,10 @@ export function DesignCanvas() {
           const b = itemBox(it); return b.minX >= x0 && b.maxX <= x1 && b.minY >= y0 && b.maxY <= y1;
         }).map((i) => i.id);
         const grouped = withGroups(inside);
-        setState({ selection: d.add ? [...new Set([...sel, ...grouped])] : grouped });
+        selectItems(d.add ? [...new Set([...d.beforeSel, ...grouped])] : grouped, {}, d.beforeSel);
+      } else if (!d.add && d.beforeSel.length) {
+        // plain click on empty canvas: record the deselection so Undo brings the selection back
+        selectItems([], {}, d.beforeSel);
       }
       force((n) => n + 1);
     }
@@ -2007,6 +2010,7 @@ export function DesignCanvas() {
         if (nodeMode) setState({ tool: "select", nodeSel: [] });
         // editing inside a group: the first Esc deselects, the next leaves the group
         else if (getState().inGroup && getState().tool === "select" && !getState().selection.length) exitGroup();
+        else if (getState().selection.length) selectItems([], { tool: "select" });
         else setState({ selection: [], tool: "select" });
         force((n) => n + 1);
       }

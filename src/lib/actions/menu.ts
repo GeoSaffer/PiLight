@@ -3,7 +3,7 @@ import { clearRecent, recentFiles } from "../recent";
 import { activeDoc } from "../panelsWindow";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { closePane, getLayout, paneInfo, placeOf, setDetached, showPane, type PaneId } from "../dock";
-import { pickable, getState, redo, setState, toast, undo, type Tool } from "../store";
+import { pickable, getState, redo, selectItems, setState, toast, undo, type Tool } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { isIn } from "../groups";
 import { t } from "../i18n";
@@ -94,7 +94,7 @@ export function handleMenu(id: string) {
         return;
       }
       const inside = getState().inGroup; // editing inside a group: what's in it
-      setState({ selection: getState().doc.items.filter((i) => pickable(i) && (!inside || isIn(i, inside))).map((i) => i.id) });
+      selectItems(getState().doc.items.filter((i) => pickable(i) && (!inside || isIn(i, inside))).map((i) => i.id));
     },
     "arrange.flipH": () => flip(true),
     "arrange.flipV": () => flip(false),
