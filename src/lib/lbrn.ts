@@ -7,6 +7,7 @@
 // comes out the way LightBurn showed it, measured from LightBurn's origin; lbrnPlace puts it on the bed.
 import { ellipseNodes, filletNodes, flattenNodes } from "./bezier";
 import { modePatch, tubePowersOf } from "./layerMode";
+import { qtFont, type LbText } from "./lbText";
 import type { BarcodeSpec, BarKind, CurveNode, Dither, Layer, Path, Pt, SubLayer } from "./types";
 
 // ---------------------------------------------------------------- XML
@@ -317,7 +318,11 @@ function readCut(e: XEl): LbLayer {
 
 // ---------------------------------------------------------------- shapes
 
-export type LbVector = { kind: "vector"; cut: number; name: string; paths: Path[]; group?: number };
+export type LbVector = {
+  kind: "vector"; cut: number; name: string; paths: Path[]; group?: number;
+  /** a text's settings (null: they couldn't be read); `paths` are the outlines LightBurn saved with it */
+  text?: LbText | null;
+};
 export type LbImage = {
   kind: "image"; cut: number; name: string; group?: number;
   /** base64 picture, and its type */
@@ -353,8 +358,8 @@ export interface LbProject {
   /** LightBurn's axes ran the other way (see the top of this file) */
   mirrorX: boolean;
   mirrorY: boolean;
-  /** texts read (as the outlines LightBurn saved with them) */
-  texts: number;
+  /** texts that stay LightBurn's outlines (filled as they're placed) */
+  outlined: string[];
   /** the project's page names (LightBurn 2.2; one page before that), and the one it was saved on */
   pages: string[];
   currentPage: number;
@@ -373,7 +378,7 @@ export function parseLbrn(text: string): LbProject {
   const skipped: Record<string, number> = {};
   /** `what`: "barcode" / "picture{s} with no data saved" ({s} marks where the plural goes) */
   const skip = (what: string) => (skipped[what] = (skipped[what] ?? 0) + 1);
-  let groups = 0, texts = 0;
+  let groups = 0;
   const mirrorX = bool(proj.attrs.MirrorX, false), mirrorY = bool(proj.attrs.MirrorY, false);
   // LightBurn → screen: flip Y unless it already ran down, X if it ran leftward
   const screen: M = [mirrorX ? -1 : 1, 0, 0, mirrorY ? 1 : -1, 0, 0];
@@ -408,9 +413,18 @@ export function parseLbrn(text: string): LbProject {
         const bp = kid(e, "BackupPath");
         const label = (e.attrs.Str ?? "Text").replace(/\s+/g, " ").trim() || "Text";
         if (!bp) return skip("text{s} with no outlines saved");
-        texts++;
         // the saved outlines carry their own XForm, within the text's group (not the text's own XForm)
-        return vec(label, pathShape(bp, sh), mul(parent, xformOf(bp)));
+        const mm = mul(parent, xformOf(bp)), had = items.length;
+        vec(label, pathShape(bp, sh), mm);
+        // its settings too: lightburn.ts keeps it as text if PiLight draws the same from them (lbText.ts)
+        const it = items[had], font = qtFont(e.attrs.Font ?? "");
+        if (it?.kind === "vector")
+          it.text = !font ? null : {
+            content: (e.attrs.Str ?? "").replace(/\r\n?/g, "\n"), ...font, height: num(e.attrs.H, 0),
+            align: (["left", "center", "right"] as const)[num(e.attrs.Ah, 0)] ?? "left", spaced: num(e.attrs.LS, 0) !== 0,
+            m: [mm[0], mm[1], -mm[2], -mm[3]],
+          };
+        return;
       }
       case "Bitmap": {
         const data = (e.attrs.Data ?? "").replace(/\s+/g, "");
@@ -470,7 +484,7 @@ export function parseLbrn(text: string): LbProject {
     const w = what.includes("{s}") ? what : `${what}{s}`;
     return `${n} ${w.replace("{s}", n > 1 ? "s" : "")} skipped`;
   });
-  return { layers, items, warnings, mirrorX, mirrorY, texts, pages, currentPage };
+  return { layers, items, warnings, mirrorX, mirrorY, outlined: [], pages, currentPage };
 }
 
 /** Bounding box of what was read (PiLight coordinates). */

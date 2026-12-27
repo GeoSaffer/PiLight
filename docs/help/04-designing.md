@@ -705,8 +705,9 @@ Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too).
 become **Tool** layers, which the laser never runs. Shapes, pictures and groups keep
 their places. A line layer with a kerf offset comes in as a **Cut** layer with the same number. A 3D sliced
 picture's cleanup comes in as a Fill sub-layer that cleans after the same number of slices; where it was switched off,
-so is the sub-layer. Text comes in as the outlines LightBurn saved with it, so it can't be retyped. Text with no saved
-outlines is skipped. Barcodes come in as PiLight barcodes you can still edit, at the same size and place; a turned one
+so is the sub-layer. Text can still be typed in and put on a path, if its font is
+on this computer. Without the font, or when it's bent or on a path in LightBurn, it comes in as the outlines LightBurn
+saved, so it can't be retyped. Text with no saved outlines is skipped. Barcodes come in as PiLight barcodes you can still edit, at the same size and place; a turned one
 comes in as outlines, and types PiLight doesn't make (Aztec or PDF417, say) are skipped. PiLight tells you what it
 skipped. If the design doesn't fit your work area where it was, it's centered.
 

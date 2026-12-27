@@ -1113,6 +1113,50 @@ function check(ok: unknown, what: string) {
     check(pg.pages.join() === "Front,Back" && pg.currentPage === 1 && pg.items.map((i) => `${i.page ?? 0}${i.name}`).join() === "0Rectangle,1Circle", "LightBurn pages stay pages, with their names (not one group)");
   }
 
+  // LightBurn's text stays text when PiLight draws the same outlines from its settings (the user, 2026-12-27)
+  {
+    const { lbTextSpec, qtFont } = await import("../src/lib/lbText");
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    type S = import("../src/lib/types").TextSpec;
+    // a make-believe font: each letter a block as wide and high as its character says
+    const wideOf = (ch: string) => 0.3 + (ch.charCodeAt(0) % 7) / 10, highOf = (ch: string) => 0.5 + (ch.charCodeAt(0) % 5) / 10;
+    const draw = async (s: S) => {
+      const rows = s.content.split("\n"), gap = s.letterSpacing ?? 0;
+      const len = (r: string) => Array.from(r).reduce((n, ch) => n + wideOf(ch) * s.size + gap, -gap), most = Math.max(...rows.map(len));
+      return rows.flatMap((r, i) => {
+        let x = s.align === "center" ? (most - len(r)) / 2 : s.align === "right" ? most - len(r) : 0;
+        return Array.from(r).map((ch) => {
+          const w = wideOf(ch) * s.size * 0.9, y = (i * (s.lineSpacing ?? 1.2) + 1) * s.size, t = y - highOf(ch) * s.size, x0 = x;
+          x += wideOf(ch) * s.size + gap;
+          return { closed: true, pts: [{ x: x0, y: t }, { x: x0 + w, y: t }, { x: x0 + w, y }, { x: x0, y }] };
+        });
+      });
+    };
+    const put = (ps: { closed: boolean; pts: { x: number; y: number }[] }[], [a, b, c, d]: number[]) => ps.map((p) => ({ ...p, pts: p.pts.map((q) => ({ x: a * q.x + c * q.y + 40, y: b * q.x + d * q.y - 7 })) }));
+    const plain = { font: "F", bold: false, italic: false, height: 10, align: "center" as const, spaced: false };
+    const as = async (s: Partial<S> & { content: string }, m: [number, number, number, number], more = {}) =>
+      lbTextSpec({ ...plain, content: s.content, m, ...more }, put(await draw({ font: "F", size: 10, bold: false, italic: false, align: "center", ...s }), m), draw);
+    const same = (v: number | undefined, w: number) => v !== undefined && Math.abs(v - w) < 0.02;
+    const one = await as({ content: "Hello you" }, [1, 0, 0, 1]);
+    check(one?.size === 10 && !one.skew && !one.rotation && !one.lineSpacing && one.content === "Hello you", "a plain LightBurn text comes in as text");
+    const lean = await as({ content: "Hello" }, [1, 0, -0.64, 1]);
+    check(!!lean?.skew && same(lean.skew[2], -0.64) && same(lean.skew[0], 1) && lean.size === 10, "a skewed one keeps its skew");
+    const turned = await as({ content: "Hello" }, [0, 2, -2, 0]);
+    check(turned?.size === 20 && turned.rotation === 90 && !turned.skew, "a turned one its angle, and its real size");
+    const back = await as({ content: "Hello" }, [-1, 0, 0, 1]);
+    check(!!back?.skew && back.skew[3] === -1 && Math.abs(back.rotation ?? 0) === 180, "a mirrored one stays mirrored");
+    const more = await as({ content: "Hello\nto you all", lineSpacing: 1.5 }, [1, 0, 0, 1]);
+    check(same(more?.lineSpacing, 1.5) && more?.size === 10, "several lines keep the room between them");
+    const loose = await as({ content: "Hello", letterSpacing: 2 }, [2, 0, 0, 2], { spaced: true });
+    check(same(loose?.letterSpacing, 4) && loose?.size === 20, "and letters the room between them");
+    const other = lbTextSpec({ ...plain, content: "Hello", m: [1, 0, 0, 1] }, put(await draw({ font: "F", size: 10, bold: false, italic: false, content: "Jumpy" }), [1, 0, 0, 1]), draw);
+    check((await other) === null, "outlines that aren't those words stay outlines");
+    check(qtFont("Arial,-1,100,5,75,1,0,0,0,0")?.bold === true && qtFont("Arial,-1,100,5,50,0,0,0,0,0")?.bold === false && qtFont("Arial,-1,4096,5,400,0,0,0,0,0")?.bold === false && qtFont("Arial,-1,4096,5,700,1,0,0,0,0")?.italic === true && qtFont("") === null, "bold and italic, in old and new LightBurn files");
+    const it = parseLbrn(`<LightBurnProject><Shape Type="Text" CutIndex="0" Font="Arial,-1,4096,5,400,0,0,0,0,0" Str="A&#10;b" H="25" LS="0" Ah="1" HasBackupPath="1"><BackupPath Type="Path"><XForm>1 0 0.5 1 10 10</XForm><VertList>V0 0V9 0V9 9</VertList><PrimList>L0 1L1 2L2 0</PrimList></BackupPath><XForm>1 0 0.5 1 10 10</XForm></Shape></LightBurnProject>`).items[0];
+    const tx = it.kind === "vector" ? it.text : null;
+    check(tx?.content === "A\nb" && tx.height === 25 && tx.align === "center" && tx.m.join() === "1,0,-0.5,1", "a LightBurn text's words and settings are read");
+  }
+
   // LightBurn's Offset Fill is a fill, with its line interval (PiLight#194)
   {
     const { parseLbrn } = await import("../src/lib/lbrn");

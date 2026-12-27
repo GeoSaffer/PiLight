@@ -415,7 +415,8 @@ export async function rendered(it: VectorItem, spec: TextSpec): Promise<Pick<Vec
   const up = uprightText(it);
   const b = unionBox([{ ...it, paths: up.paths }]) ?? itemBox(it);
   const flat = keepAnchor(await textToPaths(plainSpec, b.minX, b.minY), b, plainSpec);
-  const paths = bendPaths(flat, up.cx, up.cy, up.m);
+  // (on a path it lies as the path does)
+  const paths = spec.onPath ? flat : bendPaths(flat, up.cx, up.cy, up.m);
   const { rotation, skew } = (!spec.onPath && it.text) || {};
   const text: TextSpec = { ...plainSpec, ...(rotation ? { rotation } : {}), ...(skew ? { skew } : {}) };
   return { paths, text, name: `Text “${spec.content.slice(0, 16)}”` };

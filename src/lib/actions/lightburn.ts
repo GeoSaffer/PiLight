@@ -1,12 +1,13 @@
 // LightBurn projects (.lbrn2 / .lbrn): opened as a new design, or imported into the open one.
-// Each LightBurn layer becomes a PiLight layer with its settings; shapes, text (as the outlines
-// LightBurn saved with it) and pictures keep their place and groups.
+// Each LightBurn layer becomes a PiLight layer with its settings; shapes, text (which can still be
+// typed in, if PiLight has its font) and pictures keep their place and groups.
 import { t } from "../i18n";
 import { workArea } from "../workArea";
 import { toSub } from "../subLayers";
 import { api } from "../api";
 import { isToolCut, lbColor, lbName, lbrnPlace, parseLbrn, type LbBarcode, type LbProject } from "../lbrn";
-import { BAR_NAMES, defaultBarcode, is2dBarcode } from "./text";
+import { lbTextSpec } from "../lbText";
+import { BAR_NAMES, defaultBarcode, is2dBarcode, textToPaths } from "./text";
 import { commit, getState, insertPages, makeLayer, newId, newPageId, resetHistory, setPages, setState, toast, type Page } from "../store";
 import type { BarcodeSpec, Doc, ImageItem, Item, Layer, Pt, VectorItem } from "../types";
 import { translate } from "../geom";
@@ -54,6 +55,10 @@ async function itemsOf(p: LbProject, layers: Map<number, Layer>, at: Pt): Promis
     const layerId = layers.get(it.cut)!.id;
     if (it.kind === "vector") {
       const v: VectorItem = { kind: "vector", id: newId(), layerId, name: it.name, paths: it.paths, ...gid(it.group) };
+      // (LightBurn's own outlines stay until the text is changed)
+      const text = it.text && await lbTextSpec(it.text, it.paths, (s) => textToPaths(s, 0, 0)).catch(() => null);
+      if (text) Object.assign(v, { text, name: `Text “${text.content.slice(0, 16)}”` });
+      else if (it.text !== undefined) p.outlined.push(it.name);
       items.push(translate(v, at.x, at.y) as VectorItem);
       continue;
     }
@@ -114,7 +119,7 @@ function summary(name: string, p: LbProject, layers: number, items: Item[], move
   const notes = [
     `${layers} layer${layers === 1 ? "" : "s"}`,
     `${items.length} object${items.length === 1 ? "" : "s"}`,
-    p.texts ? t("text came in as outlines") : "",
+    p.outlined.length ? t("text came in as outlines") : "",
     moved ? t("it didn't fit the work area where it was, so it's centered") : "",
     ...p.warnings,
   ].filter(Boolean);
