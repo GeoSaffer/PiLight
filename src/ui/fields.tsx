@@ -32,6 +32,8 @@ interface NumProps {
   placeholder?: string;
   /** each value as it's typed, before Enter / blur sets it (a live preview); only ones within min and max */
   onTyping?: (v: number) => void;
+  /** select the entire numeric value when clicking/focusing the field */
+  selectOnFocus?: boolean;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -130,9 +132,37 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   // a spinner button held down repeats (the user, 2026-12-08): after 0.4 s, 12 steps a second, 30 after 2 s; the
   // whole hold is one undo step
   const win = useWin();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const justFocused = useRef(false);
   const hold = useRef<{ timer: number; stop: () => void } | null>(null);
   const stopHold = () => hold.current?.stop();
-  useEffect(() => stopHold, []);
+  const wheelHold = useRef<{ timer: number; release: () => void } | null>(null);
+  const stopWheelHold = () => {
+    const wh = wheelHold.current;
+    if (!wh) return;
+    window.clearTimeout(wh.timer);
+    wheelHold.current = null;
+    wh.release();
+  };
+  useEffect(() => () => { stopHold(); stopWheelHold(); }, []);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (live.current.props.disabled || e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!wheelHold.current) {
+        wheelHold.current = { timer: 0, release: holdHistory() };
+      } else {
+        window.clearTimeout(wheelHold.current.timer);
+      }
+      wheelHold.current.timer = window.setTimeout(stopWheelHold, 400);
+      nudge(e.deltaY < 0 ? 1 : -1, e.shiftKey);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   const startHold = (dir: 1 | -1, big: boolean) => {
     stopHold();
     const release = holdHistory();
@@ -161,13 +191,26 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
       <span className="field-label">{props.label}</span>
       <span className="field-input">
         <input
+          ref={inputRef}
           type="text"
           inputMode="decimal"
           disabled={props.disabled}
           value={text}
           placeholder={props.placeholder}
+          onFocus={(e) => {
+            if (props.selectOnFocus) {
+              e.currentTarget.select();
+              justFocused.current = true;
+            }
+          }}
+          onMouseUp={(e) => {
+            if (justFocused.current) {
+              e.preventDefault();
+              justFocused.current = false;
+            }
+          }}
           onChange={(e) => { setText(e.target.value); typed(e.target.value); }}
-          onBlur={commit}
+          onBlur={() => { justFocused.current = false; commit(); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {

@@ -1,5 +1,6 @@
 // What scrolling does over the design (src/lib/wheel.ts): npm run -s test-wheel
 import { wheelAction, wheelClicks, type WheelIn } from "../src/lib/wheel";
+import { stepNumeric } from "../src/lib/wheelInputs";
 let bad = 0, n = 0;
 const ok = (c: boolean, what: string) => { n++; if (!c) { bad++; console.log("✗ " + what); } };
 const ev = (p: Partial<WheelIn>): WheelIn => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, metaKey: false, ...p });
@@ -31,5 +32,11 @@ const m2 = wheelAction(mac(40.604248046875), "auto", false, 10080);
 ok("zoom" in m2 && m2.zoom < m1.zoom, "and the sped-up rest of the turn zooms further");
 ok("pan" in wheelAction(mac(37.5), "auto", false, 20000), "a trackpad's scroll later on pans");
 ok("pan" in wheelAction({ ...mac(4.000244140625), metaKey: true }, "auto", false, 30000), "⌘ + the wheel pans on a Mac");
+// mouse wheel numeric/slider stepping (src/lib/wheelInputs.ts)
+ok(stepNumeric(10, 1, 1, 0, 100) === 11, "steps up by 1");
+ok(stepNumeric(10, -1, 1, 0, 100, true) === 0, "Shift steps by 10x and clamps to min");
+ok(stepNumeric(0.1, 1, 0.2, 0, 1) === 0.3, "avoids floating-point drift on decimal steps");
+ok(stepNumeric(0.95, 1, 0.1, 0, 1) === 1, "clamps to max");
+ok(stepNumeric(-0.05, 1, 0.005, -0.4, 0.3) === -0.045, "preserves fine 3-decimal slider steps");
 console.log(bad ? `${bad} of ${n} wheel checks failed.` : `All ${n} wheel checks passed.`);
 process.exit(bad ? 1 : 0);

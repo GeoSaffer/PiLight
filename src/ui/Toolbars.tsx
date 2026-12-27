@@ -7,7 +7,7 @@ import { objectsOf } from "../lib/groups";
 import { anchorOf, DEFAULT_ANCHOR, loadSizeLock, saveSizeLock, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
-import { addPage, getState, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
+import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
@@ -375,6 +375,37 @@ function PropsBar() {
   const dragOff = useDragOffset();
   // the anchor is what X / Y report, and what stays put when resizing
   const ax = b ? b.minX + w * anchor[0] + (dragOff?.dx ?? 0) : 0, ay = b ? b.minY + h * anchor[1] + (dragOff?.dy ?? 0) : 0;
+  const rotRef = useRef<HTMLInputElement>(null);
+  const rotJustFocused = useRef(false);
+  const rotWheelHold = useRef<{ timer: number; release: () => void } | null>(null);
+  const stopRotWheelHold = () => {
+    const wh = rotWheelHold.current;
+    if (!wh) return;
+    window.clearTimeout(wh.timer);
+    rotWheelHold.current = null;
+    wh.release();
+  };
+  useEffect(() => stopRotWheelHold, []);
+  useEffect(() => {
+    const el = rotRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0 || !getState().selection.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!rotWheelHold.current) {
+        rotWheelHold.current = { timer: 0, release: holdHistory() };
+      } else {
+        window.clearTimeout(rotWheelHold.current.timer);
+      }
+      rotWheelHold.current.timer = window.setTimeout(stopRotWheelHold, 400);
+      const step = e.shiftKey ? 15 : 1;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      rotateSelection(-dir * step);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   const ids = sel;
   const scale = (sx: number, sy: number) => updateItems(ids, (it) => scaleAbout(it, ax, ay, sx, sy));
   const setW = (nw: number) => { const s = nw / (w || 1); scale(s, lock ? s : 1); };
@@ -389,8 +420,8 @@ function PropsBar() {
         <MenuIcon id={lock ? "size.lock" : "size.unlock"} />
       </button>
       <div className="tb-col">
-        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} onChange={setW} />
-        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} onChange={setH} />
+        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} selectOnFocus onChange={setW} />
+        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} selectOnFocus onChange={setH} />
       </div>
       <div className="tb-anchor" title={t("Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ")}>
         {[0, 0.5, 1].map((yy) =>
@@ -403,9 +434,13 @@ function PropsBar() {
         <span className="field-label">{t("Rotate")}</span>
         <span className="field-input">
           <input
+            ref={rotRef}
             type="text"
             inputMode="decimal"
             value={rot}
+            onFocus={(e) => { e.currentTarget.select(); rotJustFocused.current = true; }}
+            onMouseUp={(e) => { if (rotJustFocused.current) { e.preventDefault(); rotJustFocused.current = false; } }}
+            onBlur={() => { rotJustFocused.current = false; }}
             onChange={(e) => setRot(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;

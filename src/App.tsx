@@ -76,6 +76,7 @@ import { getPlugins, toolsFrom, usePlugins } from "./lib/plugins/host";
 import { PluginIcon } from "./ui/PluginsDialog";
 import { showFieldMenu } from "./ui/contextMenu";
 import { enableDraggableModals } from "./lib/draggableModals";
+import { enableRangeWheel } from "./lib/wheelInputs";
 
 /** Select: the classic Windows arrow pointer, white with a dark outline. */
 const POINTER_ICON = <MenuIcon id="tools.select" size={20} />;
@@ -345,6 +346,7 @@ export default function App() {
       d.addEventListener("paste", paste);
       d.addEventListener("contextmenu", noBrowserMenu);
       const offModals = enableDraggableModals(w);
+      const offWheel = enableRangeWheel(w);
       return () => {
         w.removeEventListener("keydown", laserKeys);
         d.removeEventListener("copy", copy);
@@ -352,6 +354,7 @@ export default function App() {
         d.removeEventListener("paste", paste);
         d.removeEventListener("contextmenu", noBrowserMenu);
         offModals();
+        offWheel();
       };
     };
     const unListen = listenOn(window);

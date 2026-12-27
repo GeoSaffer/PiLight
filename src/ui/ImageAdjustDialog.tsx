@@ -3,6 +3,7 @@
 // real line interval, so what's shown is what engraves. Changes apply on OK as one undo step.
 import { pixelRatio } from "../lib/uiScale";
 import { t as tr } from "../lib/i18n";
+import { stepNumeric } from "../lib/wheelInputs";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { api } from "../lib/api";
 import { commit, getState, setState, toast, useStore } from "../lib/store";
@@ -220,6 +221,9 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
  *  slider to put it back (to `reset`, or the usual neutral value). */
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; digits?: number; reset?: number; unit?: string; hint?: string; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const live = useRef(props);
+  live.current = props;
   const digits = props.digits ?? (props.step < 0.1 ? 2 : props.step < 1 ? 1 : 0);
   const neutral = props.reset ?? (props.label === tr("Gamma") ? 1 : props.label === tr("Sharpen radius") ? 0.3 : 0);
   const typed = (t: string) => {
@@ -235,11 +239,28 @@ function Slider(props: { label: string; value: number; min: number; max: number;
       setText(null);
     }
   };
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const p = live.current;
+      const next = stepNumeric(p.value, e.deltaY < 0 ? 1 : -1, p.step, p.min, p.max, e.shiftKey);
+      if (next !== p.value) {
+        setText(null);
+        p.onChange(next);
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   return (
     <label className="imgadj-slider" title={props.hint}>
       <span>{props.label}</span>
       <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(+e.target.value)} onDoubleClick={() => props.onChange(neutral)} />
-      <input type="text" inputMode="decimal" value={shown} onChange={(e) => typed(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === "Enter" && done()} />
+      <input ref={inputRef} type="text" inputMode="decimal" value={shown} onChange={(e) => typed(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === "Enter" && done()} />
       <em>{props.unit ?? ""}</em>
     </label>
   );
