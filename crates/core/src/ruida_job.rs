@@ -553,7 +553,7 @@ pub fn read(data: &[u8]) -> Result<Read, String> {
 mod tests {
     use super::*;
     use crate::machine::{presets, Controller, Origin};
-    use crate::model::Pt;
+    use crate::model::{Doc, Item, LayerMode, Path, Pt, VectorItem};
 
     fn laser() -> Machine {
         let m = presets().into_iter().find(|m| m.controller == Controller::Ruida).unwrap();
@@ -651,6 +651,26 @@ mod tests {
         // rows run at one speed
         let rows = vec![rapid(10.0, 10.0), mv(60.0, 10.0, 0.6, 300.0)];
         assert_eq!(powers(Layer { mode: LayerMode::Fill, scan_angle: 0.0, ..l(Some(15.0)) }, rows), [(600, 600)]);
+    }
+
+    /// A design made for a laser with two tubes, opened on one with a single tube: the second tube's power isn't used
+    /// (nor shown), so the layer burns with its own.
+    #[test]
+    fn the_second_tubes_power_stays_with_two_tubes() {
+        let one = laser();
+        let two = Machine { options: [("tubes".to_string(), "2".to_string())].into(), ..one.clone() };
+        let grbl = Machine { controller: Controller::Grbl, ..one.clone() };
+        let most = |m: &Machine, mode: LayerMode| {
+            let mut doc = Doc::default();
+            doc.layers = vec![Layer { id: "a".into(), mode, power_max: 20.0, power2: Some(80.0), laser_source: "2".into(), interval: 1.0, ..Default::default() }];
+            let sq = Path::new([(100.0, 100.0), (120.0, 100.0), (120.0, 120.0), (100.0, 120.0)].map(|(x, y)| Pt::new(x, y)).to_vec(), true);
+            doc.items = vec![Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![sq] })];
+            let (job, ..) = crate::plan::plan_noted(&doc, m, &Default::default()).unwrap();
+            job.sections.iter().flat_map(|s| s.moves.list().iter().filter(|v| !v.rapid).map(|v| (v.power * 100.0).round()).collect::<Vec<_>>()).fold(0.0, f64::max)
+        };
+        for mode in [LayerMode::Line, LayerMode::Fill] {
+            assert_eq!((most(&two, mode), most(&one, mode), most(&grbl, mode)), (80.0, 20.0, 20.0), "{mode:?}");
+        }
     }
 
     #[test]

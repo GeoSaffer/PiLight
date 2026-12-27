@@ -257,6 +257,14 @@ fn plan_layers(
             }
             None => layer,
         };
+        // the second tube's powers are only for a laser set up with two (they aren't shown on another)
+        let single;
+        let layer = if layer.power2.is_some() && machine.option("tubes") != "2" {
+            single = Layer { power2: None, corner_power2: None, ..layer.clone() };
+            &single
+        } else {
+            layer
+        };
         // the layer as the laser runs it (xTool's X1 and P-series scan no faster than they can, with
         // xTool's run-ups), so the preview, estimate and frame match the job that is sent
         let adjusted = plugin.layer_for_job(layer, machine);
