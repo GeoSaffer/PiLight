@@ -39,7 +39,7 @@ import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
-import { drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn } from "../lib/drawPath";
+import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { useLengthUnit } from "./fields";
@@ -58,7 +58,7 @@ import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeTy
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
-  | { kind: "move"; start: Pt; before: Doc; ids: string[]; moved: boolean; pick?: string[] }
+  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[] }
   | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
@@ -527,9 +527,15 @@ export function DesignCanvas() {
     const layers = new Map(doc.layers.map((l) => [l.id, l]));
     pruneLooks(new Set(doc.items.map((i) => i.id)));
     const textPaths = shownPaths(doc);
+    const moving = drag.current?.kind === "move" && drag.current.moved ? drag.current : null;
+    const movingIds = moving ? new Set(moving.ids) : null;
+    const shiftOf = (id: string): [number, number] => (movingIds?.has(id) ? [moving!.dx, moving!.dy] : [0, 0]);
+    const dragging = drag.current?.kind === "move" || drag.current?.kind === "pan";
+    const accent = col("--accent");
+    const chosen = sel.length && !nodeTool ? new Set(sel) : null;
     /** draw with the object's outline (in mm): widths and dashes in `f` are divided by `s` to come out in pixels */
-    const inMm = (d: Drawn, f: (p: Path2D) => void) => {
-      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.ox + d.dx * s), dpr * (view.oy + d.dy * s));
+    const inMm = (d: Drawn, f: (p: Path2D) => void, mdx = 0, mdy = 0) => {
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.ox + (d.dx + mdx) * s), dpr * (view.oy + (d.dy + mdy) * s));
       f(d.path);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.setLineDash([]);
@@ -537,14 +543,21 @@ export function DesignCanvas() {
     };
     /** words on a tool layer are notes to read: solid letters, and not faded with its output off */
     const isNote = (l: Layer | undefined, it: Item) => l?.mode === "tool" && it.kind === "vector" && !!it.text;
-    const outline = (l: Layer | undefined, it: VectorItem) => inMm(drawnPath(it.paths), (p) => {
-      if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
-      ctx.strokeStyle = l?.color ?? "#888";
-      ctx.lineWidth = 1.25 / s;
-      // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
-      if (l?.mode === "tool" || textPaths.has(it.id)) ctx.setLineDash([5 / s, 4 / s]);
-      ctx.stroke(p);
-    });
+    const blitBitmap = (bm: DrawnBitmap, mdx = 0, mdy = 0) => {
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bm.canvas, view.ox + (bm.x + mdx) * s, view.oy + (bm.y + mdy) * s, bm.w * s, bm.h * s);
+    };
+    const outline = (l: Layer | undefined, it: VectorItem) => {
+      const [mdx, mdy] = shiftOf(it.id);
+      inMm(drawnPath(it.paths), (p) => {
+        if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
+        ctx.strokeStyle = l?.color ?? "#888";
+        ctx.lineWidth = 1.25 / s;
+        // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
+        if (l?.mode === "tool" || textPaths.has(it.id)) ctx.setLineDash([5 / s, 4 / s]);
+        ctx.stroke(p);
+      }, mdx, mdy);
+    };
     const ordered = inBurnOrder(drawn);
     const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
     // a picture gets a box only while it's selected (round every picture it's a distraction: the user, 2026-12-22), and
@@ -561,15 +574,18 @@ export function DesignCanvas() {
     // a layer's shapes fill as one, as they engrave: with the first of them, so every outline is on top
     const together = fillsTogether(ordered.filter(fills), itemBox);
     const filled = new Set<string>();
+    const selectedBitmaps = new Map<string, DrawnBitmap>();
     for (const it of ordered) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
-      ctx.globalAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
+      const baseAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
+      ctx.globalAlpha = baseAlpha;
+      const [mdx, mdy] = shiftOf(it.id);
       if (it.kind === "image") {
         const img = imageCache.get(it.imageId)?.el;
-        const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
+        const c = toPx({ x: it.x + mdx + it.w / 2, y: it.y + mdy + it.h / 2 });
         const w = it.w * s, h = it.h * s;
         ctx.save();
         // masked: show only what will be engraved (the mask is in design space, so clip before turning)
@@ -577,7 +593,7 @@ export function DesignCanvas() {
         if (mask.length) {
           ctx.beginPath();
           for (const p of mask) {
-            p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+            p.pts.forEach((q, i) => { const v = toPx({ x: q.x + mdx, y: q.y + mdy }); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
             ctx.closePath();
           }
           ctx.clip("evenodd");
@@ -610,25 +626,44 @@ export function DesignCanvas() {
         }
         ctx.restore();
       } else {
-        if (fills(it) && !filled.has(it.id)) {
-          const group = together.get(it.id)?.filter((x) => faint(x) === faint(it)) ?? [it];
-          for (const x of group) filled.add(x.id);
-          inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
-            ctx.fillStyle = color + "55";
-            ctx.fill(p, "evenodd");
-          });
+        const isFill = fills(it);
+        const group = isFill ? together.get(it.id)?.filter((x) => faint(x) === faint(it) && (movingIds?.has(x.id) ?? false) === (movingIds?.has(it.id) ?? false)) ?? [it] : [it];
+        const multiGroup = isFill && group.length > 1;
+        const isSel = !!chosen?.has(it.id);
+        const bm = !multiGroup
+          ? drawnBitmap(it.paths, { scale: s, dpr, color, fill: isFill, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: isSel, accent, baseAlpha, selAlpha: off ? 0.3 : 1, allowClamped: dragging })
+          : null;
+        if (bm) {
+          if (isFill) filled.add(it.id);
+          if (isSel) selectedBitmaps.set(it.id, bm);
+          else blitBitmap(bm, mdx, mdy);
+        } else {
+          if (isFill && !filled.has(it.id)) {
+            for (const x of group) filled.add(x.id);
+            inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
+              ctx.fillStyle = color + "55";
+              ctx.fill(p, "evenodd");
+            }, mdx, mdy);
+          }
+          outline(l, it);
         }
-        outline(l, it);
       }
     }
     for (let i = 0; i < lastImage; i++) {
       const it = ordered[i];
       const l = layers.get(it.layerId);
-      if (it.kind !== "vector" || l?.hidden) continue;
+      if (it.kind !== "vector" || l?.hidden || selectedBitmaps.has(it.id)) continue;
       const b = itemBox(it);
       if (!ordered.some((o, j) => j > i && o.kind === "image" && !layers.get(o.layerId)?.hidden && overlaps(itemBox(o), b))) continue;
-      ctx.globalAlpha = (l && !l.enabled ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
-      outline(l, it);
+      const baseAlpha = (l && !l.enabled ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
+      const bm = drawnBitmap(it.paths, { scale: s, dpr, color: l?.color ?? "#888", fill: false, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: false, accent, baseAlpha, selAlpha: baseAlpha, allowClamped: dragging });
+      if (bm) {
+        const [mdx, mdy] = shiftOf(it.id);
+        blitBitmap(bm, mdx, mdy);
+      } else {
+        ctx.globalAlpha = baseAlpha;
+        outline(l, it);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -646,24 +681,28 @@ export function DesignCanvas() {
     // each selected object gets a soft accent glow along its outline (its own outline redrawn on top), so it's clear
     // which of several overlapping objects are selected: a small shape inside a selected big one isn't (the user,
     // 2026-12-15). Node editing shows its own handles instead.
-    if (sel.length && !nodeTool) {
-      const chosen = new Set(sel);
-      const accent = col("--accent");
+    if (chosen) {
       ctx.save();
       ctx.lineJoin = "round";
       for (const it of ordered) {
         const l = layers.get(it.layerId);
         if (!chosen.has(it.id) || l?.hidden) continue;
+        const [mdx, mdy] = shiftOf(it.id);
+        const bm = selectedBitmaps.get(it.id);
+        if (bm) {
+          blitBitmap(bm, mdx, mdy);
+          continue;
+        }
         ctx.strokeStyle = accent;
         ctx.globalAlpha = 0.4;
         if (it.kind === "image") {
           if (!boxed.has(it.id)) continue;
           ctx.lineWidth = 5;
           ctx.beginPath();
-          imageCorners(it).map(toPx).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+          imageCorners(it).map((q) => toPx({ x: q.x + mdx, y: q.y + mdy })).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
           ctx.closePath();
           ctx.stroke();
-        } else inMm(drawnPath(it.paths), (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); });
+        } else inMm(drawnPath(it.paths), (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); }, mdx, mdy);
         ctx.globalAlpha = l && !l.enabled ? 0.3 : 1;
         if (it.kind === "vector") outline(l, it);
       }
@@ -742,17 +781,19 @@ export function DesignCanvas() {
     // the hidden path of a selected text (pathText.ts)
     const along = selItems.length === 1 && selItems[0].kind === "vector" ? selItems[0].text?.onPath : undefined;
     if (along && along.guide.pts.length > 1) {
+      const [mdx, mdy] = shiftOf(selItems[0].id);
       ctx.strokeStyle = col("--accent");
       ctx.globalAlpha = 0.6;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
-      along.guide.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      along.guide.pts.forEach((q, i) => { const v = toPx({ x: q.x + mdx, y: q.y + mdy }); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
       if (along.guide.closed) ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
-    const b = unionBox(selItems);
+    const rawB = unionBox(selItems);
+    const b = rawB && moving ? { minX: rawB.minX + moving.dx, minY: rawB.minY + moving.dy, maxX: rawB.maxX + moving.dx, maxY: rawB.maxY + moving.dy } : rawB;
     if (b && !nodeTool) {
       const a = toPx({ x: b.minX, y: b.minY });
       const z = toPx({ x: b.maxX, y: b.maxY });
@@ -1188,10 +1229,9 @@ export function DesignCanvas() {
     if (it?.kind !== "vector" || unitOf(it, inGroup) || !pickable(it)) return [];
     const roomy = (c: Corner) => (c.max / c.tanHalf) * view.scale >= 24;
     // being moved: the corners it had before, shifted, instead of finding them again at every step
-    const d = drag.current, was = d?.kind === "move" ? d.before.items.find((i) => i.id === it.id) : undefined;
-    if (was?.kind === "vector" && was !== it) {
-      const a = itemBox(was), b = itemBox(it), dx = b.minX - a.minX, dy = b.minY - a.minY;
-      return cornersOf(was).filter(roomy).map((c) => ({ ...c, at: { x: c.at.x + dx, y: c.at.y + dy } }));
+    const d = drag.current;
+    if (d?.kind === "move" && d.moved && d.ids.includes(it.id)) {
+      return cornersOf(it).filter(roomy).map((c) => ({ ...c, at: { x: c.at.x + d.dx, y: c.at.y + d.dy } }));
     }
     return cornersOf(it).filter(roomy);
   };
@@ -1531,12 +1571,13 @@ export function DesignCanvas() {
       if (packed) return;
       // several selected, as after Ungroup: dragging moves them all, a plain click picks the one clicked (issue 85)
       const pick = !e.shiftKey && sel.includes(hit.id) && unit.length < sel.length ? unit : undefined;
-      drag.current = { kind: "move", start: p, before: doc, ids, moved: false, pick };
+      const box = unionBox(doc.items.filter((it) => ids.includes(it.id)));
+      drag.current = { kind: "move", start: p, before: doc, ids, box, dx: 0, dy: 0, moved: false, pick };
     } else {
       // nothing near: inside the current selection's box still drags the selection
       const sb = sel.length && !e.shiftKey && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
       if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
-        drag.current = { kind: "move", start: p, before: doc, ids: sel, moved: false };
+        drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false };
         return;
       }
       drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey };
@@ -1581,14 +1622,10 @@ export function DesignCanvas() {
       if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
       d.moved = true;
       const ids = new Set(d.ids);
-      const b0 = unionBox(d.before.items.filter((it) => ids.has(it.id)));
-      if (b0) ({ dx, dy } = snapBox(b0, dx, dy, ids, e.altKey));
-      preview({ ...d.before, items: d.before.items.map((it) => {
-        if (!ids.has(it.id)) return it;
-        const to = translate(it, dx, dy);
-        if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, dx, dy);
-        return to;
-      }) });
+      if (d.box) ({ dx, dy } = snapBox(d.box, dx, dy, ids, e.altKey));
+      d.dx = dx;
+      d.dy = dy;
+      force((n) => n + 1);
     } else if (d.kind === "corner") {
       // in whole tenths of a mm (hundredths of an inch), finer with Alt
       const step = (radiusUnits === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
@@ -1683,7 +1720,16 @@ export function DesignCanvas() {
     drag.current = null;
     guides.current = [];
     if (!d) return;
-    if ((d.kind === "move" && d.moved) || (d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    if (d.kind === "move" && d.moved) {
+      const ids = new Set(d.ids);
+      preview({ ...d.before, items: d.before.items.map((it) => {
+        if (!ids.has(it.id)) return it;
+        const to = translate(it, d.dx, d.dy);
+        if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, d.dx, d.dy);
+        return to;
+      }) });
+      pushHistory(d.before);
+    } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "guide") {
@@ -1875,6 +1921,7 @@ export function DesignCanvas() {
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
         if (drag.current?.kind === "plugin") { cancelTool(drag.current.tool); drag.current = null; force((n) => n + 1); return; }
+        if (drag.current?.kind === "move") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
         // a guideline goes back where it was
         if (drag.current?.kind === "guide") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go

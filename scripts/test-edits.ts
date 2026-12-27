@@ -1505,6 +1505,7 @@ function check(ok: unknown, what: string) {
     D.movedFrom(b.paths, a.paths, 2, 3);
     const from = D.baseOf(b.paths), box = B.itemBox(b), fresh = B.itemBox({ ...b, paths: structuredClone(b.paths) });
     check(from.base === it.paths && from.dx === 7 && from.dy === 2, "an outline moved twice is the first one, shifted by both");
+    check(D.pointCount(b.paths) === 3 && D.pointCount(it.paths) === 3, "vertex count is shared across moved copies");
     check(box.minX === 8 && box.minY === 4 && box.maxX === 18 && box.maxY === 24 && JSON.stringify(box) === JSON.stringify(fresh), "the box moves with the object");
     check(D.baseOf(it.paths).base === it.paths && D.baseOf(it.paths).dx === 0, "an object that wasn't moved is its own");
   }
