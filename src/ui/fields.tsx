@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, pickedUnits, speedUnitFor, toDisplay, unitChoices, unitLabel, type SpeedUnit, type Units } from "../lib/units";
 import { setFieldUnit, usePrefs } from "../lib/prefs";
+import { wheelMult } from "../lib/wheelInputs";
 import { t } from "../lib/i18n";
 
 interface NumProps {
@@ -118,10 +119,10 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   // the latest text and props, for a held spinner button (its timer outlives the render that started it)
   const live = useRef({ text, props });
   live.current = { text, props };
-  /** step up (+1) or down (-1) from what's typed; Shift steps ten times as far */
-  const nudge = (dir: 1 | -1, big: boolean) => {
+  /** step up (+1) or down (-1) from what's typed; Ctrl = 5×, Shift = 10× */
+  const nudge = (dir: 1 | -1, mult = 1) => {
     const { text, props } = live.current;
-    let v = (parseFloat(text) || 0) + (props.step ?? 1) * (big ? 10 : 1) * dir;
+    let v = (parseFloat(text) || 0) + (props.step ?? 1) * mult * dir;
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
     v = Math.round(v * p) / p;
@@ -158,18 +159,18 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
         window.clearTimeout(wheelHold.current.timer);
       }
       wheelHold.current.timer = window.setTimeout(stopWheelHold, 400);
-      nudge(e.deltaY < 0 ? 1 : -1, e.shiftKey);
+      nudge(e.deltaY < 0 ? 1 : -1, wheelMult(e));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
-  const startHold = (dir: 1 | -1, big: boolean) => {
+  const startHold = (dir: 1 | -1, mult: number) => {
     stopHold();
     const release = holdHistory();
     const began = Date.now();
-    nudge(dir, big);
+    nudge(dir, mult);
     const tick = () => {
-      nudge(dir, big);
+      nudge(dir, mult);
       h.timer = window.setTimeout(tick, Date.now() - began > 2000 ? 33 : 80);
     };
     const h = {
@@ -215,7 +216,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
               e.preventDefault();
-              nudge(e.key === "ArrowUp" ? 1 : -1, e.shiftKey);
+              nudge(e.key === "ArrowUp" ? 1 : -1, wheelMult(e));
             }
           }}
         />
@@ -232,7 +233,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
                 // keep the caret where it is, and don't let the label focus the field
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => e.preventDefault()}
-                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); startHold(dir, e.shiftKey); }}
+                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); startHold(dir, wheelMult(e)); }}
                 onPointerLeave={stopHold}
                 onPointerCancel={stopHold}
               >

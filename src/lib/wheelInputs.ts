@@ -10,17 +10,22 @@ function stepDigits(step: number): number {
   return dot >= 0 ? Math.min(6, s.length - dot - 1) : 0;
 }
 
-/** Step `cur` by `dir * step` (10× with Shift), clamped to `[min, max]` and rounded to avoid float noise. */
+/** Modifier multiplier for wheel/key stepping: Shift = 10×, Ctrl = 5×, plain = 1×. */
+export function wheelMult(e: { shiftKey: boolean; ctrlKey: boolean }): number {
+  return e.shiftKey ? 10 : e.ctrlKey ? 5 : 1;
+}
+
+/** Step `cur` by `dir * step * mult`, clamped to `[min, max]` and rounded to avoid float noise. */
 export function stepNumeric(
   cur: number,
   dir: 1 | -1,
   step: number,
   min?: number,
   max?: number,
-  big = false,
+  mult = 1,
 ): number {
   const s = step > 0 ? step : 1;
-  let v = cur + s * (big ? 10 : 1) * dir;
+  let v = cur + s * mult * dir;
   if (min != null && Number.isFinite(min)) v = Math.max(min, v);
   if (max != null && Number.isFinite(max)) v = Math.min(max, v);
   const p = 10 ** stepDigits(s);
@@ -44,7 +49,7 @@ export function enableRangeWheel(w: Window): () => void {
     const cur = Number(el.value);
     if (!Number.isFinite(cur)) return;
     const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1;
-    const next = stepNumeric(cur, dir, step, Number.isFinite(min) ? min : undefined, Number.isFinite(max) ? max : undefined, e.shiftKey);
+    const next = stepNumeric(cur, dir, step, Number.isFinite(min) ? min : undefined, Number.isFinite(max) ? max : undefined, wheelMult(e));
     e.preventDefault();
     e.stopPropagation();
     if (next === cur) return;

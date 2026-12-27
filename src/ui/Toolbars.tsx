@@ -19,6 +19,7 @@ import {
   TOOLBARS, TOOLBAR_IDS, getToolbars, isShown, placeToolbar, resetToolbars, setToolbars, toggleToolbar, useToolbars, type ToolbarId,
 } from "../lib/toolbars";
 import { inPopList, Num, Toggle } from "./fields";
+import { wheelMult } from "../lib/wheelInputs";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
 import { buttonsFor, getPlugins, hasUpdates, usePlugins } from "../lib/plugins/host";
@@ -399,7 +400,7 @@ function PropsBar() {
         window.clearTimeout(rotWheelHold.current.timer);
       }
       rotWheelHold.current.timer = window.setTimeout(stopRotWheelHold, 400);
-      const step = e.shiftKey ? 15 : 1;
+      const step = wheelMult(e);
       const dir = e.deltaY < 0 ? 1 : -1;
       rotateSelection(-dir * step);
     };
