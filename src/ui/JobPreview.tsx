@@ -319,8 +319,9 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
         onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} onDoubleClick={fitAll}
         title={tr("Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all")}>
         <canvas ref={cv} />
-        <div className="job-preview-fit">
-          {view && <button className="btn small" onClick={fitAll}>{tr("Zoom to Work Area")}</button>}
+        {/* both always there, and a double-click on one isn't a double-click on the job (PiLight#207) */}
+        <div className="job-preview-fit" onDoubleClick={(e) => e.stopPropagation()}>
+          <button className="btn small" onClick={fitAll}>{tr("Zoom to Work Area")}</button>
           <button className="btn small" onClick={fitJob}>{tr("Zoom to Design")}</button>
         </div>
       </div>

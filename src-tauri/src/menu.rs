@@ -32,6 +32,21 @@ pub fn menu_key(a: &str) -> bool {
         || (key.len() >= 2 && key.starts_with('F') && key[1..].parse::<u8>().is_ok())
 }
 
+/// Linux: Shift + a digit or a sign stays off the menu itself. GTK never matches it, and on X11 it takes the key without
+/// Shift for it: Ctrl+0 ran Ctrl+Shift+0 (PiLight#207). The page runs these (`menuMisses` in shortcuts.ts).
+fn gtk_mixes_up(a: &str, linux: bool) -> bool {
+    let key = a.rsplit('+').next().unwrap_or("");
+    linux && a.split('+').any(|m| m == "Shift") && key.len() == 1 && !key.as_bytes()[0].is_ascii_alphabetic()
+}
+
+/// What a menu item says and the key it gets from the system; a key kept off the menu is named in the text instead.
+fn label_and_key<'a>(text: &str, accel: Option<&'a str>, linux: bool) -> (String, Option<&'a str>) {
+    match accel {
+        Some(a) if gtk_mixes_up(a, linux) => (format!("{text} ({})", a.replace("CmdOrCtrl", "Ctrl")), None),
+        _ => (text.to_string(), accel),
+    }
+}
+
 /// A menu item's key: the style's, unless the user gave it their own (or none).
 fn menu_accel(id: &str, text: &str, style: Option<&str>) -> Option<String> {
     {
@@ -148,9 +163,13 @@ pub static SHOW_FILES_PANEL: std::sync::atomic::AtomicBool = std::sync::atomic::
 fn panel_item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str) -> tauri::Result<MenuItemKind<R>> {
     let pane = id.strip_prefix("view.panel.").unwrap_or(id);
     let checked = OPEN_PANES.lock().unwrap().iter().any(|p| p == pane);
-    let mut b = CheckMenuItemBuilder::with_id(id, text).checked(checked);
-    if let Some(a) = menu_accel(id, text, None) {
-        record(id, text, &a);
+    let accel = menu_accel(id, text, None);
+    if let Some(a) = &accel {
+        record(id, text, a);
+    }
+    let (label, key) = label_and_key(text, accel.as_deref(), cfg!(target_os = "linux"));
+    let mut b = CheckMenuItemBuilder::with_id(id, label).checked(checked);
+    if let Some(a) = key {
         b = b.accelerator(a);
     }
     Ok(MenuItemKind::Check(b.build(app)?))
@@ -202,8 +221,9 @@ fn item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str, accel: Option<&str
     if let Some(a) = accel {
         record(id, text, a);
     }
+    let (text, accel) = label_and_key(text, accel, cfg!(target_os = "linux"));
     if let Some((rgba, w, h)) = crate::icons::rgba(id, crate::icons::dark(), 36) {
-        let mut b = IconMenuItemBuilder::with_id(id, text).icon(Image::new_owned(rgba, w, h));
+        let mut b = IconMenuItemBuilder::with_id(id, &text).icon(Image::new_owned(rgba, w, h));
         if let Some(a) = accel {
             b = b.accelerator(a);
         }
@@ -435,4 +455,20 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     let refs: Vec<&dyn tauri::menu::IsMenuItem<R>> = menus.iter().map(|m| m as &dyn tauri::menu::IsMenuItem<R>).collect();
     Menu::with_items(app, &refs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label_and_key;
+
+    #[test]
+    fn linux_keeps_shift_and_a_digit_off_the_menu() {
+        let k = "CmdOrCtrl+Shift+0";
+        assert_eq!(label_and_key("Zoom", Some(k), true), ("Zoom (Ctrl+Shift+0)".into(), None));
+        assert_eq!(label_and_key("Zoom", Some(k), false), ("Zoom".into(), Some(k)));
+        assert_eq!(label_and_key("Settings…", Some("Ctrl+Shift+,"), true).1, None);
+        for a in ["CmdOrCtrl+0", "Ctrl+,", "CmdOrCtrl+Shift+A", "Shift+F1", "CmdOrCtrl+Shift+Tab"] {
+            assert_eq!(label_and_key("x", Some(a), true), ("x".into(), Some(a)));
+        }
+    }
 }

@@ -93,7 +93,8 @@ export const maybeNoLocalNetwork = (why: string, mac = isMac): boolean => mac &&
 export const isWindows = typeof navigator !== "undefined" && /^Win/.test(navigator.platform);
 
 /** Linux: Shift with a digit or a sign types another character (Ctrl+Shift+0 comes as Ctrl + ")"), so the menu never sees
- *  its key; the page tells keys by their place and runs it instead (PiLight#207). */
+ *  its key; the page tells keys by their place and runs it instead (PiLight#207). menu.rs keeps these off the menu, where
+ *  X11 took the key without Shift for them (`gtk_mixes_up`). */
 export const menuMisses = (accel: string, linux = !isMac && !isWindows): boolean => linux && /\bShift\+[^A-Za-z]$/.test(accel);
 
 /** The laser shortcut a key press means, if any. */
