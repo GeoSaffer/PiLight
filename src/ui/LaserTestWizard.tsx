@@ -191,6 +191,9 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     set({ results: [], saved: false, issue: "", text: "", job: "" });
     if (mine) {
       const m = machine!;
+      // connected already: the test connects afresh, so its log shows what the laser says from the start, and nothing
+      // left running from before gets in the way
+      if (getState().connected && !(await disconnectLaser())) return;
       if (getState().machine?.id !== m.id) setState({ machine: m, connKind: m.connKind ?? "virtual", address: m.address ?? "" });
       const l = getState();
       await api.recorderClear().catch(() => {});

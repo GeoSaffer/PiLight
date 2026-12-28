@@ -73,6 +73,8 @@ pub struct BslLink {
     pipe: Box<dyn Pipe>,
     /// every packet sent and received, for the connection log
     pub trace: bool,
+    /// the last status that went into the log: its state and done bytes
+    seen: Option<(u8, u8)>,
 }
 
 /// Wait for a transfer, at most `d`; dropping it on timeout cancels it.
@@ -108,7 +110,7 @@ impl BslLink {
                     format!("Couldn't open the laser's USB card through its Cypress driver ({}): {e}. Is LightBurn or the laser's own app still connected to it?", driver.unwrap_or("?"))
                 })?;
                 crate::connlog::line("·", "BSL card: through the Cypress CyUSB3 driver");
-                return Ok(BslLink { pipe: Box::new(pipe), trace: true });
+                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: None });
             }
         }
         let dev = info.open().map_err(|e| claim_failed(&e.to_string(), "Couldn't open"))?;
@@ -116,13 +118,13 @@ impl BslLink {
             .detach_and_claim_interface(0)
             .or_else(|_| dev.claim_interface(0))
             .map_err(|e| claim_failed(&e.to_string(), "Couldn't use"))?;
-        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true })
+        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: None })
     }
 
     /// A stand-in card (tests).
     #[cfg(test)]
     pub(crate) fn on(pipe: Box<dyn Pipe>) -> BslLink {
-        BslLink { pipe, trace: false }
+        BslLink { pipe, trace: false, seen: None }
     }
 
     fn out(&self, ep: u8, p: &[u8]) -> Result<(), String> {
@@ -162,12 +164,18 @@ impl BslLink {
         self.input(EP_STATUS_IN)
     }
 
-    /// Poll the status without filling the log (it's asked ~10×/s).
+    /// Poll the status without filling the log (it's asked ~10×/s): only an answer that says something new goes in.
     pub fn poll(&mut self) -> Result<Option<pilight_core::bsl::Status>, String> {
         let t = std::mem::replace(&mut self.trace, false);
         let r = self.status(&pilight_core::bsl::status_poll());
         self.trace = t;
-        Ok(pilight_core::bsl::parse_status(&r?))
+        let r = r?;
+        let says = Some((r.get(10).copied().unwrap_or(0), r.get(18).copied().unwrap_or(0)));
+        if t && says != self.seen {
+            crate::connlog::line("←", &format!("[poll] {}", short_hex(&r)));
+        }
+        self.seen = says;
+        Ok(pilight_core::bsl::parse_status(&r))
     }
 }
 

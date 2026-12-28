@@ -42,6 +42,11 @@ use crate::session::{Cmd, ConsoleMsg, Heard, HeightMsg, Host, MeasureHow, Next, 
 const LEAD_US: u64 = 2_000_000;
 /// Sending ahead pauses after this long to hear Stop: very short moves can take longer to send than to burn.
 const SEND_FOR: Duration = Duration::from_millis(50);
+/// After Stop, this long past the end of the moves it has, a card that still doesn't say it's done is taken to be:
+/// else every later Frame and Start is refused as "busy" until the laser is connected again (issues 245 and 246).
+const DONE_WAIT: Duration = Duration::from_secs(5);
+/// A job this long past its end without a word from the card: the user is told, once.
+const LATE: Duration = Duration::from_secs(10);
 /// Frame loops queued at a time.
 const FRAME_LOOPS: usize = 4;
 
@@ -56,6 +61,10 @@ struct Run {
     sent_us: u64,
     total_us: u64,
     stopping: bool,
+    /// Stop was pressed: when to give up waiting for the card to say it's done
+    give_up: Option<Instant>,
+    /// the user was told that the card doesn't say it's done
+    late: bool,
     /// a rotary job: the strips still to burn after this one, each with its turn first
     rotary: Option<RotaryRun>,
     /// a job that steps the focus down: the stretches still to burn after this one
@@ -247,7 +256,7 @@ impl<R: Runtime> Session<R> for Bsl {
         let about = if secs < 10.0 { format!("{secs:.1} s") } else { format!("{secs:.0} s") };
         h.console("info", format!("Burning… (about {about}). The laser's emergency stop stops it at once; PiLight's Stop within ~2 s."));
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: None, queue, end: vec![], started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us, stopping: false, rotary, z, machine });
+        self.run = Some(Run { frame: None, queue, end: vec![], started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us, stopping: false, give_up: None, late: false, rotary, z, machine });
         Next::Go
     }
 
@@ -272,13 +281,15 @@ impl<R: Runtime> Session<R> for Bsl {
         queue_records(&recs.moves, Some(&recs.moves_us), &mut q);
         h.console("info", "Framing (laser off) — press Stop when you're done.".into());
         status_ev(h.app, "Run");
-        self.run = Some(Run { frame: Some((shapes, machine.clone())), queue: q, end: recs.end, started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us: 0, stopping: false, rotary: None, z: None, machine });
+        self.run = Some(Run { frame: Some((shapes, machine.clone())), queue: q, end: recs.end, started: Instant::now(), strip_started: Instant::now(), sent_us: 0, total_us: 0, stopping: false, give_up: None, late: false, rotary: None, z: None, machine });
     }
 
     fn stop(&mut self, h: &Host<R>) {
         if let Some(r) = self.run.as_mut() {
             if !r.stopping {
                 r.stopping = true;
+                let left = r.sent_us.saturating_sub(r.started.elapsed().as_micros() as u64);
+                r.give_up = Some(Instant::now() + Duration::from_micros(left) + DONE_WAIT);
                 r.queue.clear();
                 let end = if r.frame.is_some() { std::mem::take(&mut r.end) } else { bsl::after_moves(&r.machine) };
                 queue_records(&end, None, &mut r.queue);
@@ -402,12 +413,22 @@ impl<R: Runtime> Session<R> for Bsl {
         if self.last_poll.elapsed() >= Duration::from_millis(if busy { 50 } else { 100 }) {
             self.last_poll = Instant::now();
             match self.link.poll() {
-                Ok(Some(st)) => {
+                Ok(st) => {
                     self.failures = 0;
-                    if let Some(r) = self.run.as_ref() {
+                    if let Some(r) = self.run.as_mut() {
                         let all_sent = r.queue.is_empty() && r.frame.is_none();
+                        let done = st.is_some_and(|s| s.done);
+                        let gave_up = !done && r.give_up.is_some_and(|t| Instant::now() > t);
+                        let past = r.started.elapsed().saturating_sub(Duration::from_micros(r.sent_us.max(r.total_us)));
+                        if all_sent && !done && !r.stopping && !r.late && past > LATE {
+                            r.late = true;
+                            h.console("error", "The job should be over, but the laser hasn't said that it's done. If it isn't moving, press Stop.".into());
+                        }
                         // the moves have run out: finish as Studio does
-                        if all_sent && st.done && r.strip_started.elapsed() > Duration::from_millis(150) {
+                        if all_sent && (gave_up || (done && r.strip_started.elapsed() > Duration::from_millis(150))) {
+                            if gave_up {
+                                h.console("error", "The laser hasn't said that it stopped. Make sure it has before you frame or start again.".into());
+                            }
                             // a rotary job: the next strip, after turning the object
                             let mut heard = Heard::Nothing;
                             let next = next_strip(&mut self.link, &mut self.seq, &mut self.screen, self.run.as_mut().unwrap(), h, &mut heard)
@@ -419,6 +440,7 @@ impl<R: Runtime> Session<R> for Bsl {
                                 h.console("error", e);
                                 if let Some(r) = self.run.as_mut() {
                                     r.stopping = true;
+                                    r.give_up = Some(Instant::now() + DONE_WAIT);
                                     if let Some(rot) = r.rotary.as_mut() {
                                         rot.rest.clear();
                                     }
@@ -464,7 +486,6 @@ impl<R: Runtime> Session<R> for Bsl {
                         }
                     }
                 }
-                Ok(None) => {}
                 Err(e) => {
                     self.failures += 1;
                     if self.failures >= 5 {

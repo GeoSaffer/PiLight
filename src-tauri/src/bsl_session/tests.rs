@@ -25,6 +25,8 @@ struct Card {
     reply: Vec<u8>,
     /// µm, as the height sensor has it (0: it doesn't answer)
     height: i64,
+    /// it never says that it's done (issues 245 and 246)
+    never_done: bool,
     /// "up" goes down on this card
     wrong_way: bool,
 }
@@ -39,7 +41,7 @@ impl Pipe for Wire {
         if p[6] == 0xaa {
             let mut r = vec![0xfe, 0xff, 0, 0x14, 0x80, 1, 0xaa, 5];
             r.resize(24, 0);
-            r[18] = !busy as u8;
+            r[18] = (!busy && !c.never_done) as u8;
             // the height sensor's answer
             if p.windows(3).any(|w| w == [0xaa, 0xc1, 0x04]) && c.height > 0 {
                 let mut f = vec![1, 4, 4];
@@ -271,5 +273,24 @@ fn no_way_up_without_the_sensor() {
     r.tx.send(z("1.000")).unwrap();
     r.wait("the head hasn't moved");
     assert_eq!(r.did(), []);
+    r.end();
+}
+
+#[test]
+fn a_card_that_never_says_done_can_be_used_again_after_stop() {
+    let r = rig();
+    r.card.lock().unwrap().never_done = true;
+    r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+    r.wait("Burning");
+    // still busy: a second Start is refused
+    r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+    r.wait("still busy");
+    r.tx.send(Cmd::Stop).unwrap();
+    r.wait("hasn't said that it stopped");
+    r.wait("Stopped.");
+    r.log.lock().unwrap().clear();
+    r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+    r.wait("Burning");
+    assert!(!r.log.lock().unwrap().iter().any(|l| l.contains("busy")));
     r.end();
 }
