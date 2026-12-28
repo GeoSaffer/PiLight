@@ -7,7 +7,7 @@ import { objectsOf } from "../lib/groups";
 import { anchorOf, DEFAULT_ANCHOR, loadSizeLock, saveSizeLock, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
-import { addPage, getState, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useStore, type View } from "../lib/store";
+import { addPage, getState, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
@@ -372,8 +372,9 @@ function PropsBar() {
   const b = unionBox(items);
   const none = !b;
   const w = b ? b.maxX - b.minX : 0, h = b ? b.maxY - b.minY : 0;
+  const dragOff = useDragOffset();
   // the anchor is what X / Y report, and what stays put when resizing
-  const ax = b ? b.minX + w * anchor[0] : 0, ay = b ? b.minY + h * anchor[1] : 0;
+  const ax = b ? b.minX + w * anchor[0] + (dragOff?.dx ?? 0) : 0, ay = b ? b.minY + h * anchor[1] + (dragOff?.dy ?? 0) : 0;
   const ids = sel;
   const scale = (sx: number, sy: number) => updateItems(ids, (it) => scaleAbout(it, ax, ay, sx, sy));
   const setW = (nw: number) => { const s = nw / (w || 1); scale(s, lock ? s : 1); };

@@ -31,7 +31,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setCanvasInteracting, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setCanvasInteracting, setDragOffset, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
 import { headOnDesign, jobOrigin } from "../lib/frame";
 import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
@@ -127,7 +127,7 @@ export function DesignCanvas() {
     if (dragRaf.current != null) { cancelAnimationFrame(dragRaf.current); dragRaf.current = null; }
     pendingMove.current = null;
   };
-  useEffect(() => () => { cancelDragRaf(); setCanvasInteracting(false); }, []);
+  useEffect(() => () => { cancelDragRaf(); setCanvasInteracting(false); setDragOffset(null); }, []);
   const [, force] = useState(0);
   const polyline = useRef<Pt[]>([]);
   // the last measurement stays on screen until Esc, another measurement, or another tool
@@ -160,7 +160,7 @@ export function DesignCanvas() {
       force((n) => n + 1);
     };
     const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; mods(e.altKey, e.shiftKey); };
-    const off = () => { ctrlDown.current = false; setCanvasInteracting(false); mods(false, false); };
+    const off = () => { ctrlDown.current = false; setCanvasInteracting(false); setDragOffset(null); mods(false, false); };
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", key, true);
     window.addEventListener("blur", off);
@@ -653,7 +653,7 @@ export function DesignCanvas() {
         const group = isFill ? together.get(it.id)?.filter((x) => faint(x) === faint(it) && (movingIds?.has(x.id) ?? false) === (movingIds?.has(it.id) ?? false)) ?? [it] : [it];
         const multiGroup = isFill && group.length > 1;
         const isSel = !!chosen?.has(it.id);
-        const bm = !multiGroup
+        const bm = !multiGroup && !isNote(l, it)
           ? drawnBitmap(it.paths, { scale: s, dpr, color, fill: isFill, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: isSel, accent, baseAlpha, selAlpha: off ? 0.3 : 1, allowClamped: dragging })
           : null;
         if (bm) {
@@ -678,8 +678,8 @@ export function DesignCanvas() {
       if (it.kind !== "vector" || l?.hidden || selectedBitmaps.has(it.id)) continue;
       const b = itemBox(it);
       if (!ordered.some((o, j) => j > i && o.kind === "image" && !layers.get(o.layerId)?.hidden && overlaps(itemBox(o), b))) continue;
-      const baseAlpha = (l && !l.enabled ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
-      const bm = drawnBitmap(it.paths, { scale: s, dpr, color: l?.color ?? "#888", fill: false, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: false, accent, baseAlpha, selAlpha: baseAlpha, allowClamped: dragging });
+      const baseAlpha = (l && !l.enabled && !isNote(l, it) ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
+      const bm = !isNote(l, it) ? drawnBitmap(it.paths, { scale: s, dpr, color: l?.color ?? "#888", fill: false, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: false, accent, baseAlpha, selAlpha: baseAlpha, allowClamped: dragging }) : null;
       if (bm) {
         const [mdx, mdy] = shiftOf(it.id);
         blitBitmap(bm, mdx, mdy);
@@ -1642,6 +1642,8 @@ export function DesignCanvas() {
           const pm = pendingMove.current;
           pendingMove.current = null;
           if (pm) setCursor(pm.cursor);
+          const cur = drag.current;
+          if (cur?.kind === "move" && cur.moved) setDragOffset({ dx: cur.dx, dy: cur.dy });
           force((n) => n + 1);
         });
       }
@@ -1788,11 +1790,15 @@ export function DesignCanvas() {
         if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, d.dx, d.dy);
         return to;
       }) });
+      setDragOffset(null);
       pushHistory(d.before);
-    } else if (d.kind === "move" || d.kind === "pan") {
-      // redraw once idle so full-res outlines / selection glow restore after drag/pan
-      force((n) => n + 1);
-    } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    } else {
+      setDragOffset(null);
+      if (d.kind === "move" || d.kind === "pan") {
+        // redraw once idle so full-res outlines / selection glow restore after drag/pan
+        force((n) => n + 1);
+      } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    }
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "guide") {
