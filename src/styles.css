@@ -395,13 +395,46 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .modal-back { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal-back.see-through { background: transparent; } /* dialogs that preview colors live (Preferences) */
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px var(--shadow); display: flex; flex-direction: column; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); }
+.modal:not(.head-cam) { position: relative; }
+.modal:not(.head-cam):not(.modal-maximized)::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  opacity: 0.45;
+  background: linear-gradient(
+    -45deg,
+    transparent 0 2px,
+    var(--muted) 2px 3.2px,
+    transparent 3.2px 5.5px,
+    var(--muted) 5.5px 6.7px,
+    transparent 6.7px
+  );
+  border-bottom-right-radius: 6px;
+}
+.modal.modal-resizing::after { opacity: 0.9; }
+.modal.modal-resizing { user-select: none; -webkit-user-select: none; }
+.modal.modal-maximized {
+  width: calc(100vw - 16px) !important;
+  height: calc(100vh - 16px) !important;
+  max-width: calc(100vw - 16px) !important;
+  max-height: calc(100vh - 16px) !important;
+  transform: none !important;
+  translate: none !important;
+  border-radius: 8px;
+}
 .modal > header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: grab; user-select: none; -webkit-user-select: none; }
+.modal.modal-maximized > header { cursor: default; }
 .modal > header h2 { margin: 0; font-size: 15px; }
 .modal > h2 { cursor: grab; user-select: none; -webkit-user-select: none; }
 .modal.modal-dragging > header, .modal.modal-dragging > h2 { cursor: grabbing; }
 .modal > header .icon-btn { margin-inline-start: auto; }
+.modal > header .icon-btn + .icon-btn { margin-inline-start: 0; }
 .modal > footer { display: flex; gap: 8px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
-.box-body { display: flex; gap: 16px; padding: 16px; overflow: auto; }
+.box-body { display: flex; gap: 16px; padding: 16px; overflow: auto; flex: 1; min-height: 0; }
 .box-form { width: 400px; display: flex; flex-direction: column; gap: 10px; }
 .box-form .plugin-fields { grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .box-preview { background: var(--well); border: 1px solid var(--line); border-radius: 8px; padding: 6px; align-self: flex-start; }
@@ -502,7 +535,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .modal.camera-align { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
 .modal.camera-align .steps { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
 .modal.camera-align .steps .on { color: var(--text); font-weight: 700; }
-.align-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.align-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; min-height: 0; }
 .align-body .live { flex: none; min-height: 200px; background: var(--well); border-radius: 8px; display: flex; align-items: center; justify-content: center; padding: 6px; }
 .align-body .live img { max-width: 100%; border-radius: 8px; }
 /* a 4:3 picture is tall: all of it in view, with the notes above and below it */
@@ -628,7 +661,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .machine-dialog .prefs-body:is(.tab-machine, .tab-motion, .tab-advanced) { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 1120px) { .machine-dialog .prefs-body:is(.tab-machine, .tab-motion, .tab-advanced) { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) { .machine-dialog .prefs-body:is(.tab-machine, .tab-motion, .tab-advanced) { grid-template-columns: 1fr; } }
-.machine-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; }
+.machine-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: auto; flex: 1; min-height: 0; }
 .machine-body .mini-title { margin-top: 4px; }
 .machine-actions { margin-top: 2px; gap: 6px; }
 /* the chosen laser: its facts, options and buttons, framed like Layer settings */
@@ -1326,7 +1359,7 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .conn-trouble { align-self: center; margin-top: 4px; }
 /* the Edit… dialog (text, shape or barcode settings, from the right-click menu) */
 .edit-item-dialog { width: 420px; }
-.edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.edit-item-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; min-height: 0; }
 /* typing into a text on the design */
 .offset-dialog { width: 280px; outline: none; }
 /* over the panels on the right, the design clear to see the preview */
@@ -1602,7 +1635,7 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 
 /* Tools ▸ Plugins… */
 .plugins-dialog { width: 560px; }
-.plugins-body { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: auto; font-size: 13px; }
+.plugins-body { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow: auto; font-size: 13px; flex: 1; min-height: 0; }
 .plugins-body p { margin: 0; }
 .plugin { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; }
 .plugin.off .plugin-head > svg, .plugin.off b { opacity: 0.55; }

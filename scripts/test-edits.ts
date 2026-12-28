@@ -1929,6 +1929,25 @@ function check(ok: unknown, what: string) {
     check(St.getState().doc.items.length === 2 && St.getState().selection.length === 0, "Redo restores both edited doc and post-edit selection");
   }
 
+  // resizable modal dialogs: edge/corner detection and anchored resize clamping
+  {
+    const { detectResizeEdges, computeResizedRect, edgeCursor } = await import("../src/lib/resizableModals");
+    const r = { left: 100, top: 100, right: 500, bottom: 400 };
+    check(detectResizeEdges(r, 300, 250) === null, "modal resize: center is not a resize edge");
+    check(detectResizeEdges(r, 500, 250) === "e" && detectResizeEdges(r, 100, 250) === "w", "modal resize: detects east and west edges");
+    check(detectResizeEdges(r, 300, 100) === "n" && detectResizeEdges(r, 300, 400) === "s", "modal resize: detects north and south edges");
+    check(detectResizeEdges(r, 496, 396) === "se" && detectResizeEdges(r, 102, 102) === "nw", "modal resize: detects corners");
+    check(edgeCursor("se") === "nwse-resize" && edgeCursor("ne") === "nesw-resize" && edgeCursor("e") === "ew-resize" && edgeCursor("n") === "ns-resize", "modal resize: maps edges to cursors");
+    const se = computeResizedRect({ w: 400, h: 300, shiftX: 0, shiftY: 0 }, "se", 100, 80, { w: 1200, h: 800 });
+    check(se.w === 500 && se.h === 380 && se.shiftX === 50 && se.shiftY === 40, "modal resize: SE grows right/down keeping top-left pinned");
+    const nw = computeResizedRect({ w: 400, h: 300, shiftX: 0, shiftY: 0 }, "nw", -60, -40, { w: 1200, h: 800 });
+    check(nw.w === 460 && nw.h === 340 && nw.shiftX === -30 && nw.shiftY === -20, "modal resize: NW grows left/up keeping bottom-right pinned");
+    const minClamped = computeResizedRect({ w: 400, h: 300, shiftX: 0, shiftY: 0 }, "se", -500, -500, { w: 1200, h: 800 });
+    check(minClamped.w === 260 && minClamped.h === 180, "modal resize: enforces minimum dialog size");
+    const maxClamped = computeResizedRect({ w: 400, h: 300, shiftX: 0, shiftY: 0 }, "se", 2000, 2000, { w: 1000, h: 700 });
+    check(maxClamped.w === 984 && maxClamped.h === 684, "modal resize: clamps to viewport bounds");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
