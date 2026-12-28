@@ -48,13 +48,12 @@ export function cantClose(id: string): string | null {
 function cantStop(id: string): string | null {
   const ts = tabState(id);
   if (!ts) return null;
-  const { controlsOnLaser, stopsFrames } = linkCaps(ts);
-  return ts.upload || (controlsOnLaser && !(ts.framing && stopsFrames)) ? cantClose(id) : null;
+  return ts.upload || linkCaps(ts).controlsOnLaser ? cantClose(id) : null;
 }
 
 /** Stop what tab `id`'s laser is doing, if anything, and wait until the laser says it has. False: it hasn't, so the
- *  tab stays, with its Stop button. */
-async function stopped(id: string, wait = 6000): Promise<boolean> {
+ *  tab stays, with its Stop button. A TopWisdom takes longest: it goes back to its corner and leaves USB for a moment. */
+async function stopped(id: string, wait = 20000): Promise<boolean> {
   if (!cantClose(id)) return true;
   // stopping also cancels a job being got ready, which is the front tab's
   if (tabHeld()) {

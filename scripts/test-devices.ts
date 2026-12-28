@@ -1087,7 +1087,7 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(connectionOf(m).kind === "topwisdom" && !connectionOf(m).auto, "TopWisdom: USB, not by itself before it was ever connected");
   ok(connectionOf({ ...m, connKind: "file" }).kind === "file", "TopWisdom: one set to save files stays so");
   const lc = linkCaps({ machine: m, connKind: "topwisdom" });
-  ok(lc.upload && lc.plannedJob && lc.controlsOnLaser && lc.stopsFrames && lc.noHome, "TopWisdom: PiLight ends frames, never a job, and doesn't home it");
+  ok(lc.upload && lc.plannedJob && lc.noPause && !lc.controlsOnLaser, "TopWisdom: PiLight stops frames and jobs, and has no pause");
   ok(devicesMatching(LASER_CATALOG, { usb: { vid: 0x1fc9, pid: 0x201e } }).length === 3, "TopWisdom: found by its USB numbers");
   ok(capsFor(m).noRotary && capsFor(m).jog && !capsFor(m).gcodeJobs && /untested/.test(capsFor(m).note ?? ""), "TopWisdom: no rotary, no G-code, and says it's untested");
   ok(!savesOnly(profiles[0]) && !ownJobFile(profiles[0]) && savesOnly({ ...profiles[0], fileOnly: true }) && !ownJobFile({ ...profiles[0], fileOnly: true }), "a GRBL laser set to save files saves G-code");

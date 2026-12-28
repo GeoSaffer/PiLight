@@ -2,10 +2,10 @@
 //! (2026-12-23, PiLight#152); PiLight has never run on a real one. Tried against a stand-in that answers as the recorded
 //! laser did (`topwisdom/tests.rs`).
 //!
-//! What the recording didn't show isn't guessed at: pausing, resuming, stopping, homing, and how a job is doing. So:
-//! - a running job can only be stopped at the laser. PiLight says so, and shows progress by time.
-//! - nothing is sent or asked while a job should be running. Once it should be over (or the user says they stopped it),
-//!   the head's position is read until it has rested.
+//! What the recordings didn't show isn't guessed at: pausing, and how a job is doing. So:
+//! - progress is by time, and nothing but Stop is sent or asked while a job should be running. Once it should be over, or
+//!   was told to stop, the head's position is read until it has rested.
+//! - after Stop the controller leaves USB for a moment and comes back: PiLight waits for it and connects again.
 //! - frames and moves go one move at a time, each after the laser says the last one is done, so Stop ends them there.
 
 use std::collections::VecDeque;
@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use super::*;
 use crate::connect::{Connect, Cx};
 use crate::topwisdom_link::Link as Usb;
-use pilight_core::topwisdom::{laser_off, move_to, HEAD, START};
+use pilight_core::topwisdom::{laser_off, move_to, HEAD, START, STOP};
 
 /// Frames and moves run at this speed, mm/s, at most.
 const FRAME_SPEED: f64 = 50.0;
@@ -27,6 +27,10 @@ const EVERY: Duration = Duration::from_millis(if cfg!(test) { 40 } else { 1000 }
 const RESTED: u32 = 3;
 /// Two readings this far apart say whether the head is moving, before anything new is sent.
 const STILL: Duration = Duration::from_millis(if cfg!(test) { 40 } else { 300 });
+/// After Stop the laser may leave USB (4 s, recorded); it has this long to come back.
+const BACK: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 30 });
+/// No answer for this long after Stop: it has left.
+const SILENT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 3 });
 /// No answer for this long while idle: it's gone.
 const GONE: Duration = Duration::from_secs(10);
 
@@ -42,10 +46,13 @@ impl Connect for TopwisdomConnect {
     }
     fn open(&self, cx: &Cx, _kind: &str, _address: &str, machine: Machine) -> Result<(), String> {
         let (link, bed) = Usb::open()?;
-        cx.start(move |app, rx| run_topwisdom(app, rx, link, bed, machine));
+        cx.start(move |app, rx| run_topwisdom(app, rx, link, bed, machine, Box::new(Usb::open)));
         Ok(())
     }
 }
+
+/// How the laser is found again after it left USB.
+type Open = Box<dyn FnMut() -> Result<(Usb, (f64, f64)), String> + Send>;
 
 struct Moving {
     /// µm, the next place first
@@ -62,7 +69,7 @@ struct Job {
     est_s: f64,
     /// the job should be over: how often the head was read in the same place, and where
     check: Option<(u32, Option<(i64, i64)>)>,
-    /// the user says it was stopped at the laser
+    /// it was told to stop
     stopped: bool,
     shown: Instant,
 }
@@ -76,17 +83,22 @@ struct Topwisdom {
     pos: Option<(i64, i64)>,
     heard: Instant,
     asked: Instant,
+    open: Open,
+    /// Stop was sent: until then, a laser that leaves USB is waited for
+    back_by: Option<Instant>,
+    /// it has left USB after Stop: when it was last looked for
+    away: Option<Instant>,
 }
 
-fn run_topwisdom<R: Runtime>(app: AppHandle<R>, rx: Receiver<Cmd>, link: Usb, bed: (f64, f64), m: Machine) {
+fn run_topwisdom<R: Runtime>(app: AppHandle<R>, rx: Receiver<Cmd>, link: Usb, bed: (f64, f64), m: Machine, open: Open) {
     let h = Host { app: &app, rx: &rx };
     h.console("info", format!("Connected to a TopWisdom controller on USB (work area {:.0} × {:.0} mm).", bed.0, bed.1));
-    h.console("info", "PiLight's TopWisdom support is new and untested. It can't pause or stop a job: use the laser's own buttons. Stay at the laser, frame first, and try a small job at low power on scrap.".into());
+    h.console("info", "PiLight's TopWisdom support is new and untested. It can't pause a job, and Stop has only been seen to work from another program. Stay at the laser with a hand near its own stop button, frame first, and try a small job at low power on scrap.".into());
     if (bed.0 - m.bed_w).abs() > 1.0 || (bed.1 - m.bed_h).abs() > 1.0 {
         h.console("error", format!("The laser says its work area is {:.0} × {:.0} mm, but PiLight has {:.0} × {:.0} mm. Change it in Device Settings ▸ Machine & Work Area, or jobs will land in the wrong place.", bed.0, bed.1, m.bed_w, m.bed_h));
     }
     let now = Instant::now();
-    let mut s = Topwisdom { link, m: Box::new(m), moving: None, job: None, pos: None, heard: now, asked: now.checked_sub(EVERY).unwrap_or(now) };
+    let mut s = Topwisdom { link, m: Box::new(m), moving: None, job: None, pos: None, heard: now, asked: now.checked_sub(EVERY).unwrap_or(now), open, back_by: None, away: None };
     super::run(&app, &rx, &mut s);
 }
 
@@ -124,8 +136,11 @@ impl Topwisdom {
     /// Why nothing new can be sent now. The laser doesn't say it's busy, so its head is read twice: another program's
     /// job, or one started at its panel, moves it.
     fn not_ready(&mut self) -> Option<String> {
+        if self.away.is_some() || self.job.as_ref().is_some_and(|j| j.stopped) {
+            return Some("The laser is still stopping. Wait until PiLight says it's done.".into());
+        }
         if self.job.is_some() {
-            return Some("The laser is running a job, as far as PiLight can tell. Wait for it to finish, or stop it at the laser.".into());
+            return Some("The laser is running a job, as far as PiLight can tell. Wait for it to finish, or press Stop.".into());
         }
         if self.moving.is_some() {
             return Some("The laser is moving. Wait until it's done, or press Stop.".into());
@@ -214,6 +229,10 @@ impl Topwisdom {
                         return Err(e);
                     }
                 };
+                if !said && j.stopped && self.heard.elapsed() > SILENT {
+                    self.job = Some(j);
+                    return Err("it doesn't answer".into());
+                }
                 if said && *last == self.pos {
                     *same += 1;
                 } else {
@@ -241,9 +260,45 @@ impl Topwisdom {
         self.moving = None;
         if let Some(j) = self.job.take() {
             progress(h, false, j.est_s, j.since.elapsed().as_secs_f64(), false);
-            h.alert("PiLight lost the connection while a job was running. The laser carries on by itself: watch it, and stop it at the laser if you need to.".into());
+            h.alert(if j.stopped {
+                "The laser was told to stop, but PiLight can't reach it any more. Make sure it has stopped, and use its own stop button if it hasn't. Then connect again.".into()
+            } else {
+                "PiLight lost the connection while a job was running. The laser carries on by itself: watch it, and stop it at the laser if you need to.".into()
+            });
         }
         Next::Quit
+    }
+
+    /// The laser can't be reached: after Stop it's waited for, else it's lost.
+    fn trouble<R: Runtime>(&mut self, h: &Host<R>, why: &str) -> Next {
+        if !self.back_by.is_some_and(|t| Instant::now() < t) {
+            return self.lost(h, why);
+        }
+        h.console("info", "The laser left USB after Stop. PiLight waits for it to come back…".into());
+        self.link = Usb::gone();
+        self.away = Some(Instant::now());
+        Next::Go
+    }
+
+    /// Look for a laser that left USB after Stop.
+    fn look_for<R: Runtime>(&mut self, h: &Host<R>, tried: Instant) -> Next {
+        if tried.elapsed() < EVERY {
+            return Next::Go;
+        }
+        match (self.open)() {
+            Ok((link, _)) => {
+                self.link = link;
+                self.away = None;
+                self.heard = Instant::now();
+                if let Some(j) = &mut self.job {
+                    j.check = Some((0, None));
+                }
+                h.console("info", "The laser is back.".into());
+            }
+            Err(e) if self.back_by.is_none_or(|t| Instant::now() >= t) => return self.lost(h, &e),
+            Err(_) => self.away = Some(Instant::now()),
+        }
+        Next::Go
     }
 }
 
@@ -254,7 +309,12 @@ impl<R: Runtime> Session<R> for Topwisdom {
     fn line(&mut self, h: &Host<R>, l: String) {
         let l = l.trim().to_uppercase();
         if l == "$H" {
-            return h.console("error", "PiLight can't home a TopWisdom laser yet. Use the laser's own panel.".into());
+            // what the other program does for Home: the head goes to 0, 0
+            if let Some(why) = self.not_ready() {
+                return h.console("error", why);
+            }
+            h.console("info", "The head goes to the laser's zero corner (laser off).".into());
+            return self.begin(h, VecDeque::from([(0, 0)]), FRAME_SPEED, false);
         }
         let Some(j) = l.strip_prefix("$J=") else {
             return h.console("error", "A TopWisdom doesn't take G-code. The arrows, Frame and Start work.".into());
@@ -360,7 +420,7 @@ impl<R: Runtime> Session<R> for Topwisdom {
             return Next::Quit;
         }
         upload_event(h.app, "done", 0);
-        h.console("info", "The laser has the job and was told to start it. To pause or stop it, use the laser's own buttons.".into());
+        h.console("info", "The laser has the job and was told to start it. Stop ends it; to pause it, use the laser's own button.".into());
         let now = Instant::now();
         self.job = Some(Job { since: now, est_s, check: None, stopped: false, shown: now });
         progress(h, true, est_s, 0.0, false);
@@ -377,9 +437,17 @@ impl<R: Runtime> Session<R> for Topwisdom {
             }
         }
         if let Some(j) = &mut self.job {
-            h.console("error", "PiLight can't stop this laser. Stop it at the laser: its own Stop button, or the emergency stop. PiLight now watches for the head to come to rest.".into());
+            if j.stopped {
+                return h.console("error", "The laser was told to stop already. If it hasn't, use its own stop button.".into());
+            }
+            if let Err(e) = self.link.say(&STOP) {
+                return h.alert(format!("Stop didn't reach the laser: stop it at the laser now, with its own stop button. ({e})"));
+            }
+            h.console("info", "The laser was told to stop. If it doesn't, use its own stop button. The head goes back to its corner.".into());
+            let now = Instant::now();
             j.stopped = true;
-            j.check.get_or_insert((0, None));
+            j.check = Some((0, None));
+            (self.heard, self.asked, self.back_by) = (now, now, Some(now + BACK));
         }
     }
 
@@ -389,10 +457,13 @@ impl<R: Runtime> Session<R> for Topwisdom {
             return Next::Go;
         }
         std::thread::sleep(Duration::from_millis(10));
+        if let Some(tried) = self.away {
+            return self.look_for(h, tried);
+        }
         if self.job.is_some() {
             return match self.follow_job(h) {
                 Ok(()) => Next::Go,
-                Err(e) => self.lost(h, &e),
+                Err(e) => self.trouble(h, &e),
             };
         }
         if self.asked.elapsed() < EVERY {
@@ -401,13 +472,13 @@ impl<R: Runtime> Session<R> for Topwisdom {
         match self.look() {
             Ok(_) if self.heard.elapsed() > GONE => return self.lost(h, "it hasn't answered for 10 s. Is it still switched on?"),
             Ok(_) => self.status(h),
-            Err(e) => return self.lost(h, &e),
+            Err(e) => return self.trouble(h, &e),
         }
         Next::Go
     }
 
     fn close(&mut self, h: &Host<R>) {
-        if self.job.is_some() {
+        if self.job.as_ref().is_some_and(|j| !j.stopped) {
             h.alert("The laser carries on with its job by itself. To stop it, use the laser's own Stop button.".into());
         }
     }

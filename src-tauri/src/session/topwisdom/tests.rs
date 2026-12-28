@@ -27,9 +27,15 @@ struct Laser {
     /// never says a move is done
     mute_moves: bool,
     questions: usize,
+    /// told to stop, it leaves USB and comes back (as recorded), or doesn't
+    leaves: bool,
+    returns: bool,
+    /// it has left: the old connection is dead
+    left: bool,
 }
 
-struct Sim(Arc<Mutex<Laser>>);
+/// The laser, and whether this is the connection from after it came back.
+struct Sim(Arc<Mutex<Laser>>, bool);
 
 fn num(v: i64) -> Vec<u8> {
     [28, 21, 14, 7, 0].iter().map(|s| (v >> s) as u8 & 0x7F).collect()
@@ -42,6 +48,9 @@ fn read(b: &[u8]) -> i64 {
 impl Cable for Sim {
     fn write(&mut self, b: &[u8], _timeout: Duration) -> Result<(), String> {
         let mut s = self.0.lock().unwrap();
+        if s.left && !self.1 {
+            return Err("no such device".into());
+        }
         if let Some(n) = &mut s.takes {
             if *n == 0 {
                 return Err("timed out".into());
@@ -79,6 +88,11 @@ impl Cable for Sim {
         if p == START {
             s.runs = true;
         }
+        if p == STOP {
+            s.runs = false;
+            s.pos = (0, 0);
+            s.left = s.leaves;
+        }
         s.orders.push(p);
         Ok(())
     }
@@ -114,7 +128,7 @@ fn laser() -> Machine {
 
 fn rig() -> Rig {
     let sim = Arc::new(Mutex::new(Laser { pos: (40_000, 90_000), ..Default::default() }));
-    let (link, bed) = Usb::on(Box::new(Sim(sim.clone()))).unwrap();
+    let (link, bed) = Usb::on(Box::new(Sim(sim.clone(), false))).unwrap();
     assert_eq!(bed, (400.0, 300.0));
     assert!(sim.lock().unwrap().orders.is_empty(), "connecting orders nothing");
     let app = tauri::test::mock_app();
@@ -125,7 +139,14 @@ fn rig() -> Rig {
         h.listen_any(n, move |e| log.lock().unwrap().push((n.to_string(), e.payload().to_string())));
     }
     let (tx, rx) = channel();
-    let t = std::thread::spawn(move || run_topwisdom(h, rx, link, bed, laser()));
+    let again = sim.clone();
+    let open: Open = Box::new(move || {
+        if !again.lock().unwrap().returns {
+            return Err("not on USB".into());
+        }
+        Usb::on(Box::new(Sim(again.clone(), true)))
+    });
+    let t = std::thread::spawn(move || run_topwisdom(h, rx, link, bed, laser(), open));
     Rig { sim, log, tx, t: Some(t), _app: app }
 }
 
@@ -219,8 +240,10 @@ fn arrows_add_up_and_stay_on_the_work_area() {
     r.wait("laser-status", "\"state\":\"Idle\",\"x\":390.0");
     r.send(Cmd::Line("$J=G91 G21 X-50.000 Y0.000 F3000".into()));
     r.wait_for("one to the edge", || r.moves().last() == Some(&(0, 90_000)));
+    r.wait("laser-status", "\"state\":\"Idle\",\"x\":400.0");
+    // home, as the other program does it
     r.send(Cmd::Line("$H".into()));
-    r.wait("laser-console", "can't home");
+    r.wait_for("home", || r.moves().last() == Some(&(0, 0)));
     r.end();
 }
 
@@ -241,15 +264,59 @@ fn a_job_goes_whole_then_starts_and_is_left_alone() {
     r.wait("laser-alert", "running a job");
     std::thread::sleep(Duration::from_millis(400));
     { let s = r.sim.lock().unwrap(); assert_eq!((s.orders.len(), s.questions), (orders.len(), asked)); }
-    // stopped at the laser: seen once the head rests, not before
     r.send(Cmd::Stop);
-    r.wait("laser-console", "Stop it at the laser");
-    std::thread::sleep(Duration::from_millis(400));
-    assert!(!r.has("laser-console", "the job was stopped"), "still moving");
-    r.sim.lock().unwrap().runs = false;
     r.wait("laser-console", "the job was stopped");
     r.wait("laser-progress", "\"running\":false");
-    assert_eq!(r.orders().len(), orders.len(), "Stop sent nothing the laser isn't known to take");
+    assert_eq!(r.orders()[orders.len()..], [STOP.to_vec()], "Stop goes once, and nothing else");
+    r.end();
+}
+
+#[test]
+fn a_laser_that_leaves_usb_after_stop_is_found_again() {
+    let r = rig();
+    r.sim.lock().unwrap().leaves = true;
+    r.send(job(1));
+    r.wait("laser-upload", "done");
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "waits for it to come back");
+    // pressed again: said, not sent, and nothing else goes either
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "told to stop already");
+    r.send(frame());
+    r.wait("laser-alert", "still stopping");
+    assert!(!r.has("laser-console", "the job was stopped"), "nobody has seen it at rest yet");
+    r.sim.lock().unwrap().returns = true;
+    r.wait("laser-console", "The laser is back");
+    r.wait("laser-console", "the job was stopped");
+    r.send(frame());
+    r.wait("laser-console", "Framing done");
+    assert_eq!(r.orders().iter().filter(|o| o[..] == STOP).count(), 1);
+    r.end();
+}
+
+#[test]
+fn a_laser_that_stays_away_after_stop_is_lost() {
+    let r = rig();
+    r.sim.lock().unwrap().leaves = true;
+    r.send(job(1));
+    r.wait("laser-upload", "done");
+    r.send(Cmd::Stop);
+    r.wait("laser-alert", "Make sure it has stopped");
+    r.wait("laser-closed", "");
+}
+
+#[test]
+fn a_stop_that_doesnt_get_through_is_said_at_once() {
+    let r = rig();
+    r.send(job(1));
+    r.wait("laser-upload", "done");
+    r.sim.lock().unwrap().takes = Some(0);
+    r.send(Cmd::Stop);
+    r.wait("laser-alert", "Stop didn't reach the laser");
+    // it can be pressed again
+    r.sim.lock().unwrap().takes = None;
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "the job was stopped");
     r.end();
 }
 

@@ -137,6 +137,20 @@ impl Link {
         }
     }
 
+    /// One that has left USB: everything fails, and the old connection is let go.
+    pub fn gone() -> Link {
+        struct Gone;
+        impl Cable for Gone {
+            fn write(&mut self, _: &[u8], _: Duration) -> Result<(), String> {
+                Err("it has left USB".into())
+            }
+            fn read(&mut self, _: Duration) -> Result<Option<Vec<u8>>, String> {
+                Err("it has left USB".into())
+            }
+        }
+        Link { cable: Box::new(Gone), got: Vec::new(), values: Vec::new(), done: 0, quiet: false }
+    }
+
     /// Forget moves that finished late.
     pub fn forget_moves(&mut self) {
         self.done = 0;

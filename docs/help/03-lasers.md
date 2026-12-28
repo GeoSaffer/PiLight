@@ -47,8 +47,9 @@ your laser uses decides how it connects and which settings you see.
   the network cable.
 - **TopWisdom CO2 lasers (first version, not yet tried on a real one).** These are CO2 lasers used with AutoLaser, such
   as the Monport Reno45 Pro and Reno65 Pro. PiLight connects to them by USB, or saves the job as an `.out` file to carry
-  to the laser on a USB stick. Over USB, PiLight can move the head, frame and send jobs, but it **can't pause, stop or
-  home** the laser: use the laser's own buttons, and stay beside it. Frame first to see where a job will land, then
+  to the laser on a USB stick. Over USB, PiLight can move the head, frame, send jobs and stop them, but it **can't
+  pause** the laser: use its own button. After Stop the laser goes back to its corner and may leave USB for a moment;
+  PiLight connects to it again by itself. **⌂** moves the head to the laser's zero corner. Stay beside the laser. Frame first to see where a job will land, then
   start with a small job at low power on scrap. On Windows it may not connect yet, because of the USB driver AutoLaser
   installs. If so, PiLight tells you, and saving a file still works.
 - **Galvo lasers on a JCZ (EZCAD) or BSL card.** A *galvo* laser doesn't move a head: two small mirrors (the galvos)

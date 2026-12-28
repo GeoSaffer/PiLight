@@ -1,11 +1,12 @@
 //! What a TopWisdom controller is asked and told over its USB cable. A first version from one owner's recording
-//! (2026-12-23, PiLight#152), never run from PiLight on a real one. Jobs are `crate::topwisdom_job::usb`.
+//! (2026-12-23, and a second one 2026-12-28, PiLight#152), never run from PiLight on a real one. Jobs are `crate::topwisdom_job::usb`.
 //!
 //! The controller is a vendor-specific USB device with one bulk endpoint each way. What it's sent is XOR 0x63, like its
 //! job files; its answers come plain. Numbers are those of the job file: 7 bits a byte, µm.
 //!
-//! Known, and used here: reading its work area and the head's position, moving the head with the laser off, a job, and
-//! "start". Not known: pause, resume, stop, home, and how a running job is doing. Nothing here guesses at those.
+//! Known, and used here: reading its work area and the head's position, moving the head with the laser off, a job, "start"
+//! and "stop". The other program homes by moving to 0, 0. For pause and resume it sends a single CE, which its user says
+//! does nothing, so PiLight doesn't offer it. Not known: how a running job is doing. Nothing here guesses at it.
 
 use crate::ruida_job::read5;
 use crate::topwisdom_job::{num, KEY};
@@ -21,6 +22,10 @@ pub const HEAD: [u16; 2] = [0x0421, 0x0431];
 
 /// Run the job it was just sent.
 pub const START: [u8; 4] = [0xE1, 0x04, 0xD1, 0x00];
+
+/// End the running job. The head goes back to its corner by itself, and about 4 s later the controller left USB and came
+/// back as if just plugged in.
+pub const STOP: [u8; 2] = [0xD1, 0x01];
 
 /// As it goes down the cable.
 pub fn wire(plain: &[u8]) -> Vec<u8> {
