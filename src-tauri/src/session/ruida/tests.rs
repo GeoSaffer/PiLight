@@ -68,7 +68,7 @@ fn rig_on(sim: Sim, link: Link_, about: About, key: u8) -> Rig {
     let app = tauri::test::mock_app();
     let h = app.handle().clone();
     let log: Log = Default::default();
-    for n in ["laser-console", "laser-progress", "laser-status", "laser-upload", "laser-alert", "laser-all-clear", "laser-closed", "xtool-height"] {
+    for n in ["laser-console", "laser-progress", "laser-status", "laser-upload", "laser-alert", "laser-all-clear", "laser-closed", "xtool-height", "ruida-files", "ruida-store"] {
         let log = log.clone();
         h.listen_any(n, move |e| log.lock().unwrap().push((n.to_string(), e.payload().to_string())));
     }
@@ -453,5 +453,191 @@ fn a_frame_that_does_not_move_says_so() {
     r.send(Cmd::FrameV2(vec![(850.0, 10.0), (880.0, 10.0)], Box::new(laser(false)), 0.0));
     r.wait("laser-alert", "didn't make the frame's move");
     assert_eq!(r.sim.state.lock().unwrap().orders.last().unwrap(), &vec![0xD8, 0x01], "and it's stopped");
+    r.end();
+}
+
+#[test]
+fn files_can_be_listed_timed_started_and_deleted() {
+    let r = rig(0x88);
+    // Seed two stored files directly on the stand-in controller
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        s.files.push(("ALPHA".into(), vec![0xD8, 0x10, 0xD7]));
+        s.file_times.push(0);
+        s.files.push(("BETA".into(), vec![0xD8, 0x10, 0x00, 0x00, 0xD7]));
+        s.file_times.push(6217);
+    }
+    r.send(Cmd::ListFiles);
+    r.wait("ruida-files", "\"name\":\"BETA\",\"timeMs\":6217");
+
+    r.send(Cmd::FileCalcTime(1));
+    r.wait("laser-console", "Calculated run time for file #1");
+    r.wait("ruida-files", "\"index\":1,\"name\":\"ALPHA\",\"timeMs\":1030");
+
+    r.send(Cmd::FileStart(2, "BETA".into()));
+    r.wait("laser-console", "Started stored file BETA (#2)");
+    r.wait_for("BETA ran", || r.sim.state.lock().unwrap().ran.len() == 1);
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "Stopped.");
+
+    r.send(Cmd::FileDelete(1, "ALPHA".into()));
+    r.wait("laser-console", "Deleted stored file “ALPHA” (#1).");
+    r.wait("ruida-files", "\"index\":1,\"name\":\"BETA\"");
+    assert_eq!(r.sim.state.lock().unwrap().files.len(), 1);
+    r.end();
+}
+
+#[test]
+fn multiple_files_can_be_deleted_safely_in_descending_order() {
+    let r = rig(0x88);
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        for name in ["ONE", "TWO", "THREE", "FOUR"] {
+            s.files.push((name.into(), vec![0xD8, 0x10, 0xD7]));
+            s.file_times.push(0);
+        }
+    }
+    // Pass out of order: deleting #3 then #1 must leave TWO and FOUR intact
+    r.send(Cmd::FileDeleteMany(vec![(1, "ONE".into()), (3, "THREE".into()), (3, "THREE".into())]));
+    r.wait("laser-console", "Deleted 2 stored file(s).");
+    r.wait("ruida-files", "\"index\":2,\"name\":\"FOUR\"");
+    let names: Vec<String> = r.sim.state.lock().unwrap().files.iter().map(|f| f.0.clone()).collect();
+    assert_eq!(names, vec!["TWO", "FOUR"]);
+    r.end();
+}
+
+#[test]
+fn start_and_delete_refuse_when_controller_name_differs() {
+    let r = rig(0x88);
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        s.files.push(("OTHER".into(), vec![0xD8, 0x10, 0xD7]));
+        s.file_times.push(0);
+    }
+    // Stale UI thinks #1 is ALPHA, but controller has OTHER at #1
+    r.send(Cmd::FileStart(1, "ALPHA".into()));
+    r.wait("laser-alert", "is now “OTHER”, not “ALPHA”");
+    assert!(r.sim.state.lock().unwrap().ran.is_empty(), "must not start the wrong file");
+
+    r.send(Cmd::FileDelete(1, "ALPHA".into()));
+    r.wait("ruida-files", "is now “OTHER”, not “ALPHA”");
+    assert_eq!(r.sim.state.lock().unwrap().files.len(), 1, "must not delete the wrong file");
+    r.end();
+}
+
+#[test]
+fn multi_delete_stops_and_reports_error_in_panel_on_mismatch() {
+    let r = rig(0x88);
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        for name in ["ONE", "CHANGED", "THREE"] {
+            s.files.push((name.into(), vec![0xD8, 0x10, 0xD7]));
+            s.file_times.push(0);
+        }
+    }
+    // #3 matches and is deleted; #2 mismatches ("TWO" vs "CHANGED") so it stops and reports in ruida-files with remaining list
+    r.send(Cmd::FileDeleteMany(vec![(2, "TWO".into()), (3, "THREE".into())]));
+    r.wait("ruida-files", "Deleted 1 file(s), then stopped");
+    let names: Vec<String> = r.sim.state.lock().unwrap().files.iter().map(|f| f.0.clone()).collect();
+    assert_eq!(names, vec!["ONE", "CHANGED"]);
+    r.end();
+}
+
+#[test]
+fn list_files_is_refused_while_a_job_is_running() {
+    let r = rig(0x88);
+    r.send(Cmd::JobV2(job(3), Box::new(laser(true)), 0.0, String::new()));
+    r.wait("laser-console", "The job is running.");
+    r.send(Cmd::ListFiles);
+    r.wait("ruida-files", "running a job");
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "Stopped.");
+    r.end();
+}
+
+#[test]
+fn store_named_checks_duplicates_and_respects_overwrite_flag() {
+    let r = rig(0x88);
+    // 1) Empty name generates a unique PLXXXXXX name automatically
+    r.send(Cmd::StoreNamed(job(2), Box::new(laser(false)), 0.0, String::new(), false));
+    r.wait("ruida-store", "\"state\":\"stored\",\"name\":\"PL");
+    assert_eq!(r.sim.state.lock().unwrap().files.len(), 1);
+
+    // 2) Store custom name "TEST1"
+    r.send(Cmd::StoreNamed(job(2), Box::new(laser(false)), 0.0, "test1".into(), false));
+    r.wait("ruida-store", "\"state\":\"stored\",\"name\":\"TEST1\"");
+    assert_eq!(r.sim.state.lock().unwrap().files.len(), 2);
+
+    // 3) Same name with overwrite=false refuses and emits "exists" without duplicating
+    r.send(Cmd::StoreNamed(job(3), Box::new(laser(false)), 0.0, "TEST1".into(), false));
+    r.wait("ruida-store", "\"state\":\"exists\",\"name\":\"TEST1\"");
+    assert_eq!(r.sim.state.lock().unwrap().files.len(), 2, "must not create a duplicate");
+
+    // 4) Same name with overwrite=true uploads new file first, then deletes old copy, keeping the new bytes
+    let old_len = r.sim.state.lock().unwrap().files[1].1.len();
+    r.log.lock().unwrap().clear();
+    r.send(Cmd::StoreNamed(job(6), Box::new(laser(false)), 0.0, "TEST1".into(), true));
+    r.wait("laser-console", "Replaced previous “TEST1”");
+    r.wait("ruida-store", "\"state\":\"stored\",\"name\":\"TEST1\"");
+    {
+        let s = r.sim.state.lock().unwrap();
+        let names: Vec<String> = s.files.iter().map(|f| f.0.clone()).collect();
+        assert_eq!(names.iter().filter(|n| *n == "TEST1").count(), 1, "only one copy of TEST1 after overwrite");
+        assert_eq!(names.len(), 2);
+        let kept = s.files.iter().find(|f| f.0 == "TEST1").unwrap();
+        assert!(kept.1.len() > old_len, "new larger file was kept and old smaller copy was removed");
+    }
+
+    // 5) If overwrite upload fails, the existing copy on the controller is preserved
+    r.sim.state.lock().unwrap().deaf = true;
+    r.log.lock().unwrap().clear();
+    r.send(Cmd::StoreNamed(job(8), Box::new(laser(false)), 0.0, "TEST1".into(), true));
+    r.wait("laser-upload", "failed");
+    r.sim.state.lock().unwrap().deaf = false;
+    {
+        let s = r.sim.state.lock().unwrap();
+        assert_eq!(s.files.iter().filter(|f| f.0 == "TEST1").count(), 1, "failed overwrite must keep the old file intact");
+    }
+    r.end();
+}
+
+#[test]
+fn old_indices_after_store_handles_append_prepend_middle_and_inplace() {
+    let mk = |xs: &[&str]| xs.iter().enumerate().map(|(i, s)| ((i + 1) as u8, s.to_string())).collect::<Vec<_>>();
+    // Appended at end
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST", "B"]), &mk(&["A", "TEST", "B", "TEST"]), "TEST"), Some(vec![2]));
+    // Prepended at index 1
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["TEST", "A", "TEST"]), "TEST"), Some(vec![3]));
+    // Single existing file, appended at end
+    assert_eq!(old_indices_after_store(&mk(&["TEST"]), &mk(&["TEST", "TEST"]), "TEST"), Some(vec![1]));
+    // Replaced in-place by controller
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["A", "TEST"]), "TEST"), Some(vec![]));
+    // Unexpected external change refuses to guess
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["X", "Y", "TEST"]), "TEST"), None);
+}
+
+#[test]
+fn file_times_are_not_read_or_used_after_file_99() {
+    let r = rig(0x88);
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        for i in 1..=100 {
+            s.files.push((format!("F{i:03}"), vec![0xD8, 0x10, 0xD7]));
+            s.file_times.push(5000);
+        }
+    }
+    r.send(Cmd::ListFiles);
+    r.wait("ruida-files", "\"index\":99,\"name\":\"F099\",\"timeMs\":5000");
+    // File #100 must report timeMs: 0 (0x0774 is past the 99-file hardware table)
+    let log = r.log.lock().unwrap().clone();
+    let files_evt = log.iter().rev().find(|(ev, _)| ev == "ruida-files").unwrap();
+    assert!(files_evt.1.contains("\"index\":100,\"name\":\"F100\",\"timeMs\":0"), "file #100 must not read/report time: {}", files_evt.1);
+
+    // Starting file #100 must not use an unverified time for job progress (est_s == 0.0)
+    r.log.lock().unwrap().clear();
+    r.send(Cmd::FileStart(100, "F100".into()));
+    r.wait("laser-console", "Started stored file F100 (#100).");
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "Stopped.");
     r.end();
 }

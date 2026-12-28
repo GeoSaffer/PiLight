@@ -1673,7 +1673,6 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .panel-buttons .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-plugin { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .layer-plugin .by { font-size: 11px; }
-
 .tube-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
 .tube-pill { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg2, transparent); }
 .tube-pill.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -1683,3 +1682,19 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .tube-radio.on { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--panel, #222); }
 .tube-switch { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; cursor: pointer; color: var(--muted); }
 .tube-switch input { margin: 0; }
+.ruida-files-section { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.ruida-files-list { flex: 1; min-height: 120px; max-height: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.ruida-files-list table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ruida-files-list th, .ruida-files-list td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.ruida-files-list th.num, .ruida-files-list td.num { text-align: right; width: 92px; }
+.ruida-files-list th:first-child, .ruida-files-list td:first-child { width: 38px; color: var(--muted); }
+.ruida-files-list tbody tr { cursor: pointer; }
+.ruida-files-list tbody tr:hover { background: var(--hover, rgba(128,128,128,0.1)); }
+.ruida-files-list tbody tr.on { background: var(--accent); color: #fff; }
+.ruida-files-list tbody tr.on td:first-child { color: rgba(255,255,255,0.85); }
+.job-buttons.ruida-send-row { margin-top: 6px; }
+.job-buttons.ruida-send-row .ruida-send-btn { grid-column: 4; }
+.ruida-send-dialog { width: 340px; padding: 18px 20px 16px; gap: 10px; }
+.ruida-send-dialog h2 { margin: 0; font-size: 16px; }
+.ruida-send-dialog p { margin: 0; font-size: 12px; line-height: 1.4; }
+.ruida-send-dialog input { width: 100%; box-sizing: border-box; }

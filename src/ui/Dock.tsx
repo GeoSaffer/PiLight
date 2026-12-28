@@ -14,7 +14,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { useThemeSeq } from "../lib/themes";
 import { uiScale } from "../lib/uiScale";
 import {
-  ALWAYS, paneIds, paneInfo, paneTitle, activate, closePane, dockPane, dockWidth, setTabsWidth, floatPane, getLayout, moveFloat, openPanes, placeOf, raiseFloat, resetLayout, saveLayout,
+  ALWAYS, paneIds, paneInfo, paneTitle, activate, closePane, dockPane, dockWidth, setFilesPaneEnabled, setTabsWidth, floatPane, getLayout, moveFloat, openPanes, placeOf, raiseFloat, resetLayout, saveLayout,
   setDetached, setDrag, setSplit, setWidth, useDock, useDrag, type Drag, type Float, type PaneId, type Where,
 } from "../lib/dock";
 import { WinContext, learnPlaces, onScreen, openPanels, panelsWin, placeIn, popupMenu, useWin, type PageWindow } from "../lib/panelsWindow";
@@ -23,6 +23,7 @@ import { isRtl, t } from "../lib/i18n";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { LayersPanel } from "./LayersPanel";
 import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, RotaryPane } from "./LaserPanel";
+import { FilesPane } from "./RuidaFilesDialog";
 import { PanelButtons, PluginPanel } from "./PluginPanel";
 import { PrintCutPane } from "./PrintCut";
 
@@ -32,6 +33,7 @@ const CONTENT: Record<string, () => ReactNode> = {
   console: () => <ConsolePane />,
   move: () => <MovePane />,
   job: () => <JobPane />,
+  files: () => <FilesPane />,
   history: () => <HistoryPane />,
   printcut: () => <PrintCutPane />,
   rotary: () => <RotaryPane />,
@@ -213,16 +215,20 @@ function DockGroup({ where, grow, minHeight, first }: { where: Where; grow: numb
 }
 
 /** Panes whose content is a list that keeps growing: they scroll, and don't set the bottom half's size. */
-const GROWS = new Set<PaneId>(["console", "history", "layers"]);
+const GROWS = new Set<PaneId>(["console", "history", "layers", "files"]);
 
 /** The right-hand side of the window. */
 export function DockSidebar() {
   const d = useDock();
   const win = useWin();
-  // keep the View menu's panel checkmarks in step with what's open
+  const hasFiles = useStore((s) => s.machine?.controller === "ruida");
   useEffect(() => {
-    api.setOpenPanels([...openPanes(d), ...(d.detached ? ["window"] : [])]).catch(() => {});
-  }, [d]);
+    setFilesPaneEnabled(hasFiles);
+  }, [hasFiles]);
+  // keep the View menu's panel checkmarks (and View ▸ Files visibility) in step with what's open
+  useEffect(() => {
+    api.setOpenPanels([...openPanes(d), ...(d.detached ? ["window"] : [])], hasFiles).catch(() => {});
+  }, [d, hasFiles]);
   const ref = useRef<HTMLElement>(null);
   const topN = d.top.tabs.length, botN = d.bottom.tabs.length;
   // the bottom half never gets shorter than its tallest tab (lists that grow, like the

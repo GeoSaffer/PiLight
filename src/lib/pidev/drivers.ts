@@ -464,6 +464,16 @@ export const DRIVERS: DriverDescriptor[] = [
         hint: t("How the controller scrambles what it's sent, by model. PiLight works it out when it connects on the network; over USB, and in .rd files saved for a USB stick, it uses 88 unless another is chosen"),
         user: { label: t("Controller key"), values: { auto: t("Found when connecting (88 on USB)"), "88": t("88 (most controllers)") } },
       },
+      overwriteFiles: {
+        values: ["0", "1"], default: "0",
+        hint: t("When sending a file whose name already exists in controller memory, replace it without asking"),
+        user: { label: t("Overwrite existing files"), values: { "0": t("No"), "1": t("Yes") } },
+      },
+      autoIncrementFiles: {
+        values: ["0", "1"], default: "0",
+        hint: t("When sending a file to controller memory, automatically add 1 to the number in the last sent filename"),
+        user: { label: t("Auto-increment file name on send"), values: { "0": t("No"), "1": t("Yes") } },
+      },
     },
     connect: { kinds: [["ruida", "Network"], ["serial", "USB"]], links: { usb: "serial", ethernet: "ruida", wifi: "ruida" } },
     layerFields: {

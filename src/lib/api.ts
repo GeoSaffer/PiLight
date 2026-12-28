@@ -14,6 +14,11 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 /** The assistant (MCP) server, from `mcp.rs`: running, its port, this program's path, why it couldn't start. */
 export interface McpInfo { running: boolean; port: number; exe: string; error: string | null }
 
+/** A file stored in a Ruida controller's memory (`ruida-files` event). */
+export interface RuidaFile { index: number; name: string; timeMs: number }
+export interface RuidaFilesMsg { files: RuidaFile[] | null; error: string | null }
+export interface RuidaStoreMsg { state: "stored" | "exists"; name: string }
+
 /** The newest release on GitHub, from `updater.rs`. */
 export interface UpdateInfo { current: string; latest: string; newer: boolean; notes: string; page: string; assetId: number | null; assetName: string | null; assetSize: number }
 
@@ -166,6 +171,13 @@ export const api = {
   /** turn the rotary by motor steps (galvo cards), laser off */
   rotaryTurn: (session: number, steps: number, perRotation: number) =>
     invoke<void>("rotary_turn", { session, steps: Math.round(steps), perRotation }),
+  ruidaListFiles: (session: number) => invoke<void>("ruida_list_files", { session }),
+  ruidaFileCalcTime: (session: number, index: number) => invoke<void>("ruida_file_calc_time", { session, index }),
+  ruidaFileStart: (session: number, index: number, name: string) => invoke<void>("ruida_file_start", { session, index, name }),
+  ruidaFileDelete: (session: number, index: number, name: string) => invoke<void>("ruida_file_delete", { session, index, name }),
+  ruidaFileDeleteMany: (session: number, files: { index: number; name: string }[]) => invoke<void>("ruida_file_delete_many", { session, files }),
+  ruidaStoreJob: (session: number, doc: Doc, machine: Machine, thickness: number, name: string, overwrite: boolean) =>
+    invoke<void>("ruida_store_job", { session, doc, machine, thickness, name, overwrite }),
   xtoolLookAt: (session: number, at: { x: number; y: number }, machine: Machine) => invoke<void>("xtool_look_at", { session, x: at.x, y: at.y, machine }),
   xtoolCameraLearn: (session: number, machine: Machine, points: [number, number, number, number][]) => invoke<void>("xtool_camera_learn", { session, machine, points }),
   /** Measure the material (or focus) at a design point, the way the laser's capabilities say (`measureHow`); the
@@ -188,7 +200,7 @@ export const api = {
   frameShapes: (session: number, shapes: [number, number][][], machine: Machine, thickness: number) => invoke<void>("frame_shapes", { session, shapes, machine, thickness }),
   /** the virtual laser's playback speed: for connection `session` (if given) and the next one */
   setSimSpeed: (speed: number, session?: number) => invoke<void>("set_sim_speed", { speed, session: session || null }),
-  setOpenPanels: (panes: string[]) => invoke<void>("set_open_panels", { panes }),
+  setOpenPanels: (panes: string[], showFiles?: boolean) => invoke<void>("set_open_panels", { panes, showFiles }),
   setShortcutStyle: (lightburn: boolean) => invoke<void>("set_shortcut_style", { lightburn }),
 };
 
@@ -223,6 +235,8 @@ export const events = {
   learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }, session: number) => void) => listenLaser<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", f),
   /** `distance`: the height sensor was only read (Device Settings ▸ Read It Now) */
   height: (f: (h: { height: number | null; ok: boolean; distance?: number | null }, session: number) => void) => listenLaser<{ height: number | null; ok: boolean; distance?: number | null }>("xtool-height", f),
+  ruidaFiles: (f: (m: RuidaFilesMsg, session: number) => void) => listenLaser<RuidaFilesMsg>("ruida-files", f),
+  ruidaStore: (f: (m: RuidaStoreMsg, session: number) => void) => listenLaser<RuidaStoreMsg>("ruida-store", f),
   menu: (f: (id: string) => void) => listen<string>("menu", (e) => f(e.payload)),
   /** project files were double-clicked: they wait in Rust (open_files.rs) */
   openFiles: (f: () => void) => listen("open-files", () => f()),

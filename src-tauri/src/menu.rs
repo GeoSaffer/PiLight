@@ -141,6 +141,9 @@ pub fn lightburn() -> bool {
 /// the menu is rebuilt (e.g. on a light/dark change).
 pub static OPEN_PANES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+/// Whether the active machine supports a controller file list (Ruida): View ▸ Files is shown only then.
+pub static SHOW_FILES_PANEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A View ▸ panel toggle: a checkmark item, checked when that pane is open.
 fn panel_item<R: Runtime>(app: &AppHandle<R>, id: &str, text: &str) -> tauri::Result<MenuItemKind<R>> {
     let pane = id.strip_prefix("view.panel.").unwrap_or(id);
@@ -322,7 +325,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     // One toggle per dock pane (show if hidden, close if shown).
     // Keep the ids and titles in step with PANES in src/lib/dock.ts.
-    let view = SubmenuBuilder::new(app, tr("View"))
+    let mut view = SubmenuBuilder::new(app, tr("View"))
         .item(&item(app, "view.design", &tr("Design"), Some("CmdOrCtrl+1"))?)
         .item(&item(app, "view.sim", &tr("Virtual Laser"), Some("CmdOrCtrl+2"))?)
         .item(&item(app, "view.gcode", &tr("Preview & Machine Code"), Some("CmdOrCtrl+3"))?)
@@ -330,7 +333,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "view.zoomSel", &tr("Zoom to Selection"), Some("CmdOrCtrl+Shift+0"))?)
         .separator()
         .item(&panel_item(app, "view.panel.laser", &tr("Laser"))?)
-        .item(&panel_item(app, "view.panel.job", &tr("Job"))?)
+        .item(&panel_item(app, "view.panel.job", &tr("Job"))?);
+    if SHOW_FILES_PANEL.load(std::sync::atomic::Ordering::Relaxed) {
+        view = view.item(&panel_item(app, "view.panel.files", &tr("Files"))?);
+    }
+    let view = view
         .item(&panel_item(app, "view.panel.console", &tr("Console"))?)
         .item(&panel_item(app, "view.panel.move", &tr("Move"))?)
         .item(&panel_item(app, "view.panel.history", &tr("History"))?)

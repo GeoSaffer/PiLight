@@ -10,7 +10,7 @@ const kept: Record<string, string> = {};
 // an older version's layout: nothing about a window in it
 kept["pilight.dock"] = JSON.stringify({ top: { tabs: ["layers"], active: "layers" }, bottom: { tabs: ["laser", "job"], active: "job" }, floating: [], split: 0.5, width: 400 });
 
-const { closePane, dockPane, getLayout, dockWidth, openPanes, placeOf, resetLayout, setDetached, setTabsWidth, setWidth, showPane } = await import("../src/lib/dock");
+const { closePane, dockPane, getLayout, dockWidth, isPaneVisible, openPanes, placeOf, resetLayout, setDetached, setFilesPaneEnabled, setTabsWidth, setWidth, showPane } = await import("../src/lib/dock");
 
 let failed = 0;
 let checks = 0;
@@ -69,6 +69,40 @@ closePane("job"); showPane("job");
 check(placeOf(getLayout(), "job") === "bottom", "the Job panel reopens at the bottom");
 showPane("printcut");
 check(placeOf(getLayout(), "printcut") === "top" && getLayout().top.active === "printcut", "Print & Cut opens at the top");
+
+// Ruida-only Files panel: hidden for other lasers, restored in place when enabled
+check(!openPanes(getLayout()).includes("files") && placeOf(getLayout(), "files") === null, "Files pane is hidden on non-Ruida lasers");
+setFilesPaneEnabled(true);
+check(openPanes(getLayout()).includes("files") && placeOf(getLayout(), "files") === "bottom", "Files pane appears for Ruida lasers");
+check(!isPaneVisible(getLayout(), "files"), "Files pane is not visible while another tab is active");
+showPane("files");
+check(isPaneVisible(getLayout(), "files"), "Files pane becomes visible when activated");
+setFilesPaneEnabled(false);
+check(!openPanes(getLayout()).includes("files") && !isPaneVisible(getLayout(), "files"), "switching away from Ruida hides Files pane again");
+setFilesPaneEnabled(true);
+check(openPanes(getLayout()).includes("files"), "switching back to Ruida restores Files pane");
+
+// Ruida LightBurn-style Send filename helpers
+const { sanitizeRuidaName, projectRuidaName, incrementRuidaName, defaultRuidaSendName, loadLastRuidaSendName, saveLastRuidaSendName } = await import("../src/lib/ruidaSendName");
+check(sanitizeRuidaName("Diseño_final 01.pl") === "DISENO_F", "sanitize strips accents, spaces, and clamps to 8 ASCII chars");
+check(projectRuidaName("/home/user/Caja_Madera.pilight", null) === "CAJA_MAD", "project name strips directory and extension");
+check(projectRuidaName(null, "molde1.lbrn2") === "MOLDE1", "fallback to projectName when no projectPath");
+check(projectRuidaName(null, null) === "", "empty when no project is open");
+check(incrementRuidaName("JOB1") === "JOB2", "increments trailing number");
+check(incrementRuidaName("JOB09") === "JOB10", "preserves zero padding on rollover");
+check(incrementRuidaName("JOB007") === "JOB008", "preserves multi-digit zero padding");
+check(incrementRuidaName("ABCDEFG9") === "ABCDEF10", "trims prefix to stay within 8 chars on rollover");
+check(incrementRuidaName("V1_TEST") === "V2_TEST", "increments embedded number when no trailing digits");
+check(incrementRuidaName("A1_B9") === "A1_B10", "increments last numeric group when multiple numbers exist");
+check(incrementRuidaName("CAJA") === "CAJA", "leaves names without numbers unchanged");
+check(incrementRuidaName("99999999") === "00000001", "wraps 8-digit overflow cleanly within 8 chars");
+check(defaultRuidaSendName({ lastSent: "", projectPath: "/tmp/molde1.pilight", projectName: null, autoIncrement: true }) === "MOLDE1", "first send suggests open project name without pre-incrementing");
+check(defaultRuidaSendName({ lastSent: "MOLDE1", projectPath: "/tmp/other.pilight", projectName: null, autoIncrement: false }) === "MOLDE1", "remembers last sent name when auto-increment is off");
+check(defaultRuidaSendName({ lastSent: "MOLDE1", projectPath: "/tmp/other.pilight", projectName: null, autoIncrement: true }) === "MOLDE2", "auto-increments last sent name when enabled");
+saveLastRuidaSendName("test01");
+check(loadLastRuidaSendName() === "TEST01", "persists and reloads sanitized last sent name");
+saveLastRuidaSendName("");
+check(loadLastRuidaSendName() === "TEST01", "empty save does not overwrite stored last sent name");
 
 console.log(failed ? `${failed} of ${checks} dock checks failed` : `${checks} dock checks passed`);
 process.exit(failed ? 1 : 0);

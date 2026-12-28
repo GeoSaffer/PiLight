@@ -474,10 +474,14 @@ function DriverChoices({ m, up }: DeviceTabProps) {
   return (
     <section>
       <h3>{d.label}{" "}{t("controller")}</h3>
-      {shown.map(([k, o]) => (
-        <Select<string> key={k} label={o.user!.label} hint={o.hint} value={m.options?.[k] ?? o.default} onChange={(v) => setOpt({ [k]: v })}
-          options={o.values.map((v) => [v, o.user!.values[v] ?? v])} />
-      ))}
+      {shown.map(([k, o]) =>
+        o.values.length === 2 && o.values[0] === "0" && o.values[1] === "1" ? (
+          <Toggle key={k} label={o.user!.label} hint={o.hint} value={(m.options?.[k] ?? o.default) === "1"} onChange={(on) => setOpt({ [k]: on ? "1" : "0" })} />
+        ) : (
+          <Select<string> key={k} label={o.user!.label} hint={o.hint} value={m.options?.[k] ?? o.default} onChange={(v) => setOpt({ [k]: v })}
+            options={o.values.map((v) => [v, o.user!.values[v] ?? v])} />
+        ),
+      )}
       {dualRuida && (
         <>
           <Toggle
