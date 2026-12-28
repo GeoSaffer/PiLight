@@ -969,7 +969,7 @@ export function LaserDeviceEditorWindow() {
   const close = () => setState({ deviceEditor: null });
   return (
     <div className="modal-back">
-      <div className="modal wizard">
+      <div className="modal wizard" data-no-esc>
         <header>
           <h2>{open.start ? tr("Edit {manufacturer} {model}", { manufacturer: String(open.start.json.manufacturer), model: String(open.start.json.model) }) : tr("New laser device")}</h2>
           <button className="icon-btn" onClick={close}>✕</button>

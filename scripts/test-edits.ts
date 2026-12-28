@@ -1723,6 +1723,95 @@ function check(ok: unknown, what: string) {
     check(back.patch.axisAccel?.join() === "240,240" && !back.changed.length, "made the same later: kept without a word");
   }
 
+  // draggable modal dialogs: clamping and safe Escape handling
+  {
+    const { clampModalOffset, enableDraggableModals } = await import("../src/lib/draggableModals");
+    const base = { left: 400, top: 200, width: 400, height: 300 };
+    const vp = { w: 1200, h: 800 };
+    const mid = clampModalOffset(base, { x: 100.4, y: -50.6 }, vp);
+    check(mid.x === 100 && mid.y === -51, "in-bounds modal offset rounds cleanly");
+    const farTop = clampModalOffset(base, { x: 0, y: -500 }, vp);
+    check(base.top + farTop.y === 8, "modal cannot be dragged above the top margin");
+    const farBottom = clampModalOffset(base, { x: 0, y: 1000 }, vp);
+    check(base.top + farBottom.y === vp.h - 44, "modal title bar stays reachable above bottom edge");
+    const farLeft = clampModalOffset(base, { x: -1000, y: 0 }, vp);
+    check(base.left + farLeft.x + base.width === 80, "at least 80 px stays visible on the left edge");
+    const farRight = clampModalOffset(base, { x: 2000, y: 0 }, vp);
+    check(base.left + farRight.x === vp.w - 80, "at least 80 px stays visible on the right edge");
+
+    // Escape closes only the topmost dialog captured on keydown, never a second one underneath,
+    // and skips dialogs marked data-no-esc (Save forms).
+    class FakeEl {
+      isConnected = true;
+      attrs = new Set<string>();
+      z = "50";
+      modal: FakeEl | null = null;
+      btn: FakeBtn | null = null;
+      hasAttribute(k: string) { return this.attrs.has(k); }
+      querySelector(sel: string) {
+        if (sel === ".modal") return this.modal;
+        if (sel === "[data-no-esc]") return this.attrs.has("data-no-esc") ? this : null;
+        if (sel.includes(".icon-btn")) return this.btn;
+        return null;
+      }
+    }
+    class FakeBtn extends FakeEl {
+      disabled = false;
+      clicks = 0;
+      click() { this.clicks++; }
+    }
+    const backs: FakeEl[] = [];
+    const cap: ((e: any) => void)[] = [];
+    const bub: ((e: any) => void)[] = [];
+    const fakeWin: any = {
+      Element: FakeEl,
+      HTMLElement: FakeEl,
+      HTMLButtonElement: FakeBtn,
+      innerWidth: 1200,
+      innerHeight: 800,
+      getComputedStyle: (el: FakeEl) => ({ zIndex: el.z }),
+      document: {
+        querySelectorAll: () => backs.filter((b) => b.isConnected),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+      addEventListener: (ev: string, fn: any, capture?: boolean) => { if (ev === "keydown") (capture ? cap : bub).push(fn); },
+      removeEventListener: () => {},
+    };
+    const off = enableDraggableModals(fakeWin);
+    const makeDlg = (noEsc = false) => {
+      const back = new FakeEl();
+      const modal = new FakeEl();
+      const btn = new FakeBtn();
+      if (noEsc) modal.attrs.add("data-no-esc");
+      modal.btn = btn;
+      back.modal = modal;
+      return { back, modal, btn };
+    };
+    const fireEsc = (between?: () => void) => {
+      const ev = { key: "Escape", defaultPrevented: false, isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() { this.defaultPrevented = true; } };
+      cap.forEach((fn) => fn(ev));
+      between?.();
+      bub.forEach((fn) => fn(ev));
+    };
+    const bottom = makeDlg();
+    const top = makeDlg();
+    backs.push(bottom.back, top.back);
+    // Top dialog closes itself in React before bubble reaches window -> bottom must NOT close
+    fireEsc(() => { top.back.isConnected = false; });
+    check(bottom.btn.clicks === 0 && top.btn.clicks === 0, "one Escape never closes a second dialog underneath");
+    // Dialog with data-no-esc (Save form) is skipped by global Escape
+    const saveDlg = makeDlg(true);
+    backs.push(saveDlg.back);
+    fireEsc();
+    check(saveDlg.btn.clicks === 0 && bottom.btn.clicks === 0, "Escape skips dialogs marked data-no-esc");
+    saveDlg.back.isConnected = false;
+    // Plain dismissible topmost dialog closes on Escape
+    fireEsc();
+    check(bottom.btn.clicks === 1, "Escape closes a dismissible topmost dialog");
+    off();
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

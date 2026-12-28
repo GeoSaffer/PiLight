@@ -29,7 +29,7 @@ export function ConnectFailed() {
         )}
         <p className="muted-text">{t("You can simulate it instead: jobs run in the Virtual Laser window and nothing burns.")}</p>
         <div className="row">
-          <button className="btn" disabled={busy} onClick={close}>{t("Cancel")}</button>
+          <button className="btn" data-modal-cancel disabled={busy} onClick={close}>{t("Cancel")}</button>
           <span className="spacer" />
           <button className="btn" disabled={busy} onClick={() => { close(); void simulateLaser(); }}>{t("Simulate")}</button>
           <button className="btn primary" autoFocus disabled={busy} onClick={again}>{busy ? t("Connecting…") : t("Try Again")}</button>

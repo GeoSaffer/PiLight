@@ -253,7 +253,7 @@ function MacroEditor(props: {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="modal macro-editor">
+      <div className="modal macro-editor" data-no-esc>
         <header>
           <h2>{props.isNew ? t("New macro") : t("Edit macro")}</h2>
           <button className="icon-btn" onClick={props.onClose} title={t("Close (Esc)")}>✕</button>
