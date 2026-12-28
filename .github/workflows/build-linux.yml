@@ -57,8 +57,8 @@ jobs:
           KEY_PIECE: ${{ secrets.KEY_PIECE }}
         run: |
           [ -n "$REGISTRY_PART" ] && [ -n "$KEY_PIECE" ] || { echo "The secrets REGISTRY_PART and KEY_PIECE aren't set."; exit 1; }
-          umask 077
-          mkdir "$RUNNER_TEMP/private"
+          # only this folder is closed off: with a umask of 077 the AppImage can't be put together (2026-12-27)
+          mkdir -m 700 "$RUNNER_TEMP/private"
           printf %s "$REGISTRY_PART" | base64 -d > "$RUNNER_TEMP/private/registry.rs"
           printf %s "$KEY_PIECE" | base64 -d > "$RUNNER_TEMP/private/key-piece.json"
           unset REGISTRY_PART KEY_PIECE
