@@ -168,6 +168,7 @@ fn flag_svg(code: &str) -> Option<String> {
         )
         .to_string(),
         "cs" => r##"<path fill="#fff" d="M0 4h24v8H0z"/><path fill="#d7141a" d="M0 12h24v8H0z"/><path fill="#11457e" d="M0 4l12 8-12 8z"/>"##.to_string(),
+        "da" => r##"<path fill="#c8102e" d="M0 4h24v16H0z"/><path stroke="#fff" stroke-width="2.6" d="M8.8 4v16M0 12h24"/>"##.to_string(),
         "de" => across("#000", "#d00", "#ffce00"),
         "es" => r##"<path fill="#aa151b" d="M0 4h24v16H0z"/><path fill="#f1bf00" d="M0 8h24v8H0z"/>"##.to_string(),
         "fi" => r##"<path fill="#fff" d="M0 4h24v16H0z"/><path stroke="#002f6c" stroke-width="4.4" d="M8.7 4v16M0 12h24"/>"##.to_string(),

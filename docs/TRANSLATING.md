@@ -6,6 +6,7 @@ other language is one file in `src/locales/`:
 | File | Language |
 |---|---|
 | `cs.json` | Čeština |
+| `da.json` | Dansk |
 | `de.json` | Deutsch |
 | `es.json` | Español |
 | `fi.json` | Suomi |
@@ -26,11 +27,11 @@ if it's one of the languages above, and English otherwise.
 
 ## Translating
 
-All eleven languages have a complete first translation. Most of the Czech (2026-12-27) comes from LaserDog by
+All twelve languages have a complete first translation. Most of the Czech (2026-12-27) comes from LaserDog by
 VileDog Labs; an AI assistant wrote the rest of it, about one text in seven. The Ukrainian (2026-12-27) started from
 LaserDog too; an AI assistant corrected about two thirds of it and wrote what was missing. It and the others (Italian 2026-12-18; German,
 Spanish, French and Chinese 2026-12-19; Russian 2026-12-23; Hebrew 2026-12-26; Finnish and
-Swedish 2026-12-27) were written by an AI assistant from the English and
+Swedish 2026-12-27; Danish 2026-12-28) were written by an AI assistant from the English and
 haven't been checked by a native speaker yet:
 corrections are the most useful help right now, especially laser terms (cut,
 engrave, score, kerf, lead-in, overcut, air assist, frame…).
