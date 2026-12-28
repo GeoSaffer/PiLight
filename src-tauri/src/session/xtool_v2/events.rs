@@ -164,6 +164,10 @@ impl XtoolV2 {
             }
             self.client = client;
             self.host = host;
+            // a laser only says what it is once it's paired: if that took more than one try, this is the first chance
+            if !self.gs {
+                self.gs = super::find_kind(h.app, &mut self.client);
+            }
             self.heard();
             h.console("info", "Reconnected ✓".into());
             if stop {

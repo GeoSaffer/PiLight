@@ -23,10 +23,10 @@ pub fn fetch(app: &AppHandle, address: &str, key: &str) -> Result<String, String
     let mut c = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the laser at {host}: {e}"))?;
     let saved = crate::session::load_pairing(app, key, &host);
     let pairing = |state: &str, text: String| {
-        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
+        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text }));
     };
     let token = c
-        .pair(&saved, Duration::from_secs(120), |m| pairing("waiting", m.to_string()), || false)
+        .pair_patiently(&saved, Duration::from_secs(120), |m| pairing("waiting", m.to_string()), || false)
         .map_err(|e| format!("The laser didn't let PiLight in: {e}"));
     pairing("done", String::new());
     let token = token?;

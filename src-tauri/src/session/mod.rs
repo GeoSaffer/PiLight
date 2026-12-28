@@ -87,7 +87,7 @@ pub use ruida::{on_usb as ruida_on_usb, identify as ruida_identify, identify_usb
 pub use grbl::{run_grbl, GRBL_CONNECT};
 pub use xtool_d::{XTOOL_D_CONNECT, XTOOL_S1_CONNECT};
 pub use xtool_v2::XTOOL_V2_CONNECT;
-pub(crate) use xtool_v2::{load_pairing, save_pairing};
+pub(crate) use xtool_v2::{load_pairing, save_pairing, PAIR_FOR};
 
 pub enum Cmd {
     Line(String),

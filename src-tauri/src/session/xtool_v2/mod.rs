@@ -10,7 +10,7 @@ mod jobs;
 mod measure;
 mod pairing;
 mod photos;
-pub(crate) use pairing::{load_pairing, save_pairing};
+pub(crate) use pairing::{load_pairing, save_pairing, PAIR_FOR};
 
 use camera::*;
 use pairing::*;
@@ -78,6 +78,17 @@ pub(super) fn keep_file_socket(client: &mut xtool::v2::XtoolV2, options: &std::c
     }
 }
 
+/// Which request set the laser speaks, asked once it's paired (before that it answers nothing): true for the xTool F2 Ultra
+/// and kin (the P3 too), false for the X1. Same framing and pairing. Its model, as it names it, is shown, and Add Laser can
+/// offer its device.
+pub(super) fn find_kind(app: &AppHandle, client: &mut xtool::v2::XtoolV2) -> bool {
+    let gs = client.is_gs();
+    if let Some(model) = if gs { client.gs_machine_type() } else { None }.filter(|m| !m.is_empty()) {
+        crate::session::emit(app, "laser-model", model);
+    }
+    gs
+}
+
 /// xTool "V2" machines (X1, M2, F2 … — the encrypted WebSocket protocol) over
 /// the network. Clean-room client in `crates/xtool/src/v2.rs`. Pairs on
 /// connect (one button press the first time), keeps the link alive, and
@@ -98,21 +109,17 @@ pub fn run_xtool_v2(app: AppHandle, mut client: xtool::v2::XtoolV2, host: String
     }
     keep_file_socket(&mut client, &options, &console);
     crate::session::emit(&app, "laser-status", Status { state: "Idle".into(), has_pos: false, ..Default::default() });
-    if let Paired::Quit = v2_pair(&app, &mut client, &host, &pair_key, &rx, &mut false) {
+    // not let in (the window says so, with Try again), or disconnected meanwhile. What the laser is can't be known
+    // before it's paired, so there's no session without.
+    if !matches!(v2_pair(&app, &mut client, &host, &pair_key, &rx, &mut false), Paired::Yes) {
         crate::session::closed(&app);
         console("info", "Disconnected.".into());
         return;
     }
-    // xTool F2 Ultra and kin (the P3 too) speak a different request set from the X1 (same framing and pairing);
     // the Console doesn't name it: people care that it connected, not which xTool dialect it speaks
-    let gs = client.is_gs();
+    let gs = find_kind(&app, &mut client);
     if gs {
         console("info", "Connected ✓".into());
-    }
-    // the model, as the laser names it (shown, and Add Laser can offer its device)
-    let model_type = if gs { client.gs_machine_type().unwrap_or_default() } else { String::new() };
-    if !model_type.is_empty() {
-        crate::session::emit(&app, "laser-model", model_type.clone());
     }
     // what the F2 Ultra is already doing (a frame left looping, a job armed or running)
     let gs_busy_at_connect = if gs { client.gs_cur_mode() } else { None };

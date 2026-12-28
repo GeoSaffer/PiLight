@@ -3573,7 +3573,7 @@
  "This line is too short to close.",
  "This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in.",
  "This machine's driver handles its own connection settings.",
- "This only happens the first time. Waiting",
+ "This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.",
  "This outline is open now. Fill layers only engrave closed shapes.",
  "This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.",
  "This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.",

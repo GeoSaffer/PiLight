@@ -64,21 +64,6 @@ impl XtoolV2 {
         }
         // a Stop that failed was for a job before this one
         self.stop_failed = None;
-        let mut stop = false;
-        let paired = self.client.is_paired()
-            || match v2_pair(h.app, &mut self.client, &self.host, &self.pair_key, h.rx, &mut stop) {
-                Paired::Yes => true,
-                Paired::No => false,
-                Paired::Quit => return Next::Quit,
-            };
-        if !paired {
-            return Next::Go;
-        }
-        if stop {
-            upload_event(h.app, "failed", 0);
-            h.console("info", "Stopped: the job wasn't sent.".into());
-            return Next::Go;
-        }
         if machine.motion == pilight_core::machine::Motion::Gantry {
             self.read_bed_focus(h);
         }

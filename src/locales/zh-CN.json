@@ -3573,7 +3573,7 @@
  "This line is too short to close.": "此线条太短，无法闭合。",
  "This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in.": "此 Linux 帐户还不能使用 USB 串口。请运行 \"sudo usermod -aG dialout $USER\"，然后注销并重新登录。",
  "This machine's driver handles its own connection settings.": "此机器的驱动自行管理连接设置。",
- "This only happens the first time. Waiting": "仅首次需要。正在等待",
+ "This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.": "只有第一次需要这样做。PiLight 会持续询问几分钟，您有时间走到激光器旁。",
  "This outline is open now. Fill layers only engrave closed shapes.": "此轮廓现在是开放的。填充图层只雕刻闭合形状。",
  "This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.": "此纸张覆盖视场中间的 {length}。更大的纸张（A3 或 Tabloid）可校准更大范围。",
  "This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.": "这张照片没有打印纸张，因此 PiLight 用雕刻的十字标记将其校正。这样可行，但手机拍摄角度可能看起来像激光器本身的畸变：要获得最精确的结果，请在打印纸张上雕刻。",

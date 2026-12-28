@@ -1,12 +1,13 @@
 // "Allow PiLight on your laser": shown while an xTool waits for the user to accept the connection (a button on
-// the laser, or a prompt on its screen). People don't watch the Console, and the laser only waits 2 minutes.
+// the laser, or a prompt on its screen). People don't watch the Console. Some lasers only wait 15 seconds, so
+// PiLight asks again and again (`pair_patiently`).
 import { t as tr } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { api, events } from "../lib/api";
 import { connectLaser, disconnectLaser, stopLaser } from "../lib/actions";
 import { getState, setState, useStore } from "../lib/store";
 
-type Pairing = { state: "waiting" | "done" | "failed"; text: string; seconds: number };
+type Pairing = { state: "waiting" | "done" | "failed"; text: string };
 
 type Ask = { id: string; title: string; text: string };
 
@@ -73,25 +74,17 @@ export function PairingPrompt() {
 function PairingAsk() {
   const machine = useStore((s) => s.machine);
   const [p, setP] = useState<Pairing | null>(null);
-  const [left, setLeft] = useState(0);
   useEffect(() => {
     const un = events.pairing((e) => {
       if (e.state === "done") return setP(null);
       setP(e);
-      setLeft(e.seconds);
     });
     return () => { un.then((f) => f()); };
   }, []);
-  useEffect(() => {
-    if (p?.state !== "waiting") return;
-    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => clearInterval(t);
-  }, [p]);
   if (!p) return null;
   const galvo = machine?.motion === "galvo";
   const cancel = () => { setP(null); disconnectLaser(); };
   const retry = async () => { setP(null); await disconnectLaser(); connectLaser(); };
-  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
     <div className="modal-back">
       <div className="modal pairing-dialog" role="dialog" aria-label={tr("Allow PiLight on your laser")}>
@@ -103,7 +96,7 @@ function PairingAsk() {
               {machine?.name ?? tr("Your laser")}{" "}{tr("is asking whether to let PiLight connect.")}{" "}
               {galvo ? tr("Accept it on the laser's screen, or press its button.") : tr("Press the button on the laser, or accept it on its screen.")}
             </p>
-            <p className="muted-text">{tr("This only happens the first time. Waiting")}{" "}{time}…</p>
+            <p className="muted-text">{tr("This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.")}</p>
             <div className="row"><span className="spacer" /><button className="btn" onClick={cancel}>{tr("Cancel")}</button></div>
           </>
         ) : (

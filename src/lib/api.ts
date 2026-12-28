@@ -230,8 +230,8 @@ export const events = {
   prompt: (f: (p: { id: string; state: "waiting" | "done"; title?: string; text?: string }, session: number) => void) =>
     listenLaser<{ id: string; state: "waiting" | "done"; title?: string; text?: string }>("laser-prompt", f),
   /** an xTool asks the user to allow PiLight (button or on-screen prompt) */
-  pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string; seconds: number }, session: number) => void) =>
-    listenLaser<{ state: "waiting" | "done" | "failed"; text: string; seconds: number }>("laser-pairing", f),
+  pairing: (f: (p: { state: "waiting" | "done" | "failed"; text: string }, session: number) => void) =>
+    listenLaser<{ state: "waiting" | "done" | "failed"; text: string }>("laser-pairing", f),
   photo: (f: (m: XtoolPhoto, session: number) => void) => listenLaser<XtoolPhoto>("xtool-photo", f),
   learn: (f: (m: { dots: DotSeen[]; error: string | null; bedV: number }, session: number) => void) => listenLaser<{ dots: DotSeen[]; error: string | null; bedV: number }>("xtool-learn", f),
   /** `distance`: the height sensor was only read (Device Settings ▸ Read It Now) */

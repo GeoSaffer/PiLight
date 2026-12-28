@@ -39,6 +39,9 @@ pub(crate) enum Paired {
     Quit,
 }
 
+/// How long PiLight keeps asking to be let in: time to walk to a laser in another room.
+pub(crate) const PAIR_FOR: Duration = Duration::from_secs(300);
+
 /// Pair with the machine: instant with a saved token, otherwise one button press.
 pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &str, key: &str, rx: &Receiver<Cmd>, stop: &mut bool) -> Paired {
     let console = |dir: &'static str, text: String| {
@@ -46,17 +49,21 @@ pub(crate) fn v2_pair(app: &AppHandle, client: &mut xtool::v2::XtoolV2, host: &s
     };
     // the UI shows a prompt while the laser waits for the user (people don't watch the Console)
     let pairing = |state: &'static str, text: String| {
-        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text, "seconds": 120 }));
+        crate::session::emit(&app, "laser-pairing", serde_json::json!({ "state": state, "text": text }));
     };
     let saved = load_pairing(app, key, host);
+    let told = std::cell::Cell::new(false);
     let quit = std::cell::Cell::new(false);
     let stop_heard = std::cell::Cell::new(false);
-    let result = client.pair(
+    let result = client.pair_patiently(
         &saved,
-        Duration::from_secs(120),
+        PAIR_FOR,
         |m| {
-            console("info", format!("{m} (waiting up to 2 minutes)"));
-            pairing("waiting", m.to_string());
+            // said once, however often the laser has to be asked
+            if !told.replace(true) {
+                console("info", m.to_string());
+                pairing("waiting", m.to_string());
+            }
         },
         || loop {
             match rx.try_recv() {

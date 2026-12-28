@@ -732,10 +732,11 @@ impl XtoolV2 {
     // A different request set from the X1's (captures/F2U-PROTOCOL-NOTES.md); framing,
     // pairing and file transfer are shared.
 
-    /// Whether this machine speaks the F2 Ultra's request set (`/v1/device/machineInfo`).
+    /// Whether this machine speaks the F2 Ultra's request set (`/v1/device/machineInfo`). Only a paired laser says.
+    /// No answer is asked for once more: taking one of these for an X1 would send it the X1's commands.
     pub fn is_gs(&mut self) -> bool {
-        self.request("GET", "/v1/device/machineInfo", json!({}))
-            .ok()
+        (0..2)
+            .find_map(|_| self.request("GET", "/v1/device/machineInfo", json!({})).ok())
             .and_then(|v| v.get("code").and_then(|c| c.as_i64()))
             == Some(0)
     }
@@ -1133,7 +1134,6 @@ impl XtoolV2 {
                     if let Some(sess) = authorized(&v) {
                         self.session_token = sess;
                         self.paired = true;
-            self.paired = true;
                         let tok = v.pointer("/data/token").and_then(|t| t.as_str()).unwrap_or("");
                         return Ok(tok.to_string());
                     }
@@ -1151,6 +1151,27 @@ impl XtoolV2 {
             }
         }
         Err("pairing timed out — the button wasn't pressed".into())
+    }
+
+    /// `pair`, asking again when the laser stops waiting: the F2 Ultra gives its user 15 seconds and hangs up, and
+    /// the button can be a minute's walk away (the user, 2026-12-28). Each try is a new connection; `self` is the
+    /// one that got paired. A laser that refuses without ever having asked its user is taken at its word.
+    pub fn pair_patiently(&mut self, saved_token: &str, total: Duration, on_wait: impl Fn(&str), cancel: impl Fn() -> bool) -> Result<String, String> {
+        let until = Instant::now() + total;
+        let asked = std::cell::Cell::new(false);
+        let mut first = true;
+        keep_asking(total, Duration::from_secs(1), &cancel, || {
+            if !std::mem::take(&mut first) {
+                let mut next = Self::connect(&self.host)?;
+                next.ping()?;
+                if self.keep_fs {
+                    let _ = next.keep_file_socket(); // each transfer tries again
+                }
+                *self = next;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            self.pair(saved_token, left, |m| { asked.set(true); on_wait(m) }, &cancel)
+        }, || asked.get())
     }
 
     pub fn is_paired(&self) -> bool {
@@ -1544,6 +1565,24 @@ pub fn task_id(watts: f64) -> String {
     )
 }
 
+/// Try until it works, `total` is over or `cancel` says so, `pause` apart. A failure ends it at once unless `again`.
+fn keep_asking<T>(total: Duration, pause: Duration, cancel: &impl Fn() -> bool, mut attempt: impl FnMut() -> Result<T, String>, again: impl Fn() -> bool) -> Result<T, String> {
+    let until = Instant::now() + total;
+    loop {
+        let e = match attempt() {
+            Ok(v) => return Ok(v),
+            Err(e) => e,
+        };
+        if !again() || cancel() {
+            return Err(e);
+        }
+        if Instant::now() + pause >= until {
+            return Err("pairing timed out — the button wasn't pressed".into());
+        }
+        std::thread::sleep(pause);
+    }
+}
+
 /// A file to upload, or a buffer.
 pub trait ReadSeek: Read + io::Seek {}
 impl<T: Read + io::Seek> ReadSeek for T {}
@@ -1638,6 +1677,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn asks_until_the_button_is_pressed() {
+        let ms = Duration::from_millis;
+        let run = |total, again: bool, cancel_after: u32, works_at: u32| {
+            let n = std::cell::Cell::new(0);
+            let r = keep_asking(total, ms(1), &|| n.get() >= cancel_after, || {
+                n.set(n.get() + 1);
+                if n.get() == works_at { Ok(()) } else { Err(format!("no {}", n.get())) }
+            }, || again);
+            (r, n.get())
+        };
+        assert_eq!(run(ms(5000), true, 99, 4), (Ok(()), 4), "the laser gave up three times, then the button was pressed");
+        assert_eq!(run(ms(5000), false, 99, 4), (Err("no 1".into()), 1), "a laser that never asked isn't asked again");
+        assert_eq!(run(ms(5000), true, 2, 4), (Err("no 2".into()), 2), "Cancel ends it");
+        let (r, n) = run(ms(20), true, u32::MAX, u32::MAX);
+        assert!(r.unwrap_err().contains("timed out") && n > 1, "and so does the time");
+    }
 
     #[test]
     fn crc16_standard_check_value() {

@@ -3573,7 +3573,7 @@
  "This line is too short to close.": "Viiva on liian lyhyt suljettavaksi.",
  "This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in.": "Tällä Linux-tilillä ei ole vielä lupaa käyttää USB-sarjaportteja. Suorita ”sudo usermod -aG dialout $USER”, kirjaudu ulos ja takaisin sisään.",
  "This machine's driver handles its own connection settings.": "Tämän laitteen ajuri hoitaa omat yhteysasetuksensa.",
- "This only happens the first time. Waiting": "Tämä tapahtuu vain ensimmäisellä kerralla. Odotetaan",
+ "This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.": "Tämä tapahtuu vain ensimmäisellä kerralla. PiLight kysyy muutaman minuutin ajan, joten ehdit kävellä laserin luo.",
  "This outline is open now. Fill layers only engrave closed shapes.": "Ääriviiva on nyt avoin. Täyttötasot kaivertavat vain suljettuja muotoja.",
  "This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.": "Tämä paperi kattaa kentän keskeltä {length}. Suurempi arkki (A3 tai Tabloid) kalibroi siitä enemmän.",
  "This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.": "Tässä kuvassa ei ole tulostettua arkkia, joten PiLight suoristi sen poltettujen ristien avulla. Se toimii, mutta puhelimen kulma voi näyttää laserin omalta vääristymältä: tarkimman tuloksen saat polttamalla tulostetulle arkille.",

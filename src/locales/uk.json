@@ -3573,7 +3573,7 @@
  "This line is too short to close.": "Ця лінія закоротка, щоб її замкнути.",
  "This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in.": "Цей обліковий запис Linux ще не має доступу до послідовних портів USB. Виконайте «sudo usermod -aG dialout $USER», потім вийдіть із системи й увійдіть знову.",
  "This machine's driver handles its own connection settings.": "Драйвер цього пристрою сам керує налаштуваннями підключення.",
- "This only happens the first time. Waiting": "Це буває лише першого разу. Очікування",
+ "This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.": "Це потрібно лише першого разу. PiLight повторює запит кілька хвилин, тож ви встигнете дійти до лазера.",
  "This outline is open now. Fill layers only engrave closed shapes.": "Тепер цей контур розімкнено. Шари заливки гравіюють лише замкнені фігури.",
  "This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.": "Цей папір покриває середні {length} поля. Більший аркуш (A3 або Tabloid) відкалібрує більшу частину.",
  "This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.": "На цьому фото немає надрукованого аркуша, тому PiLight вирівняв його за випаленими хрестами. Це працює, але нахил телефона може виглядати як спотворення самого лазера: для найточнішого результату випалюйте на надрукованому аркуші.",

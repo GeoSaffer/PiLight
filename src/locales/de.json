@@ -3573,7 +3573,7 @@
  "This line is too short to close.": "Diese Linie ist zu kurz, um sie zu schließen.",
  "This Linux account isn't allowed to use USB serial ports yet. Run \"sudo usermod -aG dialout $USER\", then log out and back in.": "Dieses Linux-Konto darf noch keine seriellen USB-Anschlüsse verwenden. Führen Sie \"sudo usermod -aG dialout $USER\" aus und melden Sie sich dann ab und wieder an.",
  "This machine's driver handles its own connection settings.": "Der Treiber dieser Maschine verwaltet seine Verbindungseinstellungen selbst.",
- "This only happens the first time. Waiting": "Das passiert nur beim ersten Mal. Warten:",
+ "This only happens the first time. PiLight keeps asking for a few minutes, so there's time to walk to the laser.": "Das passiert nur beim ersten Mal. PiLight fragt einige Minuten lang, es bleibt also Zeit, zum Laser zu gehen.",
  "This outline is open now. Fill layers only engrave closed shapes.": "Dieser Umriss ist jetzt offen. Füllebenen gravieren nur geschlossene Formen.",
  "This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.": "Dieses Papier deckt die mittleren {length} des Felds ab. Ein größeres Blatt (A3 oder Tabloid) kalibriert mehr davon.",
  "This photo has no printed sheet, so PiLight straightened it with the burned crosses. That works, but the phone's angle can look like the laser's own distortion: for the most exact result, burn on the printed sheet.": "Auf diesem Foto ist kein gedrucktes Blatt, daher hat PiLight es an den gebrannten Kreuzen ausgerichtet. Das funktioniert, aber der Winkel des Handys kann wie eine Verzerrung des Lasers aussehen: Für das genaueste Ergebnis brennen Sie auf das gedruckte Blatt.",

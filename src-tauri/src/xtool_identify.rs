@@ -4,7 +4,6 @@
 //! laser's address, where the first connection finds it, so the button is pressed only once. Nothing moves or fires.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use tauri::AppHandle;
 
@@ -32,7 +31,7 @@ pub fn identify(app: &AppHandle, address: &str) -> Result<Identified, String> {
     let mut c = xtool::v2::XtoolV2::connect(&host).map_err(|e| format!("Could not reach the laser at {host}: {e}"))?;
     let saved = crate::session::load_pairing(app, &host, &host);
     let token = c
-        .pair(&saved, Duration::from_secs(120), |_| {}, || CANCEL.load(Ordering::SeqCst))
+        .pair_patiently(&saved, crate::session::PAIR_FOR, |_| {}, || CANCEL.load(Ordering::SeqCst))
         .map_err(|e| if CANCEL.load(Ordering::SeqCst) { "canceled".to_string() } else { format!("The laser didn't let PiLight in: {e}") })?;
     if !token.is_empty() {
         crate::session::save_pairing(app, &host, &token);
