@@ -1813,6 +1813,47 @@ function check(ok: unknown, what: string) {
     off();
   }
 
+  // custom-size material nesting draws the material sheet rectangle(s) on a Tool layer
+  {
+    const pieceSet = { style: "keep" as const, margin: 2, pageMargin: 2, group: false, into: "piece" as const, pieceW: 120, pieceH: 80, pages: false };
+    fits = Infinity;
+    reset([sq("a", 0), sq("b", 20)], ["a", "b"]);
+    await C.nestSelection(pieceSet);
+    const matLayer = getState().doc.layers.find((l) => l.mode === "tool" && l.name === "Material");
+    const matItems = getState().doc.items.filter((it) => it.layerId === matLayer?.id);
+    check(!!matLayer && matItems.length === 1, "custom-size nesting creates a Material tool layer with one sheet rectangle");
+    const mb = itemBox(matItems[0]);
+    const ab = boxOf("a"), bb = boxOf("b");
+    check(
+      Math.abs((mb.maxX - mb.minX) - 120) < 1e-6 &&
+      Math.abs((mb.maxY - mb.minY) - 80) < 1e-6 &&
+      ab.minX >= mb.minX && ab.maxX <= mb.maxX && bb.minX >= mb.minX && bb.maxX <= mb.maxX,
+      "material rectangle matches custom size and contains nested parts",
+    );
+    S.undo();
+    check(!getState().doc.layers.some((l) => l.mode === "tool" && l.name === "Material"), "undo removes custom material rectangle and layer");
+
+    // multipage custom-size nesting draws a material rectangle on every page
+    fits = 2;
+    const beforePages = getState().pages.length;
+    const home = getState().pageId;
+    reset(["a", "b", "c", "d"].map((id, i) => sq(id, i * 10)), ["a", "b", "c", "d"]);
+    await C.nestSelection({ ...pieceSet, pages: true });
+    const at = S.allPages().findIndex((p) => p.id === home);
+    const mp = S.allPages().slice(at, at + 2);
+    check(getState().pages.length === beforePages + 1, "multipage custom-size nesting adds needed pages");
+    const rectsPerPage = mp.map((p) => {
+      const ml = p.doc.layers.find((l) => l.mode === "tool" && l.name === "Material");
+      return p.doc.items.filter((it) => it.layerId === ml?.id);
+    });
+    check(
+      rectsPerPage.every((rs) => rs.length === 1 && Math.abs((itemBox(rs[0]).maxX - itemBox(rs[0]).minX) - 120) < 1e-6 && Math.abs((itemBox(rs[0]).maxY - itemBox(rs[0]).minY) - 80) < 1e-6),
+      "multipage custom-size nesting draws one custom-size rectangle on each page",
+    );
+    S.undo();
+    fits = Infinity;
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

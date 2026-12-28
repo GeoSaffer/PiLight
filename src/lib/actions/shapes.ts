@@ -6,11 +6,12 @@ import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type NestOptions, type NestPlacement } from "../api";
-import { breakApartGroups, imageCorners, itemBox, rotateAbout, translate, unionBox } from "../geom";
-import { commit, commitWithPages, finishEdit, getState, layerFor, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
+import { breakApartGroups, imageCorners, itemBox, rotateAbout, shapePaths, translate, unionBox } from "../geom";
+import { commit, commitWithPages, finishEdit, getState, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
+import { freeLayerColor } from "../layerColors";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
-import type { BBox, ImageItem, Item, Path, VectorItem } from "../types";
+import type { BBox, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { autoGroupId, isIn, openAutoGroup, pathTo, pushGroup, putIn, takeOut, unitOf } from "../groups";
 import { ungroupSelection, withGroups } from "./arrange";
 
@@ -263,6 +264,37 @@ export function saveNestSettings(s: NestSettings) {
   }
 }
 
+/** Find or create a visible, unlocked Tool layer named "Material" for custom-size nesting boundaries. */
+function ensureMaterialLayer(layers: Layer[]): { layers: Layer[]; layerId: string } {
+  const name = t("Material");
+  const existing = layers.find((l) => l.mode === "tool" && l.name === name && !l.hidden && !l.locked);
+  if (existing) return { layers, layerId: existing.id };
+  const nl = makeLayer(layers.length, { name, mode: "tool", color: freeLayerColor(layers) });
+  return { layers: [...layers, nl], layerId: nl.id };
+}
+
+/** Editable rectangle matching a nested custom-size material sheet. */
+function materialRect(box: BBox, layerId: string): VectorItem {
+  const shape: ShapeSpec = {
+    type: "rect",
+    x: box.minX,
+    y: box.minY,
+    w: box.maxX - box.minX,
+    h: box.maxY - box.minY,
+    radius: 0,
+    sides: 4,
+    inner: 0.5,
+  };
+  return {
+    kind: "vector",
+    id: newId(),
+    layerId,
+    name: t("Material"),
+    paths: shapePaths(shape),
+    shape,
+  };
+}
+
 /**
  * Pack the selected parts (everything, if nothing is selected, except on locked and hidden layers) into the smallest rectangle, which stays about
  * where they were, inside the work area.
@@ -293,12 +325,24 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
     for (const [id, it] of moved) moved.set(id, putIn(it, path));
     const put = () => {
       const st = getState(), doc = st.doc;
-      const items = doc.items.filter((it) => !on.has(it.id)).map((it) => moved.get(it.id) ?? it);
-      if (!r.pages.length) return commit({ ...doc, items });
+      let layers = doc.layers;
+      let matLayerId: string | null = null;
+      if (s.into === "piece" && r.placed > 0 && r.piece) {
+        const mat = ensureMaterialLayer(layers);
+        layers = mat.layers;
+        matLayerId = mat.layerId;
+      }
+      const movedItems = doc.items.filter((it) => !on.has(it.id)).map((it) => moved.get(it.id) ?? it);
+      const items = matLayerId && r.piece ? [materialRect(r.piece, matLayerId), ...movedItems] : movedItems;
+      if (!r.pages.length) return commit({ ...doc, layers, items });
       const names = nextPageNames(r.pages.length);
       // each new page has this one's layers and settings, and its objects in the order they had here
-      const pages = r.pages.map((pg, i) => ({ name: names[i], doc: { layers: structuredClone(doc.layers), items: doc.items.flatMap((it) => (pg.items.has(it.id) ? [on.get(it.id)!] : [])) } }));
-      commitWithPages({ ...doc, items }, pages, { selection: st.selection.filter((id) => !on.has(id)) });
+      const pages = r.pages.map((pg, i) => {
+        const pgItems = doc.items.flatMap((it) => (pg.items.has(it.id) ? [on.get(it.id)!] : []));
+        const withMat = matLayerId && pg.piece && pgItems.length ? [materialRect(pg.piece, matLayerId), ...pgItems] : pgItems;
+        return { name: names[i], doc: { layers: structuredClone(layers), items: withMat } };
+      });
+      commitWithPages({ ...doc, layers, items }, pages, { selection: st.selection.filter((id) => !on.has(id)) });
     };
     if (moved.size && !finishEdit(r.start, r.used, put)) return;
     const placed = r.placed, missed = r.total - placed, pages = r.pages.length + 1;
