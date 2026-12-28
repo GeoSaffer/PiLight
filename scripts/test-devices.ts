@@ -863,7 +863,13 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   ok(driverOf(old)?.id === "wecreat" && old.connKind === "serial" && old.address === "/dev/cu.usbserial-1", "a Lumos on USB stays on USB");
   const net = fillMachine({ ...m, controller: "grbl", family: "", connKind: "tcp", address: "192.168.1.9:8080" });
   ok(net.connKind === "wecreat" && net.address === "192.168.1.9", `a Lumos on GRBL's network connection moves to its own (${net.connKind} ${net.address})`);
-  const flex = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.filter((y) => y !== x).map((y) => fromCatalog(profiles, "WeCreat", y, y.powers[0])!);
+  // the same laser with its diode head on: its own source, never the fiber's (2026-12-28)
+  const dx = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.find((y) => y.model === "Lumos 10W Diode Head")!;
+  const dm = fromCatalog(profiles, "WeCreat", dx, 10)!;
+  ok(driverOf(dm)?.id === "wecreat" && dm.kind === "diode" && dm.motion === "galvo" && dm.watts === 10 && dm.family === "wecreat" && dm.bedW === 116 && dm.origin === "rearLeft" && dm.baud === 1000000, "the Lumos diode head is on the WeCreat driver");
+  ok(dm.gcode!.start.includes("M18S1") && !/M18S0|M38/.test(dm.gcode!.start) && m.gcode!.start.includes("M18S0"), "each Lumos head picks its own source");
+  ok(same(connKindsFor(dm), connKindsFor(m)) && !!capsFor(dm).note && !capsFor(m).note, "the diode head connects the same way, and only it says it's untried");
+  const flex = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.filter((y) => y !== x && y !== dx).map((y) => fromCatalog(profiles, "WeCreat", y, y.powers[0])!);
   ok(flex.length > 3 && flex.every((y) => driverOf(y)?.id === "grbl"), "WeCreat's other lasers stay on GRBL");
 }
 

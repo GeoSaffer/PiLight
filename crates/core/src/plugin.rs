@@ -425,7 +425,7 @@ impl LaserPlugin for Smoothie {
 }
 
 /// WeCreat's Lumos lasers: G-code in WeCreat's own form (`crate::wecreat`), streamed over USB; on Wi-Fi a job goes up as a
-/// file (`src-tauri/src/session/wecreat.rs`). Not yet run on a real one (2026-12-24).
+/// file (`src-tauri/src/session/wecreat.rs`). The fiber ran on a real one (2026-12-28).
 struct Wecreat;
 
 impl LaserPlugin for Wecreat {

@@ -1,11 +1,12 @@
 {
   "pidev": 1,
   "id": "com.wecreat.lumos-fiber-50w",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "manufacturer": "WeCreat",
   "model": "Lumos Fiber 50W",
   "author": "PiLight",
-  "about": "WeCreat's controller moves the mirrors itself and takes G-code. On Wi-Fi PiLight sends jobs and frames as files, as WeCreat's own app does; the laser's button starts them. On USB it takes G-code at 1000000 baud (PiLight sets that). Its 116 mm field is laid out from the rear-left corner, as in WeCreat's LightBurn file. The start and end G-code are from WeCreat's LightBurn file (Lumos_Fiber_50W). Not tried with PiLight yet.",
+  "about": "WeCreat's controller moves the mirrors itself and takes G-code. On Wi-Fi PiLight sends jobs and frames as files, as WeCreat's own app does; the laser's button starts them. On USB it takes G-code at 1000000 baud (PiLight sets that). Its 116 mm field is laid out from the rear-left corner, as in WeCreat's LightBurn file. The start and end G-code are from WeCreat's LightBurn file (Lumos_Fiber_50W). An owner ran a fill, an outline and a frame with it. With the 10 W diode head on, add the Lumos 10W Diode Head instead.",
+  "verified": true,
   "laser": {
     "kind": "fiber",
     "motion": "galvo",

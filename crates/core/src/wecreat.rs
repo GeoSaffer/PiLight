@@ -1,21 +1,26 @@
 //! Job and frame files for WeCreat's Lumos lasers: G-code in the form WeCreat's own app sends over Wi-Fi, from recordings
-//! of it with a Lumos Fiber 50W (2026-12-24). Not yet run on a real laser from PiLight.
+//! of it with a Lumos Fiber 50W (2026-12-24). An owner ran a fill, an outline and a frame from PiLight 1.3.0 on one
+//! (2026-12-28). The 10 W diode head is from one file of WeCreat's app and hasn't been tried.
 //!
 //! - fills and pictures run as `M1S0` / `M4S1000`, lines as `M1S1` / `M3S1000`; before each layer `M38F48` (the source's
-//!   frequency, kHz: the only one seen), `G0F15000` and the layer's speed;
+//!   frequency, kHz), `G0F15000` and the layer's speed. The diode head has no frequency, so no M38;
+//! - `M18S0` picks the fiber laser, `M18S1` the diode: PiLight writes the one the laser is set up as, whatever the start
+//!   block says, so the invisible fiber beam never fires in place of the blue one;
 //! - G0 and G1 each keep an F of their own;
 //! - a frame is moves at S0 with the red light on (`M15S0`, `M19S1`), so the laser itself is off.
 
 use std::fmt::Write;
 
 use crate::gcode::num;
-use crate::machine::{GcodeBlocks, Machine};
+use crate::machine::{GcodeBlocks, LaserKind, Machine};
 use crate::model::LayerMode;
 use crate::plan::Job;
 
 /// The first lines of every file: the laser may read them.
 const HEAD: &str = ";wecreat 3.0.8\n;canvas border: 0 0 116 116\n";
 const START: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S0\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A180B56C230\nM25S1\nM26S1\nM24S15";
+/// The same with the diode head on.
+const START_DIODE: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S1\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A0B0C230\nM25S1\nM26S1\nM24S15";
 const END: &str = "G0X58Y58\nM9\nG1S0\nM5\nG90\nM6";
 const FREQUENCY: &str = "M38F48";
 /// Between fill lines, and between lines and shapes, mm/min.
@@ -92,9 +97,15 @@ fn stroke(out: &mut String, m: &Machine, landed: Option<(f64, f64)>, moves: &[cr
 pub fn job_gcode(job: &Job, m: &Machine) -> Result<String, String> {
     let mut out = String::from(HEAD);
     let own = GcodeBlocks::lines(&m.gcode.start);
-    let start = if own.is_empty() { GcodeBlocks::lines(START) } else { own };
+    let diode = m.kind == LaserKind::Diode;
+    let start = if own.is_empty() { GcodeBlocks::lines(if diode { START_DIODE } else { START }) } else { own };
+    let source = if diode { "M18S1" } else { "M18S0" };
+    let picks = |l: &str| l.replace(' ', "").to_ascii_uppercase().starts_with("M18S");
+    if !start.iter().any(|l| picks(l)) {
+        let _ = writeln!(out, "{source}");
+    }
     for l in start.iter().filter(|l| !is_mode(l)) {
-        let _ = writeln!(out, "{l}");
+        let _ = if picks(l) { writeln!(out, "{source}") } else { writeln!(out, "{l}") };
     }
     let mut lines_mode = None;
     for sec in &job.sections {
@@ -105,7 +116,10 @@ pub fn job_gcode(job: &Job, m: &Machine) -> Result<String, String> {
             out.push_str(if raster { "M1S0\nM4S1000\n" } else { "M1S1\nM3S1000\n" });
             lines_mode = Some(!raster);
         }
-        let _ = writeln!(out, "{FREQUENCY}\nG0F{}\nG1F{}", num(LINE_JUMP), num(feed.round()));
+        if !diode {
+            let _ = writeln!(out, "{FREQUENCY}");
+        }
+        let _ = writeln!(out, "G0F{}\nG1F{}", num(LINE_JUMP), num(feed.round()));
         let jump = if raster { RASTER_JUMP } else { LINE_JUMP };
         // the moves between two jumps, from where the first jump lands
         let mut i = 0;
@@ -174,7 +188,7 @@ mod tests {
     use crate::plan::{Mv, Section};
 
     fn lumos() -> Machine {
-        Machine { bed_w: 116.0, bed_h: 116.0, origin: Origin::RearLeft, s_max: 1000.0, family: "wecreat".into(), ..Machine::default() }
+        Machine { bed_w: 116.0, bed_h: 116.0, kind: LaserKind::Fiber, origin: Origin::RearLeft, s_max: 1000.0, family: "wecreat".into(), ..Machine::default() }
     }
     fn mv(x: f64, y: f64, power: f64, rapid: bool) -> Mv {
         Mv { x, y, power, feed: 18000.0, rapid }
@@ -199,6 +213,27 @@ mod tests {
         let mut m = lumos();
         m.gcode.start = format!("{START}\nM1S1\nM3S1000\nM38F48\nG0F15000\nG1F120");
         assert_eq!(job_gcode(&job, &m).unwrap(), want);
+    }
+
+    /// The diode head: its own source and no frequency, also with the fiber's start block left in the laser's settings.
+    #[test]
+    fn the_diode_head_never_picks_the_fiber() {
+        let line = section(LayerMode::Line, vec![mv(37.08, 34.35, 0.0, true), mv(79.302, 34.35, 1.0, false)]);
+        let job = Job { sections: vec![line], ..Default::default() };
+        let mut m = Machine { kind: LaserKind::Diode, ..lumos() };
+        let g = job_gcode(&job, &m).unwrap();
+        assert!(g.starts_with(&format!("{HEAD}{START_DIODE}\nM1S1\nM3S1000\nG0F15000\n")), "{g}");
+        assert!(!g.contains("M38"), "{g}");
+        for start in [START, "G90\nm18 s0", "G90"] {
+            m.gcode.start = start.into();
+            let g = job_gcode(&job, &m).unwrap();
+            assert!(g.matches("M18S1\n").count() == 1 && !g.to_uppercase().replace(' ', "").contains("M18S0"), "{g}");
+        }
+        // and the other way round
+        let mut f = lumos();
+        f.gcode.start = START_DIODE.into();
+        let g = job_gcode(&job, &f).unwrap();
+        assert!(g.contains("M18S0\n") && !g.contains("M18S1"), "{g}");
     }
 
     #[test]

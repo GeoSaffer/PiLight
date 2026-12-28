@@ -110,7 +110,7 @@ export function capsFor(m: M | null | undefined): Caps {
   const more = {
     jog: !!c.jog, grblCommands: !!c.grblCommands, typedGcode: !!c.typedGcode, gcodeJobs: !!c.gcodeJobs, headOrigin: !!c.headOrigin, homeFirstSwitch: !!c.homeFirstSwitch,
     buttonStart: !!c.buttonStart, panelStart: !!c.panelStart, noFrame: !!c.noFrame, frameWaits: !!c.frameWaits, lastJob: !!c.lastJob, recorder: c.recorder ?? null, powerKnown: c.powerKnown ?? null,
-    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, jobZ: m?.motion !== "galvo" || !!c.gcodeJobs || !!c.galvoZ, jogZ: !!(c.jogZ || c.grblCommands || c.typedGcode), noRotary: !!c.noRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: d?.note ?? null,
+    corFile: !!c.corFile, galvoCard: !!d?.galvoCard, galvoRotary: !!c.galvoRotary, jobZ: m?.motion !== "galvo" || !!c.gcodeJobs || !!c.galvoZ, jogZ: !!(c.jogZ || c.grblCommands || c.typedGcode), noRotary: !!c.noRotary, label: d?.label ?? "", makerApp: d?.makerApp ?? null, note: (!d?.noteKinds || d.noteKinds.includes((m as Partial<Machine>)?.kind as LaserKind)) && d?.note || null,
   };
   if (!m) return { ownFocus: false, measure: "none", bedZ: 0, autoFocusSetting: false, camera: "none", cameraData: null, ...more };
   const cameraData = xtoolProfileFor(m);

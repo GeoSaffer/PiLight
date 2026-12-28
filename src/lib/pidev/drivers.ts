@@ -133,6 +133,8 @@ export interface DriverDescriptor {
   galvoCard?: boolean;
   /** shown under the laser in the Laser panel */
   note?: string;
+  /** the note is only for lasers of these kinds (none: for all) */
+  noteKinds?: LaserKind[];
   /** raised when the driver gains something devices can ask for (a device's `minDriverVersion`) */
   version: number;
   name: string;
@@ -308,12 +310,14 @@ export const DRIVERS: DriverDescriptor[] = [
   },
   {
     // WeCreat's Lumos: G-code in WeCreat's own form (crates/core/src/wecreat.rs), over USB, or on Wi-Fi as a file
-    // (src-tauri/src/session/wecreat.rs, from recordings of WeCreat's app). Not tried on a real laser yet.
+    // (src-tauri/src/session/wecreat.rs, from recordings of WeCreat's app). The fiber ran on a real laser on
+    // 2026-12-28; the diode head hasn't yet: the kind picks which of the two sources fires.
     id: "wecreat", version: 1, name: "WeCreat Lumos", controller: "grbl", label: "WeCreat", makerApp: "WeCreat MakeIt",
-    motion: ["galvo"], kinds: ["fiber"], links: ["usb", "wifi"],
+    motion: ["galvo"], kinds: ["fiber", "diode"], links: ["usb", "wifi"],
     profiles: { lumos: { base: "fiber-30w", family: "wecreat" } },
     caps: { gcodeJobs: true, recorder: "grbl" },
-    note: t("PiLight's Wi-Fi support for this laser is new and hasn't been tried on a real one. Start with a small job at low power, and stay with the laser."),
+    note: t("PiLight's support for this diode head is new and hasn't been tried on a real one. Start with a small job at low power, and stay with the laser."),
+    noteKinds: ["diode"],
     connect: { kinds: [["wecreat", "Wi-Fi"], ["serial", "USB"]], links: { usb: "serial", wifi: "wecreat" } },
     layerFields: {
       default: ["speed", "power", "passes", "interval", "scanAngle", "crosshatch", "bidir", "dither"],
