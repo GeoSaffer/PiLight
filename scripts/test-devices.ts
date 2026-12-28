@@ -1029,9 +1029,9 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const set = (x: (typeof ms)[number]) => fromCatalog(profiles, "OMTech", x, x.powers[0] ?? 50)!;
   for (const n of ["Polar Lite", "Polar S", "Polar 2", "Maker", "Pronto", "Pro 2440", "Pro 3655", "Pro Quantum"]) {
     ok(of(n).length > 0 && of(n).every((x) => {
-      const tried = x.model === "Pronto 75"; // by its owner, with zero at the rear left (PiLight#214)
-      return !!x.verified === tried && set(x).controller === "ruida" && set(x).kind === "co2" && set(x).origin === (tried ? "rearLeft" : "rearRight");
-    }), `OMTech ${n}: Ruida, from the rear right (the Pronto 75: rear left), only that one verified`);
+      const left = x.model === "Pronto 75"; // its owner has zero at the rear left (PiLight#214)
+      return !!x.verified === (n === "Pronto") && set(x).controller === "ruida" && set(x).kind === "co2" && set(x).origin === (left ? "rearLeft" : "rearRight");
+    }), `OMTech ${n}: Ruida, from the rear right (the Pronto 75: rear left), the Prontos verified`);
   }
   ok(of("Pronto U1").length === 4 && of("Pronto U1").map((x) => set(x).bedW).join() === "900,1000,1300,1600", "OMTech Pronto U1: four sizes");
   ok(set(of("Polar S")[0]).maxRate === 60000 && !!set(of("Polar S")[0]).camera, "OMTech Polar S: 1000 mm/s, with its camera");
