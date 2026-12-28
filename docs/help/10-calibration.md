@@ -240,7 +240,8 @@ up with where the laser burns, so photos on the canvas show exactly where things
 2. Pick the camera over your laser, or **Use a photo of the bed…** taken from directly above. Press **Next**.
 3. Lay a letter sheet of black scratch paper landscape near the middle of the bed and focus on it. On a larger bed,
    PiLight spreads the squares over **The whole work area** instead: lay a piece of black paper or card under each of
-   the nine places shown. Change the speed and power if they don't suit your laser, then press **Run**. PiLight
+   the nine places shown. If the camera's picture cuts off a side of the bed, make **Width between the outer squares** or
+   **Height between the outer squares** smaller first, so the camera sees all nine. Change the speed and power if they don't suit your laser, then press **Run**. PiLight
    engraves nine small squares.
 4. Press **Squares are engraved — take picture**. PiLight finds the squares by itself. If it needs help, click the
    centre of each square in turn as it asks.
@@ -254,6 +255,9 @@ The camera must not move after this. Align again if you bump it or change the li
 only knows how much as far out as the squares go. Set **Squares over** to **The whole work area** and align again. The
 height matters too: something thicker or thinner than what you aligned with looks shifted, more so toward the edges, so
 lay the squares at the height of the material you'll use.
+
+**A square cut off by the picture's edge?** Don't guess where its center is: that throws the whole alignment off. Go back,
+make the width or height between the outer squares smaller and engrave them again.
 
 A camera over the bed is lined up with the burn, so it can't measure the laser's own size. For that, use the
 [Scale](#scale-with-a-ruler) tab.

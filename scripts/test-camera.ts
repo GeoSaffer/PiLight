@@ -4,7 +4,7 @@
 // Run with `npm run test-camera` (bundled by esbuild, run by node).
 import { CAMERA_SIZES, DEFAULT_SIZE, sizeLabel, sizeOf, sizesFor, sizesToTry } from "../src/lib/cameraSizes";
 import { applyH, autoLens, bedToImage, calibrate, distort, imageToBed, invert3, sameShape, undistort, type CameraCalib, type Mat3 } from "../src/lib/camera";
-import { bigBed, describeFit, findSquares, fitAffine, fitError, laserCorrection, originOnDesign, squareLayout, squarePaths, type SquareLayout } from "../src/lib/camSquares";
+import { bigBed, describeFit, findSquares, fitAffine, fitError, laserCorrection, originOnDesign, spreadRange, squareLayout, squarePaths, type SquareLayout } from "../src/lib/camSquares";
 import { brightness, findMarkNear, findMarks } from "../src/lib/findMarks";
 import { markPaths } from "../src/lib/printCut";
 import type { Pt } from "../src/lib/types";
@@ -186,6 +186,31 @@ const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
   }
 }
 
+// ---- a camera that doesn't see the whole bed (issue 232: 500 × 300 mm, the picture ends at x = 474): the right squares of
+// "The whole work area" are cut off, and a narrower spread lines it up
+{
+  const bedW = 500, bedH = 300, w = 1632, h = 1224, k1 = -0.018;
+  const pxOfBed: Mat3 = [3.21, -0.012, 110, 0.02, 3.2, 215, 0.000002, 0.000004, 1], bedOfPx = invert3(pxOfBed);
+  const see = (p: Pt) => distort(applyH(pxOfBed, p), k1, w, h);
+  const { min, max } = spreadRange(bedW, bedH);
+  check(max.w === 450 && max.h === 270 && min.w === 180 && min.h === 110, `the spread's range on a 500 × 300 mm bed: ${JSON.stringify({ min, max })}`);
+  const all = squareLayout(bedW, bedH, max), whole = squareLayout(bedW, bedH, "whole");
+  check(JSON.stringify(all) === JSON.stringify(whole) && JSON.stringify(squareLayout(bedW, bedH, { w: 9999, h: 9999 })) === JSON.stringify(whole), "the widest spread is the whole work area, and never more");
+  const take = (L: SquareLayout) => findSquares(photo(w, h, (p) => applyH(bedOfPx, undistort(p, k1, w, h)), L, [1, 0, 0, 0, 1, 0, 0, 0, 1], true), L);
+  const half = (whole.size / 2) * 3.2, cut = take(whole);
+  check(whole.centres.some((c) => see(c).x > w - half && see(c).x < w + half) && "error" in cut && cut.cut, "squares cut off by the picture's edge: says so, no guess");
+  const L = squareLayout(bedW, bedH, { w: 400, h: 270 }), f = take(L);
+  check(L.spacingX === 200 && L.spacingY === 135 && L.size === whole.size && !!L.piece, "a narrower spread: the same squares, closer together");
+  if ("error" in f) check(false, `narrower squares: ${f.error}`);
+  else {
+    const lens = autoLens(f.centres, L.centres, w, h), c = { ...lens, imageW: w, imageH: h, ...calibrate(f.centres, L.centres, lens.k1, w, h, lens.k2) } as CameraCalib;
+    let e = 0;
+    for (let x = 5; x <= 470; x += 31) for (let y = 5; y <= 295; y += 29) { const b = imageToBed(c, see({ x, y })); e = Math.max(e, Math.hypot(b.x - x, b.y - y)); }
+    check(e < 1, `narrower squares: ${e.toFixed(2)} mm at worst over what the camera sees`);
+    console.log(`  a picture that misses part of the bed: worst ${e.toFixed(2)} mm with narrower squares`);
+  }
+}
+
 // ---- nothing burned: says so
 {
   const L = squareLayout(400, 300);
@@ -202,6 +227,7 @@ const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
   check(five.includes("2592x1944") && five.includes("2560x1440") && !five.includes("3840x2160") && !five.includes("3264x2448"), "camera sizes: none larger than the camera has");
   check(sizesFor({ w: 640, h: 480 }, DEFAULT_SIZE).join() === "1920x1080,640x480" && sizesFor(null, DEFAULT_SIZE).length === CAMERA_SIZES.length, "camera sizes: the chosen one stays; all when the camera doesn't say");
   check(sizesToTry(DEFAULT_SIZE).join() === "1920x1080,1280x720,640x480", "camera sizes: 1920 × 1080 falls back as before");
+  check(sizesFor({ w: 4656, h: 3496 }, DEFAULT_SIZE).includes("4656x3496") && sizeLabel("4656x3496") === "4656 × 3496 (4:3)" && sizesToTry("4656x3496").join() === "4656x3496,3264x2448,2592x1944,640x480", "camera sizes: a 16 MP camera's full picture (issue 232)");
   check(sizesToTry("2592x1944").join() === "2592x1944,2048x1536,1600x1200,640x480" && sizesToTry("640x480").join() === "640x480", "camera sizes: falls back to its own shape first");
 }
 

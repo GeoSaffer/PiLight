@@ -3,7 +3,7 @@
 // which sizes it has: asked for one it hasn't, it gives the nearest, and the align window shows what came.
 
 export const DEFAULT_SIZE = "1920x1080";
-const TALL = ["3264x2448", "2592x1944", "2048x1536", "1600x1200", "1280x960", "640x480"];
+const TALL = ["4656x3496", "3264x2448", "2592x1944", "2048x1536", "1600x1200", "1280x960", "640x480"];
 const WIDE = ["3840x2160", "2560x1440", DEFAULT_SIZE, "1280x720"];
 export const CAMERA_SIZES: readonly string[] = [...WIDE, ...TALL];
 

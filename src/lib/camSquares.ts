@@ -30,16 +30,27 @@ export interface SquareLayout {
 
 /** How far apart Align camera's squares go: on a letter sheet, or over half or nearly all of the work area. A lens bends the
  *  picture more the further from its middle, so squares in the middle of a large bed say little about its edges (issue 209). */
-export type SquareArea = "sheet" | "half" | "whole";
+export type SquareArea = "sheet" | "half" | "whole" | Spread;
+/** From the first to the last square's centre, across and front to back (mm): for a camera that doesn't see the whole bed,
+ *  so none of the squares is cut off by the picture's edge (issue 232). */
+export interface Spread { w: number; h: number }
 const REACH = { half: 0.5, whole: 0.9 };
 /** Whether a letter sheet covers too little of this bed to line a camera up over all of it */
 export const bigBed = (m: Pick<Machine, "bedW" | "bedH">) => m.bedW > 1.6 * SHEET.w || m.bedH > 1.6 * SHEET.h;
 
+/** The least and the most the squares can be spread over this bed. */
+export const spreadRange = (bedW: number, bedH: number): { min: Spread; max: Spread } => {
+  const L = squareLayout(bedW, bedH, "whole"), max = { w: 2 * L.spacingX, h: 2 * L.spacingY };
+  const least = (v: number) => Math.min(v, Math.max(40, Math.ceil((v * 0.4) / 10) * 10));
+  return { min: { w: least(max.w), h: least(max.h) }, max };
+};
+
 /** The squares for this bed: a 3 × 3 grid within a letter sheet in its middle, or within 80 % of a smaller work area
  *  (a galvo's field). */
 export function squareLayout(bedW: number, bedH: number, area: SquareArea = "sheet"): SquareLayout {
-  const cx = bedW / 2, cy = bedH / 2, reach = area === "sheet" ? null : REACH[area];
-  const uw = reach ? bedW * reach : Math.min(SHEET.w - 60, bedW * 0.8), uh = reach ? bedH * reach : Math.min(SHEET.h - 60, bedH * 0.8);
+  const cx = bedW / 2, cy = bedH / 2, own = typeof area === "object" ? area : null;
+  const reach = area === "sheet" ? null : own ? REACH.whole : REACH[area as "half" | "whole"];
+  const uw = own ? Math.min(own.w, bedW * REACH.whole) : reach ? bedW * reach : Math.min(SHEET.w - 60, bedW * 0.8), uh = own ? Math.min(own.h, bedH * REACH.whole) : reach ? bedH * reach : Math.min(SHEET.h - 60, bedH * 0.8);
   const spacingX = Math.max(5, Math.floor(uw / 2 / 5) * 5), spacingY = Math.max(5, Math.floor(uh / 2 / 5) * 5);
   // 8 mm at most (the user, 2026-12-08: 20 mm filled squares took ~8 minutes on a diode; only their middles are used),
   // still 12 px across on the P3's 3 px/mm photo after the finder halves it
@@ -242,7 +253,7 @@ function grid(cs: Comp[], L: SquareLayout, prior?: (p: Pt) => Pt): Pt[] | null {
 }
 
 /** Find the nine burned squares in a photo, light on dark or dark on light. */
-export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt): FoundSquares | { error: string } {
+export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt): FoundSquares | { error: string; cut?: boolean } {
   const f = Math.max(1, Math.ceil(Math.max(img.width, img.height) / 2000));
   const { g, w, h } = grey(img, f);
   // the brightness around a mark, over a box well larger than a square (a square that fills the box hides itself)
@@ -255,6 +266,11 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
     const cs = patches(g, w, h, light, r);
     counted = Math.max(counted, cs.filter((c) => c.fill > 0.42 && c.aspect < 1.7 && c.size >= 8).length);
     const pts = grid(cs, L, small);
+    // cut off by the picture's edge: the middle of what's left isn't the square's middle
+    if (pts?.some((p, i) => {
+      const side = i % 3 ? i - 1 : i + 1, px = (Math.hypot(pts[side].x - p.x, pts[side].y - p.y) / L.spacingX) * L.size;
+      return Math.min(p.x + 0.5, p.y + 0.5, w - 0.5 - p.x, h - 0.5 - p.y) < 0.52 * px;
+    })) return { cut: true, error: tr("A square is cut off by the picture's edge, so its centre can't be seen. The camera has to see all nine: bring them closer together or try another picture size, then engrave them again.") };
     // back to the full picture's pixels
     if (pts) return { light, centres: pts.map((p) => ({ x: (p.x + 0.5) * f - 0.5, y: (p.y + 0.5) * f - 0.5 })) };
   }

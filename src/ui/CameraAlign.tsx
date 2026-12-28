@@ -3,7 +3,7 @@ import { bidi, t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { autoLens as findLens, calibrate, type CameraCalib } from "../lib/camera";
-import { bigBed, findSquares, squareLayout, type SquareArea } from "../lib/camSquares";
+import { bigBed, findSquares, spreadRange, squareLayout, type SquareArea } from "../lib/camSquares";
 import { startJob, stopLaser } from "../lib/actions";
 import { SQUARES_LAYER, withOnlySquares } from "../lib/alignSquares";
 import { NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, openCameraSizes, closeCamera, freshFrame, openDeviceId, parkVideo, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
@@ -62,6 +62,11 @@ export function CameraAlign() {
   const layout = machine ? squareLayout(machine.bedW, machine.bedH, area) : null;
   const bedMarks = layout?.centres ?? [];
   const N = bedMarks.length;
+
+  const spread = machine ? spreadRange(machine.bedW, machine.bedH) : null;
+  const wide = typeof area === "object" ? "whole" : area;
+  /** the squares leave a good part of the bed's edges out: how the lens bends the picture there is a guess */
+  const short = !!layout && !!machine && (2 * layout.spacingX < 0.7 * machine.bedW || 2 * layout.spacingY < 0.7 * machine.bedH);
 
   /** Where the squares go: they're put on the page again (only ever the Calibrate dialog's own page) */
   const pickArea = (a: SquareArea) => {
@@ -263,7 +268,12 @@ export function CameraAlign() {
     if (!f) return setErr(t("No image yet — pick a camera or a photo first."));
     setFrame(f);
     const found = layout ? findSquares(f, layout) : { error: "" };
-    if ("error" in found) {
+    if ("error" in found && "cut" in found && found.cut) {
+      // nothing to click: back to where the squares are set
+      setClicks([]);
+      setErr(found.error);
+      setStep("marks");
+    } else if ("error" in found) {
       setClicks([]);
       setErr(t("{error} Or click the squares' centres yourself.", { error: String(found.error) }));
       setStep("click");
@@ -470,8 +480,22 @@ export function CameraAlign() {
               {big && (
                 <div className="row">
                   <span>{t("Squares over")}</span>
-                  <PopSelect className="auto" value={area} disabled={running} onChange={(v) => pickArea(v as SquareArea)} options={[{ value: "whole", label: t("The whole work area") }, { value: "half", label: t("Half of the work area") }, { value: "sheet", label: t("A letter sheet in the middle") }]} />
+                  <PopSelect className="auto" value={wide} disabled={running} onChange={(v) => pickArea(v as SquareArea)} options={[{ value: "whole", label: t("The whole work area") }, { value: "half", label: t("Half of the work area") }, { value: "sheet", label: t("A letter sheet in the middle") }]} />
                 </div>
+              )}
+              {big && wide === "whole" && layout && spread && (
+                <>
+                  {(["w", "h"] as const).map((k) => {
+                    const now = { w: 2 * layout.spacingX, h: 2 * layout.spacingY };
+                    return (
+                      <label key={k} className="field">
+                        <span className="field-label">{k === "w" ? t("Width between the outer squares:") : t("Height between the outer squares:")}{" "}{bidi(fmtLenU(now[k], getState().units, getState().units === "in" ? 1 : 0))}</span>
+                        <input type="range" disabled={running} min={spread.min[k]} max={spread.max[k]} step={10} value={now[k]} onChange={(e) => pickArea({ ...now, [k]: parseFloat(e.target.value) })} />
+                      </label>
+                    );
+                  })}
+                  <p className="muted-text">{t("The camera has to see all nine squares. If its picture cuts off a side of the bed, make the width or height smaller before you engrave.")}</p>
+                </>
               )}
               {big && <p className="muted-text">{t("The camera is only accurate as far out as the squares go. Lay them at the height of the material you'll use.")}</p>}
               <p><b>1.</b>{" "}{layout?.piece
@@ -514,6 +538,7 @@ export function CameraAlign() {
                 )}
                 <button className="link-btn" disabled={!clicks.length} onClick={() => setClicks(clicks.slice(0, -1))}>{t("Undo last")}</button>
               </div>
+              {big && <div className="muted-text">{t("Is a square cut off by the picture's edge? Don't guess where its centre is: go back, make the width or height smaller and engrave the squares again.")}</div>}
               <div className="pic-holder">
                 <canvas ref={pic} className="pic" style={{ cursor: CROSS_CURSOR }} onClick={onPicClick} onMouseMove={(e) => setHover(toImage(e))} onMouseLeave={() => setHover(null)} />
                 {hover && <Loupe frame={frame} at={hover} />}
@@ -536,7 +561,7 @@ export function CameraAlign() {
                   </label>
                 )}
                 {autoLens && <div className="muted-text">{t("Lens correction found:")}{" "}{result.k.toFixed(3)}{result.k2 ? `, ${result.k2.toFixed(3)}` : ""}</div>}
-                {big && area !== "whole" && <div className="warning">{t("This is the accuracy at the squares. Further out it can be much worse: go back and engrave them over the whole work area to correct the lens there too.")}</div>}
+                {big && short && <div className="warning">{t("This is the accuracy at the squares. Further out it can be much worse: go back and engrave them over the whole work area to correct the lens there too.")}</div>}
               </div>
             )
           )}
