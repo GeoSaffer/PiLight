@@ -36,6 +36,9 @@ your laser uses decides how it connects and which settings you see.
   **Current Position** may not work right yet: check where a job will land, and start with a small job at low power.
   In the list it's **Ruida ▸ CO2 laser**, or your own model if it's there (such as the Monport Effi series, OMTech
   SH-G350 or Polar 350).
+  While it's connected, the **Files** panel lists the jobs in the controller's memory: start one, delete some or all of
+  them, or click **Calc Time** to have the controller work out how long one takes. **Send** in the **Job** panel stores
+  the current job there under a name you choose, without starting it.
   **On Windows, over USB:** PiLight needs a COM port for the laser, which FTDI's free serial driver (VCP, from
   ftdichip.com) makes. RDWorks installs a different USB driver that makes no COM port, so a computer that runs the
   laser from RDWorks may show no port in PiLight. Install FTDI's serial driver and plug the laser in again, or use

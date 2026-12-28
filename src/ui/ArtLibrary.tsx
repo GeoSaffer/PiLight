@@ -168,7 +168,7 @@ export function ArtLibrary() {
                       autoFocus
                       defaultValue={e.name}
                       onBlur={(ev) => { renameArt(e.id, ev.target.value); setRenaming(null); }}
-                      onKeyDown={(ev) => { if (ev.key === "Enter") (ev.target as HTMLInputElement).blur(); if (ev.key === "Escape") setRenaming(null); }}
+                      onKeyDown={(ev) => { if (ev.key === "Enter") (ev.target as HTMLInputElement).blur(); if (ev.key === "Escape") { ev.stopPropagation(); setRenaming(null); } }}
                     />
                   ) : (
                     <div className="art-name" onDoubleClick={() => setRenaming(e.id)}>{e.name}</div>

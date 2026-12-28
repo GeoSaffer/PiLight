@@ -127,7 +127,7 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
   let last: unknown;
   for (const size of sizesToTry(wanted)) {
     const { w, h } = sizeOf(size);
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < (isLinux() ? 3 : 4); attempt++) {
       let got: MediaStream | null = null;
       let el: HTMLVideoElement | null = null;
       try {
@@ -177,7 +177,7 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
         stopMedia(el, got);
         const name = (e as DOMException)?.name;
         if (name !== "NotReadableError" && name !== "AbortError") throw e;
-        await wait(500);
+        await wait(isLinux() ? 500 : 700); // Windows takes longest to let a camera go
       }
     }
   }

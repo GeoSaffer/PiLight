@@ -572,7 +572,10 @@ export function DesignCanvas() {
     const isNote = (l: Layer | undefined, it: Item) => l?.mode === "tool" && it.kind === "vector" && !!it.text;
     const blitBitmap = (bm: DrawnBitmap, mdx = 0, mdy = 0) => {
       ctx.globalAlpha = 1;
-      ctx.drawImage(bm.canvas, view.ox + (bm.x + mdx) * s, view.oy + (bm.y + mdy) * s, bm.w * s, bm.h * s);
+      // made at this zoom: on whole screen pixels, or its thin lines go soft
+      const exact = Math.abs(bm.w * s * dpr - bm.canvas.width) < 0.01;
+      const at = (v: number) => (exact ? Math.round(v * dpr) / dpr : v);
+      ctx.drawImage(bm.canvas, at(view.ox + (bm.x + mdx) * s), at(view.oy + (bm.y + mdy) * s), bm.w * s, bm.h * s);
     };
     const outline = (l: Layer | undefined, it: VectorItem) => {
       const [mdx, mdy] = shiftOf(it.id);
@@ -1990,7 +1993,7 @@ export function DesignCanvas() {
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
         if (drag.current?.kind === "plugin") { cancelDragRaf(); cancelTool(drag.current.tool); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
-        if (drag.current?.kind === "move") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
+        if (drag.current?.kind === "move") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); setDragOffset(null); guides.current = []; force((n) => n + 1); return; }
         // a guideline goes back where it was
         if (drag.current?.kind === "guide") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
