@@ -64,6 +64,8 @@ export interface Prefs {
    *  follow the units above (the user, 2026-12-22) */
   fieldUnits: Record<string, string>;
   showGrid: boolean;
+  /** draw thin dashed horizontal and vertical lines across the workspace following the mouse pointer */
+  showCrosshair: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
   snapGridDefault: boolean;
   snapObjectsDefault: boolean;
@@ -128,6 +130,7 @@ export const DEFAULT_PREFS: Prefs = {
   aiModel: "",
   aiKeyFor: "",
   showGrid: true,
+  showCrosshair: false,
   snapGridDefault: true,
   snapObjectsDefault: true,
   snapStep: 0,

@@ -177,6 +177,7 @@ export function PreferencesDialog() {
                   <section>
                     <h3>{t("Grid & snapping")}</h3>
                     <Toggle label={t("Show the grid")} value={p.showGrid} onChange={(showGrid) => up({ showGrid })} />
+                    <Toggle label={t("Show crosshair")} value={p.showCrosshair} onChange={(showCrosshair) => up({ showCrosshair })} hint={t("Draw thin dashed lines across the workspace following the mouse pointer to check alignment")} />
                     <Toggle label={t("Snap to the grid")} value={p.snapGridDefault} onChange={(snapGridDefault) => up({ snapGridDefault })} />
                     <Num label={t("Grid snap step (0 = automatic)")} unit="mm" value={p.snapStep} min={0} max={100} step={0.5} onChange={(snapStep) => up({ snapStep })} hint={t("Automatic: 1 mm, or 1/16 in when working in inches")} />
                     <Toggle label={t("Snap to objects (edges, centers, end points and midpoints)")} value={p.snapObjectsDefault} onChange={(snapObjectsDefault) => up({ snapObjectsDefault })} />

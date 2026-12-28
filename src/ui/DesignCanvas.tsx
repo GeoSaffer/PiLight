@@ -1243,6 +1243,25 @@ export function DesignCanvas() {
       ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(p.x - 12, p.y); ctx.lineTo(p.x + 12, p.y); ctx.moveTo(p.x, p.y - 12); ctx.lineTo(p.x, p.y + 12); ctx.stroke();
     }
+
+    // full-workspace dashed alignment crosshair following the mouse pointer (Preferences ▸ Workspace)
+    if (getPrefs().showCrosshair && cursor) {
+      const cp = toPx(cursor);
+      const x = Math.round(cp.x) + 0.5;
+      const y = Math.round(cp.y) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = col("--muted");
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, size.h);
+      ctx.moveTo(0, y);
+      ctx.lineTo(size.w, y);
+      ctx.stroke();
+      ctx.restore();
+    }
   });
 
   // ------------------------------------------------------------ events
