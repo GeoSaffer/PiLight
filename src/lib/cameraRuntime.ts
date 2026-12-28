@@ -34,10 +34,18 @@ let photo: HTMLImageElement | null = null;
 export let overlay: HTMLCanvasElement | null = null;
 let liveTimer: ReturnType<typeof setInterval> | null = null;
 
-export async function listCameras(): Promise<{ id: string; label: string }[]> {
+const isLinux = () => typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent);
+
+async function rawCameras(): Promise<{ id: string; label: string; rawLabel: string }[]> {
   if (!navigator.mediaDevices?.enumerateDevices) return [];
   const all = await navigator.mediaDevices.enumerateDevices();
-  return all.filter((d) => d.kind === "videoinput").map((d, i) => ({ id: d.deviceId, label: d.label || tr("Camera {v}", { v: String(i + 1) }) }));
+  return all
+    .filter((d) => d.kind === "videoinput")
+    .map((d, i) => ({ id: d.deviceId, rawLabel: d.label, label: d.label || tr("Camera {v}", { v: String(i + 1) }) }));
+}
+
+export async function listCameras(): Promise<{ id: string; label: string }[]> {
+  return (await rawCameras()).map(({ id, label }) => ({ id, label }));
 }
 
 /** the picture size a USB camera is asked for; smaller ones need less of the USB port */
@@ -63,14 +71,14 @@ export function openCamera(deviceId: string): Promise<HTMLVideoElement> {
   return next;
 }
 
-/** Keep a live `<video>` connected off-screen when not shown in the Align dialog, so WebKitGTK keeps decoding frames. */
+/** Keep a live `<video>` connected off-screen on Linux/WebKitGTK when not shown in the Align dialog, so it keeps decoding frames. */
 export function parkVideo(el: HTMLVideoElement | null = video) {
-  if (!el || typeof document === "undefined" || !document.body) return;
+  if (!isLinux() || !el || typeof document === "undefined" || !document.body) return;
   el.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none";
   if (el.parentElement !== document.body) document.body.appendChild(el);
 }
 
-/** Detach `<video>` before stopping MediaStream tracks so WebKitGTK/GStreamer doesn't deadlock on main-thread teardown. */
+/** Detach `<video>` before stopping MediaStream tracks; on Linux, defer track stop briefly so WebKitGTK/GStreamer doesn't deadlock. */
 function stopMedia(el: HTMLVideoElement | null, s: MediaStream | null) {
   if (el) {
     try { el.pause(); } catch { /* ignore */ }
@@ -78,18 +86,29 @@ function stopMedia(el: HTMLVideoElement | null, s: MediaStream | null) {
     el.remove();
   }
   if (s) {
-    // Let the video sink finish detaching from the GStreamer pipeline before stopping the source track.
-    setTimeout(() => s.getTracks().forEach((t) => t.stop()), 50);
+    if (isLinux()) setTimeout(() => s.getTracks().forEach((t) => t.stop()), 50);
+    else s.getTracks().forEach((t) => t.stop());
   }
 }
 
-/** Race a promise against a timeout; rejects with an AbortError if it stalls so `opening` never deadlocks. */
-function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+/** Race a promise against a timeout; rejects with an AbortError if it stalls, and calls `onLate` if it resolves afterwards. */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string, onLate?: (v: T) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const id = setTimeout(() => reject(new DOMException(what, "AbortError")), ms);
+    let settled = false;
+    const id = setTimeout(() => {
+      settled = true;
+      reject(new DOMException(what, "AbortError"));
+    }, ms);
     p.then(
-      (v) => { clearTimeout(id); resolve(v); },
-      (e) => { clearTimeout(id); reject(e); },
+      (v) => {
+        clearTimeout(id);
+        if (settled) onLate?.(v);
+        else resolve(v);
+      },
+      (e) => {
+        clearTimeout(id);
+        if (!settled) reject(e);
+      },
     );
   });
 }
@@ -104,7 +123,7 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
   }
   const hadOpen = !!stream;
   closeCamera();
-  if (hadOpen) await wait(120);
+  if (hadOpen && isLinux()) await wait(120);
   let last: unknown;
   for (const size of sizesToTry(wanted)) {
     const { w, h } = sizeOf(size);
@@ -112,27 +131,27 @@ async function openNow(deviceId: string): Promise<HTMLVideoElement> {
       let got: MediaStream | null = null;
       let el: HTMLVideoElement | null = null;
       try {
-        got = await withTimeout(
-          navigator.mediaDevices.getUserMedia({
-            video: {
-              deviceId: deviceId ? { exact: deviceId } : undefined,
-              width: { ideal: w },
-              height: { ideal: h },
-              // Prefer high-fps MJPEG over 1–3 fps uncompressed YUY2 on 4K USB cameras (GStreamer / WebKitGTK).
-              frameRate: { ideal: 30 },
-            },
-            audio: false,
-          }),
-          8000,
-          "getUserMedia timed out",
-        );
+        const req = navigator.mediaDevices.getUserMedia({
+          video: {
+            deviceId: deviceId ? { exact: deviceId } : undefined,
+            width: { ideal: w },
+            height: { ideal: h },
+            // Prefer high-fps MJPEG over 1–3 fps uncompressed YUY2 on 4K USB cameras (GStreamer / WebKitGTK).
+            frameRate: { ideal: 30 },
+          },
+          audio: false,
+        });
+        // On Linux/WebKitGTK, guard against stalled getUserMedia; on macOS/Windows, permission prompts can take longer.
+        got = isLinux() ? await withTimeout(req, 8000, "getUserMedia timed out", (late) => stopMedia(null, late)) : await req;
         el = document.createElement("video");
         el.autoplay = true;
         el.muted = true;
         el.playsInline = true;
         el.srcObject = got;
         parkVideo(el);
-        await withTimeout(el.play().catch(() => {}), 5000, "video.play timed out");
+        const play = el.play().catch(() => {});
+        if (isLinux()) await withTimeout(play, 5000, "video.play timed out");
+        else await play;
         if (!el.videoWidth) {
           await Promise.race([
             new Promise<void>((r) => el!.addEventListener("loadedmetadata", () => r(), { once: true })),
@@ -612,6 +631,11 @@ export function setLive(on: boolean) {
   if (on) liveTimer = setInterval(() => updateOverlay(), 1000);
 }
 
+/** A sole connected camera may adopt a saved alignment only when its name matches, or the system gave no name. */
+function sameCameraName(cam: { label: string; rawLabel: string }, savedLabel: string): boolean {
+  return !cam.rawLabel || !savedLabel || cam.rawLabel === savedLabel || cam.label === savedLabel;
+}
+
 /** Open the camera this laser was aligned with. Its id can change (another USB port, cleared permissions): then the one
  *  with the same name, if there's just one. */
 async function openSaved(calib: CameraCalib) {
@@ -620,16 +644,16 @@ async function openSaved(calib: CameraCalib) {
   } catch (e) {
     const name = (e as DOMException)?.name;
     if (name !== "OverconstrainedError" && name !== "NotFoundError") throw e;
-    let cams = await listCameras();
+    let cams = await rawCameras();
     // Before permission is granted in a fresh WebKitGTK session, enumerateDevices returns empty ids/labels.
-    // If there's a single camera, open it to unlock labels and adopt its new session id.
+    // If there's a single camera, open it to unlock labels and adopt its new session id only if the name matches (or is blank).
     if (cams.length === 1 && !cams[0].id) {
       await openCamera("");
       const unlocked = openDeviceId();
-      cams = await listCameras();
+      cams = await rawCameras();
       const hit = cams.find((c) => c.id === unlocked) ?? (cams.length === 1 ? cams[0] : undefined);
       const nextId = hit?.id || unlocked;
-      if (hit && (cams.length === 1 || !calib.label || hit.label === calib.label)) {
+      if (hit && sameCameraName(hit, calib.label)) {
         if (nextId) {
           setState((s) => ({ cameraDevice: nextId, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: nextId } } }));
           saveCalibs();
@@ -639,7 +663,7 @@ async function openSaved(calib: CameraCalib) {
       closeCamera();
     }
     const same = cams.filter((c) => c.id && c.label === calib.label);
-    const fallback = same.length === 1 ? same[0] : cams.length === 1 && cams[0].id ? cams[0] : null;
+    const fallback = same.length === 1 ? same[0] : cams.length === 1 && cams[0].id && sameCameraName(cams[0], calib.label) ? cams[0] : null;
     if (!fallback) throw e;
     await openCamera(fallback.id);
     setState((s) => ({ cameraDevice: fallback.id, cameraCalibs: { ...s.cameraCalibs, [calib.machineId]: { ...calib, source: fallback.id } } }));
@@ -652,8 +676,7 @@ export async function startSavedCamera() {
   const calib = currentCalib();
   // still photos aren't reopened automatically (the X1 would move to take one);
   // on Linux/WebKitGTK, open USB cameras on demand (Take photo / Align camera) instead of at startup
-  if (!calib || isStill(calib.source)) return;
-  if (typeof navigator !== "undefined" && /Linux/.test(navigator.userAgent)) return;
+  if (!calib || isStill(calib.source) || isLinux()) return;
   try {
     await openSaved(calib);
     updateOverlay();
