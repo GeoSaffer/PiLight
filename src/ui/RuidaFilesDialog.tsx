@@ -311,10 +311,10 @@ export function FilesPane() {
       <div className="row">
         <button
           className="btn small"
-          disabled={!single || single.index > 20 || locked}
+          disabled={!single || single.index > 99 || locked}
           onClick={calcTime}
-          title={single && single.index > 20
-            ? t("Estimated run time is only available for files #1–#20")
+          title={single && single.index > 99
+            ? t("Estimated run time is only available for files #1–#99")
             : t("Ask the controller for the exact estimated run time without running the job")}
         >
           {t("Calc Time")}

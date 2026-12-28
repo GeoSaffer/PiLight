@@ -45,9 +45,11 @@ pub const MEM_CARD: u16 = 0x057E;
 pub const MEM_FILE_COUNT: u16 = 0x0405;
 /// Free/total memory reported before storing a file (`DA 00 04 07`).
 pub const MEM_FILE_FREE: u16 = 0x0407;
-/// Maximum 1-based file index whose estimated run time memory register (`0x0710 + index`) is verified.
-pub const MAX_FILE_TIME_INDEX: u8 = 20;
-/// Estimated run time (ms) of stored file `index` (1-indexed, verified for `1..=20` only).
+/// Maximum 1-based file index whose estimated run time memory register (`0x0710 + index`) is valid.
+/// Verified on real Ruida hardware: `0x0711..=0x0773` (files #1–#99) hold run times in ms,
+/// while `0x0774` (#100+) returns unmapped sentinel `0xF2397A00`.
+pub const MAX_FILE_TIME_INDEX: u8 = 99;
+/// Estimated run time (ms) of stored file `index` (1-indexed, valid for `1..=99`).
 pub const fn mem_file_time(index: u8) -> Option<u16> {
     if index >= 1 && index <= MAX_FILE_TIME_INDEX {
         Some(0x0710 + index as u16)
@@ -261,6 +263,7 @@ mod tests {
         assert_eq!(mem_file_time(0), None);
         assert_eq!(mem_file_time(0x01), Some(0x0711));
         assert_eq!(mem_file_time(0x14), Some(0x0724));
-        assert_eq!(mem_file_time(21), None);
+        assert_eq!(mem_file_time(99), Some(0x0773));
+        assert_eq!(mem_file_time(100), None);
     }
 }

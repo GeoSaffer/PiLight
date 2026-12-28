@@ -617,26 +617,26 @@ fn old_indices_after_store_handles_append_prepend_middle_and_inplace() {
 }
 
 #[test]
-fn file_times_are_not_read_or_used_after_file_20() {
+fn file_times_are_not_read_or_used_after_file_99() {
     let r = rig(0x88);
     {
         let mut s = r.sim.state.lock().unwrap();
-        for i in 1..=21 {
-            s.files.push((format!("F{i:02}"), vec![0xD8, 0x10, 0xD7]));
+        for i in 1..=100 {
+            s.files.push((format!("F{i:03}"), vec![0xD8, 0x10, 0xD7]));
             s.file_times.push(5000);
         }
     }
     r.send(Cmd::ListFiles);
-    r.wait("ruida-files", "\"index\":20,\"name\":\"F20\",\"timeMs\":5000");
-    // File #21 must report timeMs: 0 (no unverified memory register read)
+    r.wait("ruida-files", "\"index\":99,\"name\":\"F099\",\"timeMs\":5000");
+    // File #100 must report timeMs: 0 (0x0774 is past the 99-file hardware table)
     let log = r.log.lock().unwrap().clone();
     let files_evt = log.iter().rev().find(|(ev, _)| ev == "ruida-files").unwrap();
-    assert!(files_evt.1.contains("\"index\":21,\"name\":\"F21\",\"timeMs\":0"), "file #21 must not read/report time: {}", files_evt.1);
+    assert!(files_evt.1.contains("\"index\":100,\"name\":\"F100\",\"timeMs\":0"), "file #100 must not read/report time: {}", files_evt.1);
 
-    // Starting file #21 must not use an unverified time for job progress (est_s == 0.0 -> no etaS / pct)
+    // Starting file #100 must not use an unverified time for job progress (est_s == 0.0)
     r.log.lock().unwrap().clear();
-    r.send(Cmd::FileStart(21, "F21".into()));
-    r.wait("laser-console", "Started stored file F21 (#21).");
+    r.send(Cmd::FileStart(100, "F100".into()));
+    r.wait("laser-console", "Started stored file F100 (#100).");
     r.send(Cmd::Stop);
     r.wait("laser-console", "Stopped.");
     r.end();
