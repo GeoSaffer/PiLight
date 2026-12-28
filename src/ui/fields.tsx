@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, pickedUnits, speedUnitFor, toDisplay, unitChoices, unitLabel, type SpeedUnit, type Units } from "../lib/units";
 import { setFieldUnit, usePrefs } from "../lib/prefs";
+import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { evalNumericExpr } from "../lib/numericExpr";
 import { t } from "../lib/i18n";
 
 interface NumProps {
@@ -32,6 +34,8 @@ interface NumProps {
   placeholder?: string;
   /** each value as it's typed, before Enter / blur sets it (a live preview); only ones within min and max */
   onTyping?: (v: number) => void;
+  /** select the entire numeric value when clicking/focusing the field */
+  selectOnFocus?: boolean;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -60,6 +64,7 @@ export function Num(props: NumProps) {
     <span className="unit-pick" onClick={(e) => e.preventDefault()}>
       <PopSelect
         className="unit"
+        tabIndex={-1}
         value={unitLabel(props.unit, u, su)!}
         options={choices.map((c) => ({ value: c, label: c, detail: c === usual ? t("default") : undefined }))}
         onChange={(c) => setFieldUnit(props.pick!, c === usual ? null : c)}
@@ -95,6 +100,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   const fmt = (v: number) => (props.blank != null && v === props.blank ? "" : num(v));
   const [text, setText] = useState(fmt(props.value));
   useEffect(() => setText(fmt(props.value)), [props.value, props.unit]);
+  const allowNegative = props.min == null || props.min < 0;
   const commit = () => {
     // untouched text: don't write back a rounded copy of the value
     if (text === fmt(props.value)) return;
@@ -102,24 +108,24 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
       if (props.value !== props.blank) props.onChange(props.blank);
       return;
     }
-    let v = parseFloat(text);
-    if (isNaN(v)) return setText(fmt(props.value));
+    let v = evalNumericExpr(text, props.value, { allowNegative });
+    if (v === null) return setText(fmt(props.value));
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
+    setText(fmt(props.value));
     if (v !== props.value) props.onChange(v);
-    else setText(fmt(v));
   };
   const typed = (s: string) => {
-    const v = parseFloat(s);
-    if (props.onTyping && !isNaN(v) && v >= (props.min ?? -Infinity) && v <= (props.max ?? Infinity)) props.onTyping(v);
+    const v = evalNumericExpr(s, props.value, { allowNegative });
+    if (props.onTyping && v !== null && v >= (props.min ?? -Infinity) && v <= (props.max ?? Infinity)) props.onTyping(v);
   };
   // the latest text and props, for a held spinner button (its timer outlives the render that started it)
   const live = useRef({ text, props });
   live.current = { text, props };
-  /** step up (+1) or down (-1) from what's typed; Shift steps ten times as far */
-  const nudge = (dir: 1 | -1, big: boolean) => {
+  /** step up (+1) or down (-1) from what's typed; Ctrl = 5×, Shift = 10× */
+  const nudge = (dir: 1 | -1, mult = 1) => {
     const { text, props } = live.current;
-    let v = (parseFloat(text) || 0) + (props.step ?? 1) * (big ? 10 : 1) * dir;
+    let v = (parseFloat(text) || 0) + (props.step ?? 1) * mult * dir;
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
     v = Math.round(v * p) / p;
@@ -130,16 +136,45 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   // a spinner button held down repeats (the user, 2026-12-08): after 0.4 s, 12 steps a second, 30 after 2 s; the
   // whole hold is one undo step
   const win = useWin();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const justFocused = useRef(false);
   const hold = useRef<{ timer: number; stop: () => void } | null>(null);
   const stopHold = () => hold.current?.stop();
-  useEffect(() => stopHold, []);
-  const startHold = (dir: 1 | -1, big: boolean) => {
+  const wheelHold = useRef<{ timer: number; release: () => void } | null>(null);
+  const stopWheelHold = () => {
+    const wh = wheelHold.current;
+    if (!wh) return;
+    window.clearTimeout(wh.timer);
+    wheelHold.current = null;
+    wh.release();
+  };
+  useEffect(() => () => { stopHold(); stopWheelHold(); }, []);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const dir = wheelDir(e);
+      if (live.current.props.disabled || !dir) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!wheelHold.current) {
+        wheelHold.current = { timer: 0, release: holdHistory() };
+      } else {
+        window.clearTimeout(wheelHold.current.timer);
+      }
+      wheelHold.current.timer = window.setTimeout(stopWheelHold, 400);
+      nudge(dir, wheelMult(e));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  const startHold = (dir: 1 | -1, mult: number) => {
     stopHold();
     const release = holdHistory();
     const began = Date.now();
-    nudge(dir, big);
+    nudge(dir, mult);
     const tick = () => {
-      nudge(dir, big);
+      nudge(dir, mult);
       h.timer = window.setTimeout(tick, Date.now() - began > 2000 ? 33 : 80);
     };
     const h = {
@@ -161,18 +196,31 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
       <span className="field-label">{props.label}</span>
       <span className="field-input">
         <input
+          ref={inputRef}
           type="text"
           inputMode="decimal"
           disabled={props.disabled}
           value={text}
           placeholder={props.placeholder}
+          onFocus={(e) => {
+            if (props.selectOnFocus) {
+              e.currentTarget.select();
+              justFocused.current = true;
+            }
+          }}
+          onMouseUp={(e) => {
+            if (justFocused.current) {
+              e.preventDefault();
+              justFocused.current = false;
+            }
+          }}
           onChange={(e) => { setText(e.target.value); typed(e.target.value); }}
-          onBlur={commit}
+          onBlur={() => { justFocused.current = false; commit(); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             if (e.key === "ArrowUp" || e.key === "ArrowDown") {
               e.preventDefault();
-              nudge(e.key === "ArrowUp" ? 1 : -1, e.shiftKey);
+              nudge(e.key === "ArrowUp" ? 1 : -1, wheelMult(e));
             }
           }}
         />
@@ -189,7 +237,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
                 // keep the caret where it is, and don't let the label focus the field
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => e.preventDefault()}
-                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); startHold(dir, e.shiftKey); }}
+                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); startHold(dir, wheelMult(e)); }}
                 onPointerLeave={stopHold}
                 onPointerCancel={stopHold}
               >
@@ -262,6 +310,7 @@ export function PopSelect(props: {
   disabled?: boolean;
   /** extra class on the button ("auto" = as wide as its text, for toolbars; "grow" in a row; "unit" = bare text, no arrow) */
   className?: string;
+  tabIndex?: number;
 }) {
   const [open, setOpen] = useState(false);
   const win = useWin();
@@ -313,6 +362,7 @@ export function PopSelect(props: {
     <button
       ref={btn}
       type="button"
+      tabIndex={props.tabIndex}
       className={`pop-select${props.className ? " " + props.className : ""}`}
       title={props.hint}
       disabled={props.disabled}

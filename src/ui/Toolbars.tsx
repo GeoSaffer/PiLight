@@ -7,7 +7,7 @@ import { objectsOf } from "../lib/groups";
 import { anchorOf, DEFAULT_ANCHOR, loadSizeLock, saveSizeLock, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
-import { addPage, getState, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
+import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
@@ -19,6 +19,8 @@ import {
   TOOLBARS, TOOLBAR_IDS, getToolbars, isShown, placeToolbar, resetToolbars, setToolbars, toggleToolbar, useToolbars, type ToolbarId,
 } from "../lib/toolbars";
 import { inPopList, Num, Toggle } from "./fields";
+import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { evalNumericExpr } from "../lib/numericExpr";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
 import { buttonsFor, getPlugins, hasUpdates, usePlugins } from "../lib/plugins/host";
@@ -373,12 +375,57 @@ function PropsBar() {
   const none = !b;
   const w = b ? b.maxX - b.minX : 0, h = b ? b.maxY - b.minY : 0;
   const dragOff = useDragOffset();
+  // Baseline size per selection so % fields scale linearly (including with wheel/spinner steps)
+  // and reset to 100% whenever the selection changes.
+  const selKey = sel.join(",");
+  const baseSize = useRef<{ key: string; w: number; h: number }>({ key: "", w: 0, h: 0 });
+  if (none) {
+    baseSize.current = { key: "", w: 0, h: 0 };
+  } else if (baseSize.current.key !== selKey) {
+    baseSize.current = { key: selKey, w, h };
+  }
+  const hasW = baseSize.current.w > 1e-6, hasH = baseSize.current.h > 1e-6;
+  const pctW = hasW ? (w / baseSize.current.w) * 100 : 100;
+  const pctH = hasH ? (h / baseSize.current.h) * 100 : 100;
   // the anchor is what X / Y report, and what stays put when resizing
   const ax = b ? b.minX + w * anchor[0] + (dragOff?.dx ?? 0) : 0, ay = b ? b.minY + h * anchor[1] + (dragOff?.dy ?? 0) : 0;
+  const rotRef = useRef<HTMLInputElement>(null);
+  const rotJustFocused = useRef(false);
+  const rotWheelHold = useRef<{ timer: number; release: () => void } | null>(null);
+  const stopRotWheelHold = () => {
+    const wh = rotWheelHold.current;
+    if (!wh) return;
+    window.clearTimeout(wh.timer);
+    rotWheelHold.current = null;
+    wh.release();
+  };
+  useEffect(() => stopRotWheelHold, []);
+  useEffect(() => {
+    const el = rotRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const dir = wheelDir(e);
+      if (!dir || !getState().selection.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!rotWheelHold.current) {
+        rotWheelHold.current = { timer: 0, release: holdHistory() };
+      } else {
+        window.clearTimeout(rotWheelHold.current.timer);
+      }
+      rotWheelHold.current.timer = window.setTimeout(stopRotWheelHold, 400);
+      const step = wheelMult(e);
+      rotateSelection(-dir * step);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
   const ids = sel;
   const scale = (sx: number, sy: number) => updateItems(ids, (it) => scaleAbout(it, ax, ay, sx, sy));
   const setW = (nw: number) => { const s = nw / (w || 1); scale(s, lock ? s : 1); };
   const setH = (nh: number) => { const s = nh / (h || 1); scale(lock ? s : 1, s); };
+  const setPctW = (pct: number) => { if (hasW) setW(baseSize.current.w * (pct / 100)); };
+  const setPctH = (pct: number) => { if (hasH) setH(baseSize.current.h * (pct / 100)); };
   return (
     <div className={`tb-fields ${none ? "off" : ""}`}>
       <div className="tb-col">
@@ -389,8 +436,12 @@ function PropsBar() {
         <MenuIcon id={lock ? "size.lock" : "size.unlock"} />
       </button>
       <div className="tb-col">
-        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} onChange={setW} />
-        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} onChange={setH} />
+        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} selectOnFocus onChange={setW} />
+        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} selectOnFocus onChange={setH} />
+      </div>
+      <div className="tb-col tb-pct">
+        <Num label="" unit="%" value={pctW} min={0.1} max={100000} step={1} selectOnFocus disabled={!hasW} onChange={setPctW} hint={t("Scale width by percentage")} />
+        <Num label="" unit="%" value={pctH} min={0.1} max={100000} step={1} selectOnFocus disabled={!hasH} onChange={setPctH} hint={t("Scale height by percentage")} />
       </div>
       <div className="tb-anchor" title={t("Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ")}>
         {[0, 0.5, 1].map((yy) =>
@@ -403,13 +454,17 @@ function PropsBar() {
         <span className="field-label">{t("Rotate")}</span>
         <span className="field-input">
           <input
+            ref={rotRef}
             type="text"
             inputMode="decimal"
             value={rot}
+            onFocus={(e) => { e.currentTarget.select(); rotJustFocused.current = true; }}
+            onMouseUp={(e) => { if (rotJustFocused.current) { e.preventDefault(); rotJustFocused.current = false; } }}
+            onBlur={() => { rotJustFocused.current = false; }}
             onChange={(e) => setRot(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
-              const v = parseFloat(rot);
+              const v = evalNumericExpr(rot, 0, { allowNegative: true });
               if (v) rotateSelection(-v); // stored y runs down, so negate for counterclockwise
               setRot("0");
             }}
