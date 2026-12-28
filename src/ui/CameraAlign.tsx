@@ -6,7 +6,7 @@ import { autoLens as findLens, calibrate, type CameraCalib } from "../lib/camera
 import { bigBed, findSquares, squareLayout, type SquareArea } from "../lib/camSquares";
 import { startJob, stopLaser } from "../lib/actions";
 import { SQUARES_LAYER, withOnlySquares } from "../lib/alignSquares";
-import { NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, openCameraSizes, closeCamera, freshFrame, openDeviceId, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
+import { NET, PHOTO, XTOOL_CAM, cameraError, cameraSize, openCameraSizes, closeCamera, freshFrame, openDeviceId, parkVideo, setCameraSize, grabFrame, isNet, isStill, netUrl, snapNet, lastBlobs, listCameras, surveyXtool, loadPhoto, openCamera, refreshXtool, saveCalibs, snapXtool, sourceElement, updateOverlay } from "../lib/cameraRuntime";
 import { sizeLabel, sizesFor } from "../lib/cameraSizes";
 import { X1_SURVEY_V, x1CalibAt, x1ModelFromBlobs, x1Place, x1Predict } from "../lib/xcamAlign";
 import { capsFor } from "../lib/caps";
@@ -19,6 +19,8 @@ import { bedUpY } from "../lib/coords";
 import { fmtLenU } from "../lib/units";
 
 type Step = "source" | "marks" | "click" | "result";
+/** Sentinel value for a pre-permission camera entry whose browser deviceId is still `""`. */
+const DEFAULT_CAM = "__default_camera__";
 
 export function CameraAlign() {
   const openState = useStore((s) => s.cameraAlignOpen);
@@ -87,19 +89,49 @@ export function CameraAlign() {
     setNet(isNet(was));
     setUrl(isNet(was) ? was.slice(NET.length) : "");
     listCameras().then(setCams).catch(() => setCams([]));
-    // the camera chosen before: its picture straight away
+    // the camera chosen before: its picture straight away (if its WebKitGTK session id rotated, clear it cleanly)
     const before = getState().cameraDevice;
-    if (before && !isStill(before)) openCamera(before).then(() => setState({}), (e) => setErr(cameraError(e))).finally(() => { setSize(cameraSize()); redraw((n) => n + 1); });
+    if (before && !isStill(before)) {
+      openCamera(before)
+        .then(async () => {
+          setCams(await listCameras());
+          setState({});
+        })
+        .catch(async (e) => {
+          const name = (e as DOMException)?.name;
+          if (name === "OverconstrainedError" || name === "NotFoundError") {
+            const list = await listCameras().catch(() => []);
+            if (list.length === 1) {
+              try {
+                await openCamera(list[0].id);
+                const id = list[0].id || openDeviceId();
+                setCams(await listCameras());
+                setState({ cameraDevice: id });
+                return;
+              } catch (e2) {
+                setErr(cameraError(e2));
+                return;
+              }
+            }
+            setState({ cameraDevice: "" });
+          }
+          setErr(cameraError(e));
+        })
+        .finally(() => { setSize(cameraSize()); redraw((n) => n + 1); });
+    }
   }, [openState]);
 
-  // live preview element
+  // live preview element: keep `<video>` parked off-screen when leaving step 1 or closing so WebKitGTK keeps decoding
   useEffect(() => {
     const el = sourceElement();
     const host = live.current;
-    if (!host || !el || step !== "source") return;
-    el.style.width = "100%";
-    el.style.borderRadius = "8px";
-    host.replaceChildren(el);
+    if (!openState || step !== "source") {
+      if (el instanceof HTMLVideoElement) parkVideo(el);
+      return;
+    }
+    if (!host || !el) return;
+    el.style.cssText = "width:100%;border-radius:8px";
+    if (host.firstChild !== el || host.childNodes.length !== 1) host.replaceChildren(el);
   });
 
   // draw the frozen frame + clicks
@@ -133,7 +165,8 @@ export function CameraAlign() {
     commit({ ...doc, layers: doc.layers.map((l) => (l.name === SQUARES_LAYER ? { ...l, ...patch } : l)) });
   };
 
-  const useCamera = async (id: string) => {
+  const useCamera = async (rawId: string) => {
+    const id = rawId === DEFAULT_CAM ? "" : rawId;
     setErr("");
     setNet(isNet(id));
     if (id === NET) {
@@ -168,10 +201,15 @@ export function CameraAlign() {
         if (!path || Array.isArray(path)) return;
         await loadPhoto(path);
       } else {
-        await openCamera(id);
-        setCams(await listCameras()); // labels and ids appear after permission
-        // before it, the list had no ids: keep the real one, or the alignment couldn't find its camera again
-        setState({ cameraDevice: id || openDeviceId() });
+        setSnapping(true);
+        try {
+          await openCamera(id);
+          setCams(await listCameras()); // labels and ids appear after permission
+          // before it, the list had no ids: keep the real one, or the alignment couldn't find its camera again
+          setState({ cameraDevice: id || openDeviceId() });
+        } finally {
+          setSnapping(false);
+        }
       }
       setFrame(null);
       setHover(null);
@@ -368,7 +406,7 @@ export function CameraAlign() {
                     value={net ? NET : device}
                     placeholder={t(t("Choose a camera…"))}
                     onChange={useCamera}
-                    options={[...cams.map((c) => ({ value: c.id, label: c.label })), { value: NET, label: t("Network camera…") }, { value: PHOTO, label: t("Use a photo of the bed…") }]}
+                    options={[...cams.map((c) => ({ value: c.id || DEFAULT_CAM, label: c.label })), { value: NET, label: t("Network camera…") }, { value: PHOTO, label: t("Use a photo of the bed…") }]}
                   />
                   <button className="btn small" onClick={() => listCameras().then(setCams)}>↻</button>
                 </div>
@@ -401,7 +439,14 @@ export function CameraAlign() {
                   {movedCalib && <button className="btn small" onClick={keepAlignment}>{t("Same camera, new address: keep the alignment")}</button>}
                 </>
               )}
-              {snapping && !net && <div className="muted-text busy-line"><span className="spinner" />{t("Taking a photo — the head homes and the lights come on. Keep the lid closed…")}</div>}
+              {snapping && !net && (
+                <div className="muted-text busy-line">
+                  <span className="spinner" />
+                  {device === XTOOL_CAM
+                    ? t("Taking a photo — the head homes and the lights come on. Keep the lid closed…")
+                    : t("Opening camera…")}
+                </div>
+              )}
               {device === XTOOL_CAM && !snapping && learning && (
                 <div className="muted-text busy-line"><span className="spinner" />{stage || t("Working…")}</div>
               )}
