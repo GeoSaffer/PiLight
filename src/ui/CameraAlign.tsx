@@ -346,7 +346,7 @@ export function CameraAlign() {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal camera-align">
+      <div className="modal camera-align" data-no-esc={step === "result" ? "" : undefined}>
         <header>
           <h2>{t("Align camera")}</h2>
           {!xtoolCam && <div className="steps">

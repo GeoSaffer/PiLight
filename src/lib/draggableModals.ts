@@ -40,6 +40,23 @@ export function clampModalOffset(
   };
 }
 
+/** Find the topmost `.modal-back` (by computed z-index, breaking ties by DOM order). */
+export function topmostModalBack(w: Window, doc: Document): HTMLElement | null {
+  const HtmlEl = (w as unknown as { HTMLElement: typeof HTMLElement }).HTMLElement;
+  let top: HTMLElement | null = null;
+  let topZ = -Infinity;
+  for (const el of doc.querySelectorAll(".modal-back")) {
+    if (!(el instanceof HtmlEl)) continue;
+    const z = Number.parseInt(w.getComputedStyle(el).zIndex, 10);
+    const rank = Number.isFinite(z) ? z : 0;
+    if (rank >= topZ) {
+      topZ = rank;
+      top = el;
+    }
+  }
+  return top;
+}
+
 /** Find the modal and drag handle if `target` is inside a modal's header or direct h2 (and not an interactive control). */
 function findHandle(w: Window, target: EventTarget | null): { modal: HTMLElement; handle: HTMLElement } | null {
   const El = (w as unknown as { Element: typeof Element; HTMLElement: typeof HTMLElement }).Element;
@@ -143,25 +160,30 @@ export function enableDraggableModals(w: Window): () => void {
     }
   };
 
+  // Remember which dialog was on top in the capture phase before React's own onKeyDown
+  // handlers run: if that dialog closes itself (without preventDefault), bubble phase
+  // must not also close a second dialog underneath it.
+  let escTarget: HTMLElement | null = null;
+
+  const isPlainEsc = (e: KeyboardEvent) =>
+    e.key === "Escape" && !e.defaultPrevented && !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+
+  const onKeyDownCapture = (e: KeyboardEvent) => {
+    escTarget = isPlainEsc(e) ? topmostModalBack(w, doc) : null;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const target = escTarget;
+    escTarget = null;
+    if (!target || !isPlainEsc(e)) return;
+    // The dialog that was topmost when Escape was pressed already closed (or another opened over it)
+    if (!target.isConnected || topmostModalBack(w, doc) !== target) return;
     const HtmlEl = (w as unknown as { HTMLElement: typeof HTMLElement }).HTMLElement;
     const Btn = (w as unknown as { HTMLButtonElement: typeof HTMLButtonElement }).HTMLButtonElement;
-    // Pick the topmost `.modal-back` (by computed z-index, breaking ties by DOM order)
-    let top: HTMLElement | null = null;
-    let topZ = -Infinity;
-    for (const el of doc.querySelectorAll(".modal-back")) {
-      if (!(el instanceof HtmlEl)) continue;
-      const z = Number.parseInt(w.getComputedStyle(el).zIndex, 10);
-      const rank = Number.isFinite(z) ? z : 0;
-      if (rank >= topZ) {
-        topZ = rank;
-        top = el;
-      }
-    }
-    if (!top) return;
-    const modal = top.querySelector(".modal");
+    const modal = target.querySelector(".modal");
     if (!(modal instanceof HtmlEl)) return;
+    // Skip dialogs with Save forms so Escape doesn't drop unsaved edits
+    if (modal.hasAttribute("data-no-esc") || modal.querySelector("[data-no-esc]")) return;
     // Close via the dialog's own close/cancel button so busy/running guards still apply
     const closeBtn =
       modal.querySelector(":scope > header .icon-btn:last-of-type") ??
@@ -178,6 +200,7 @@ export function enableDraggableModals(w: Window): () => void {
   w.addEventListener("pointerup", onUp);
   w.addEventListener("pointercancel", onUp);
   doc.addEventListener("dblclick", onDblClick);
+  w.addEventListener("keydown", onKeyDownCapture, true);
   w.addEventListener("keydown", onKeyDown);
   w.addEventListener("blur", stop);
   w.addEventListener("resize", onResize);
@@ -189,6 +212,7 @@ export function enableDraggableModals(w: Window): () => void {
     w.removeEventListener("pointerup", onUp);
     w.removeEventListener("pointercancel", onUp);
     doc.removeEventListener("dblclick", onDblClick);
+    w.removeEventListener("keydown", onKeyDownCapture, true);
     w.removeEventListener("keydown", onKeyDown);
     w.removeEventListener("blur", stop);
     w.removeEventListener("resize", onResize);

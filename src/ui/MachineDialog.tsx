@@ -81,7 +81,7 @@ export function MachineDialog() {
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal machine-dialog">
+      <div className="modal machine-dialog" data-no-esc>
         <header>
           <h2>{isNew ? t("New device") : t("Device Settings")}</h2>
           <button className="icon-btn" onClick={close}>✕</button>
