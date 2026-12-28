@@ -546,6 +546,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .pic-holder { position: relative; }
 .pic { width: 100%; height: auto; border-radius: 8px; display: block; }
 .loupe { position: absolute; top: 8px; right: 8px; width: 160px; height: 160px; border: 2px solid #ff00aa; border-radius: 50%; background: #000; pointer-events: none; }
+.loupe.at-left { right: auto; left: 8px; }
 .quality { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); }
 .quality.q-excellent { border-color: var(--go); background: color-mix(in srgb, var(--go) 10%, transparent); }
 .quality.q-good { border-color: var(--accent); }

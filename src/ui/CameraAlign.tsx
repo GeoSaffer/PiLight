@@ -591,7 +591,8 @@ export function CameraAlign() {
   );
 }
 
-/** 5× magnifier so mark centers can be hit precisely. */
+/** Magnifier so square centers can be hit precisely. It sits on the side away from the pointer, so it never covers the
+ *  square being clicked (#232), and shows more of a large picture, so a whole square fits in it. */
 const loupeCache = new WeakMap<ImageData, HTMLCanvasElement>();
 
 function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {
@@ -607,12 +608,12 @@ function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {
       src.getContext("2d")!.putImageData(frame, 0, 0);
       loupeCache.set(frame, src);
     }
-    const R = 24;
+    const R = 24 * Math.max(1, Math.max(frame.width, frame.height) / 1920);
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, 160, 160);
     g.drawImage(src, at.x - R, at.y - R, R * 2, R * 2, 0, 0, 160, 160);
     g.strokeStyle = "#ff00aa";
     g.beginPath(); g.moveTo(80, 60); g.lineTo(80, 100); g.moveTo(60, 80); g.lineTo(100, 80); g.stroke();
   }, [frame, at]);
-  return <canvas ref={ref} width={160} height={160} className="loupe" />;
+  return <canvas ref={ref} width={160} height={160} className={`loupe${at.x > frame.width / 2 ? " at-left" : ""}`} />;
 }
