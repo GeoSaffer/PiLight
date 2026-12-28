@@ -412,8 +412,8 @@ when they finish.
 
 - **File ▸ New Tab** (**⌘T** (Ctrl+T)) or the **+** at the end of the tab bar opens a tab. A new tab starts with no
   laser: pick one in the **Laser** panel.
-- **File ▸ Close Tab** (**⌘W** (Ctrl+W)) or the **×** on a tab closes it. PiLight asks about unsaved changes, and a
-  tab with a running job won't close until you stop the job.
+- **File ▸ Close Tab** (**⌘W** (Ctrl+W)) or the **×** on a tab closes it. PiLight asks about unsaved changes. If a
+  job is running, it asks before stopping it. The laser is then disconnected, so another tab can connect to it.
 - **⌃Tab** (Ctrl+Tab) goes to the next tab. Drag a tab left or right to reorder the tabs.
 
 Each tab shows its file, its laser and a dot: grey when not connected, green when ready, blue while running (with

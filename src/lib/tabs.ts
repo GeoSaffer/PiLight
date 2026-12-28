@@ -1,14 +1,16 @@
 // Laser tabs: what the tab bar does (CLAUDE.md "Connection numbers and several lasers at once"). The tabs' state is
 // kept in store.ts (`addTab`, `switchTab`, `removeTab`, `inTab`); this adds what goes with it: a new tab's laser, a
 // series' run that came due, and closing a tab's connection.
-import { api } from "./api";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { linkCaps } from "./caps";
 import { connectionOf, simulating } from "./connKinds";
 import { t } from "./i18n";
 import { designName } from "./projectName";
-import { addTab, freshTab, getState, removeTab, switchTab, tabHeld, tabState, toast } from "./store";
+import { addTab, freshTab, getState, inTab, removeTab, switchTab, tabHeld, tabState, toast } from "./store";
+import { stopLaser } from "./actions/laser";
 import { resumeSeriesIfDue } from "./actions/production";
 import { saveOrDrop } from "./actions/project";
+import { endConnection } from "./takeLaser";
 
 const busy = () => t("Wait until the job has gone to the laser, then switch tabs.");
 
@@ -41,6 +43,35 @@ export function cantClose(id: string): string | null {
   return null;
 }
 
+/** Why closing tab `id` can't stop what its laser does: the job is still on its way there, or PiLight can't stop that
+ *  laser. Null: it can, or there's nothing to stop. */
+function cantStop(id: string): string | null {
+  const ts = tabState(id);
+  if (!ts) return null;
+  const { controlsOnLaser, stopsFrames } = linkCaps(ts);
+  return ts.upload || (controlsOnLaser && !(ts.framing && stopsFrames)) ? cantClose(id) : null;
+}
+
+/** Stop what tab `id`'s laser is doing, if anything, and wait until the laser says it has. False: it hasn't, so the
+ *  tab stays, with its Stop button. */
+async function stopped(id: string, wait = 6000): Promise<boolean> {
+  if (!cantClose(id)) return true;
+  // stopping also cancels a job being got ready, which is the front tab's
+  if (tabHeld()) {
+    toast(busy(), "info");
+    return false;
+  }
+  await inTab(id, stopLaser);
+  for (let waited = 0; tabState(id) && cantClose(id); waited += 50) {
+    if (waited >= wait) {
+      toast(t("The laser hasn't said that it stopped, so the tab stays open. Check the laser, and stop it there if it's still running."), "error");
+      return false;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return true;
+}
+
 /** Close tab `id` (not the last one): its laser is disconnected. The caller asks about unsaved work first. */
 export async function closeLaserTab(id: string): Promise<boolean> {
   const why = cantClose(id);
@@ -49,9 +80,13 @@ export async function closeLaserTab(id: string): Promise<boolean> {
     return false;
   }
   const session = tabState(id)?.session ?? 0;
-  const connected = !!tabState(id)?.connected;
-  if (!removeTab(id)) return false;
-  if (connected && session) await api.disconnect(session).catch(() => {});
+  try {
+    if (!removeTab(id)) return false;
+  } finally {
+    // whatever else goes wrong while it closes, and whether or not it says it's connected: a connection no tab has
+    // would keep the laser from connecting anywhere until PiLight is restarted (the user, 2026-12-28)
+    if (session && !getState().tabs.includes(id)) await endConnection(session);
+  }
   return true;
 }
 
@@ -93,20 +128,30 @@ export function tabLabels(): TabLabel[] {
 }
 
 
-/** Close Tab (its × or File ▸ Close Tab): unsaved changes are asked about first; the last tab doesn't close. */
+/** Close Tab (its × or File ▸ Close Tab): a running job (it's stopped; the user, 2026-12-28) and unsaved changes are
+ *  asked about first; the last tab doesn't close. */
 export async function closeTabAsking(id: string): Promise<boolean> {
   const s = getState();
   if (s.tabs.length < 2) return false;
-  const why = cantClose(id);
+  const why = cantStop(id);
   if (why) {
     toast(why, "error");
     return false;
+  }
+  // a simulation, or a frame, is simply stopped
+  const ts = tabState(id)!;
+  if (ts.progress?.running && !ts.framing && !simulating(ts)) {
+    const go = await ask(t("A job is running on {laser}. Closing the tab stops the job and disconnects the laser.", { laser: ts.machine?.name ?? t("the laser") }), {
+      title: t("Job running"), kind: "warning", okLabel: t("Stop and close"), cancelLabel: t("Keep it running"),
+    });
+    if (!go) return false;
   }
   const l = tabLabels().find((x) => x.id === id);
   if (l?.dirty) {
     const go = await saveOrDrop(t("{file} has unsaved changes.", { file: l.file }), [id], t("Save and close"), t("Close without saving"));
     if (!go) return false;
   }
+  if (!(await stopped(id))) return false;
   return closeLaserTab(id);
 }
 

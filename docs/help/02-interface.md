@@ -166,7 +166,8 @@ Each tab shows:
   the previous one.
 - Drag a tab left or right to change the order.
 - **File ▸ Close Tab** (**⌘W** / Ctrl+W), the tab's **×**, or a middle-click closes a tab. PiLight asks first if it
-  has unsaved changes. A tab with a running job can't be closed: stop the job first. The last tab never closes.
+  has unsaved changes or a job is running. It then stops the job and disconnects the laser, so you can connect it in
+  another tab. Some lasers can only be stopped with their own button: do that first. The last tab never closes.
 
 A job in a tab at the back keeps running. PiLight tells you when it finishes, stops or runs into a problem. One
 laser can only be connected in one tab at a time.

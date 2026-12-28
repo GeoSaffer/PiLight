@@ -157,9 +157,10 @@ export const api = {
   findLasers: () => invoke<{ port: string; controller: "grbl" | "marlin" | "smoothie" | "ruida"; desc: string; baud: number; firmware: string; lines: string[] }[]>("find_lasers"),
   /** returns the new connection's number ("laser-closed" from older ones is ignored) */
   // Laser commands go to one connection: `session` is its number (`newSessionId`, one per laser tab's connection).
-  /** connect as connection `session`, first ending connection `replace` (the tab's last one); returns `session` */
-  connect: (session: number, replace: number | null, kind: string, address: string, machine: Machine) =>
-    invoke<number>("connect", { session, replace, kind, address, machine }),
+  /** connect as connection `session`, first ending connection `replace` (the tab's last one) and any that isn't one of
+   *  the tabs' (`tabs`: `tabSessions`); returns `session` */
+  connect: (session: number, replace: number | null, tabs: number[], kind: string, address: string, machine: Machine) =>
+    invoke<number>("connect", { session, replace, tabs, kind, address, machine }),
   disconnect: (session: number) => invoke<void>("disconnect", { session }),
   sendLine: (session: number, line: string) => invoke<void>("send_line", { session, line }),
   realtime: (session: number, byte: number) => invoke<void>("realtime", { session, byte }),

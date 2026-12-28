@@ -1619,14 +1619,16 @@ fn save_laser_share(path: String, report: serde_json::Value) -> R<()> {
 }
 
 /// Connect a laser as connection `session` (a new number the app chose), first ending connection `replace` (the
-/// tab's last one), if any. Another tab's connection to the same laser is refused.
+/// tab's last one), if any, and any that none of the app's tabs has (`tabs`: theirs). Another tab's connection to the
+/// same laser is refused.
 #[tauri::command]
-fn connect(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, kind: String, address: String, machine: Machine) -> R<u64> {
+#[allow(clippy::too_many_arguments)]
+fn connect(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, tabs: Vec<u64>, kind: String, address: String, machine: Machine) -> R<u64> {
     if session == 0 {
         return Err("No connection number".into());
     }
     connlog::start(&app, session, "Connect", &machine, &kind, &address);
-    let r = connect_inner(app, state, session, replace, kind, address, machine);
+    let r = connect_inner(app, state, session, replace, &tabs, kind, address, machine);
     if let Err(e) = &r {
         connlog::line_for(session, "·", &format!("Connect failed: {e}"));
         connlog::finish(session);
@@ -1698,13 +1700,23 @@ fn in_use(live: &std::collections::HashMap<u64, Live>, machine_id: &str, kind: &
     })
 }
 
-fn connect_inner(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, kind: String, address: String, machine: Machine) -> R<()> {
+/// Connections no tab has: their tab closed without ending them. Nobody could stop or use them, and they would keep
+/// their laser from connecting (the user, 2026-12-28).
+fn take_strays(live: &mut std::collections::HashMap<u64, Live>, tabs: &[u64]) -> Vec<Live> {
+    let ids: Vec<u64> = live.keys().copied().filter(|id| !tabs.contains(id)).collect();
+    ids.iter().filter_map(|id| live.remove(id)).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn connect_inner(app: AppHandle, state: State<AppState>, session: u64, replace: Option<u64>, tabs: &[u64], kind: String, address: String, machine: Machine) -> R<()> {
     if let Some(old) = replace {
         stop_session(&state, old);
     }
     // the app never reuses a number; if it does (the window was reloaded), the old connection goes
     stop_session(&state, session);
     drop_ended(&mut state.sessions.lock().unwrap());
+    let strays = take_strays(&mut state.sessions.lock().unwrap(), tabs);
+    strays.into_iter().for_each(end_session);
     if in_use(&state.sessions.lock().unwrap(), &machine.id, &kind, &address) {
         return Err(format!("{} is already connected in another tab. Disconnect it there first.", if machine.name.is_empty() { "This laser" } else { &machine.name }));
     }
@@ -2252,5 +2264,15 @@ mod tab_tests {
         assert_eq!(m.keys().copied().collect::<Vec<_>>(), [1]);
         assert!(in_use(&m, "running", "serial", "running") && !in_use(&m, "said", "serial", "said"));
         drop(running);
+    }
+
+    #[test]
+    fn a_closed_tabs_connection_is_taken_from_it() {
+        let mut m = std::collections::HashMap::new();
+        m.insert(1, live("acmer", "serial", "COM5"));
+        m.insert(2, live("x1", "xtool-v2", "192.168.1.30"));
+        assert!(take_strays(&mut m, &[1, 2, 3]).is_empty(), "every tab keeps its own");
+        assert_eq!(take_strays(&mut m, &[2, 3]).len(), 1);
+        assert!(!in_use(&m, "acmer", "serial", "COM5") && in_use(&m, "x1", "xtool-v2", "192.168.1.30"));
     }
 }

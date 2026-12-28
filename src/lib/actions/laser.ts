@@ -9,7 +9,7 @@ import { designName } from "../projectName";
 import { capsFor, holdsRedDot, leftoverOffset, linkCaps, measureHow, NO_OFFSET, offsetKey, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
 import { testTurn } from "../rotarySim";
-import { takeLaser } from "../takeLaser";
+import { connectionsEnded, takeLaser } from "../takeLaser";
 import { patchMachine } from "../machineSettings";
 import { connectionOf, linkOf, realLink, simulating } from "../connKinds";
 import { getPrefs } from "../prefs";
@@ -19,7 +19,7 @@ import { ask, message, save } from "@tauri-apps/plugin-dialog";
 import { api, events } from "../api";
 import { saveLastRuidaSendName } from "../ruidaSendName";
 import { unionBox } from "../geom";
-import { getState, packedPreview, holdTab, inTab, newSessionId, setState, tabLocal, toast, log, type AppState, type ConnKind } from "../store";
+import { getState, packedPreview, holdTab, inTab, newSessionId, setState, tabLocal, tabSessions, toast, log, type AppState, type ConnKind } from "../store";
 import { jobLost, jobStarted, jobStopping } from "../jobLog";
 import { sound } from "../eventSounds";
 import { onStart } from "../series";
@@ -237,8 +237,9 @@ async function openConnection(kind: ConnKind, address: string, m: Machine): Prom
   const session = newSessionId();
   setState({ session });
   try {
+    await connectionsEnded();
     await api.setSimSpeed(getState().simSpeed);
-    await api.connect(session, old || null, kind, address, m);
+    await api.connect(session, old || null, tabSessions(), kind, address, m);
   } catch (e) {
     // the last connection has gone too
     setState({ connected: false, status: null });

@@ -22,6 +22,17 @@ function tabWith(kind: ConnKind, address: string, m: Machine): string | undefine
   });
 }
 
+/** Connections of closed tabs still ending: the laser's port is theirs until they have. */
+const ending = new Set<Promise<void>>();
+/** End the connection of a tab that's gone. */
+export function endConnection(session: number): Promise<void> {
+  const p: Promise<void> = api.disconnect(session).catch(() => {}).finally(() => ending.delete(p));
+  ending.add(p);
+  return p;
+}
+/** Wait for them before connecting: the same laser may be the one still closing. */
+export const connectionsEnded = async () => void (await Promise.all(ending));
+
 /** Take the laser from the tab that has it. True: its connection is now this tab's, as it was (nothing restarts, so
  *  the laser keeps its position). False: connect as usual; if another tab had it another way (a simulation, say), that
  *  connection has ended. Throws, saying which tab, while a job or a series is running there. */

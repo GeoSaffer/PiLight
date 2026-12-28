@@ -72,7 +72,13 @@ export function watch(told: Tell): { flush(by: string | null): void; stop(): voi
       const was = tabs;
       tabs = s.tabs;
       tabs.filter((t) => !was.includes(t)).forEach((t) => tell("tab.opened", { tab: t, laser: tabsLaser(t) }, null));
-      was.filter((t) => !tabs.includes(t)).forEach((t) => { tell("tab.closed", { tab: t, laser: tabsLaser(t) }, null); seen.delete(t); links.delete(t); });
+      was.filter((t) => !tabs.includes(t)).forEach((t) => {
+        // its laser was disconnected with it
+        const l = links.get(t);
+        if (l?.connected && l.machine) tell("laser.disconnected", { tab: t, laser: laserOut(l.machine, false) }, null);
+        links.set(t, { ...l!, connected: false, status: null });
+        tell("tab.closed", { tab: t, laser: tabsLaser(t) }, null); seen.delete(t); links.delete(t);
+      });
     }
     const now = see(s), old = seen.get(s.tabId);
     seen.set(s.tabId, now);

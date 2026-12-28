@@ -4,7 +4,7 @@
 import {
   addTab, commit, freshTab, getState, holdTab, inTab, moveTab, setState, subscribeStore, switchTab, tabHeld, tabLocal, tabOfSession, tabState, undo,
 } from "../src/lib/store";
-import { cantClose, closeLaserTab, newLaserTab, tabForNewLaser, tabLabels } from "../src/lib/tabs";
+import { cantClose, closeLaserTab, closeTabAsking, newLaserTab, tabForNewLaser, tabLabels } from "../src/lib/tabs";
 import { takeLaser } from "../src/lib/takeLaser";
 import { setSimOpen, simTab } from "../src/lib/simLink";
 import type { Item, Machine } from "../src/lib/types";
@@ -285,6 +285,82 @@ check(!(await takeLaser("tcp", "192.168.1.9:23", laser("other", "Other"))) && ge
   await new Promise((r) => setTimeout(r, 50));
   check(getPrefs().autoConnect && connects === 0, `no project connects its laser by opening (${connects})`);
   setPrefs(prefsWere);
+}
+
+// closing a tab always ends its connection, or its laser would be "in use" with no tab to disconnect it in
+{
+  const log: string[] = [];
+  let slow = 0;
+  const invoke = async (cmd: string, a: Record<string, unknown> = {}) => {
+    if (cmd === "disconnect") { log.push(`end ${a.session}`); await new Promise((r) => setTimeout(r, slow)); log.push(`ended ${a.session}`); }
+    if (cmd === "connect") log.push(`connect, tabs ${(a.tabs as number[]).includes(a.session as number)} ${(a.tabs as number[]).includes(903)}`);
+    return null;
+  };
+  Object.assign(globalThis, { window: Object.assign(globalThis, { __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } } }) });
+  const stay = getState().tabId;
+  const opened = (session: number, connected: boolean) => { const id = newLaserTab()!; setState({ machine: laser(`c${session}`, "Closing"), session, connected, connKind: "serial", address: "COM9", progress: null }); return id; };
+  let id = opened(901, true);
+  check(await closeLaserTab(id) && log.join() === "end 901,ended 901", "closing a connected tab ends its connection");
+  log.length = 0;
+  id = opened(902, false);
+  check(await closeLaserTab(id) && log.join() === "end 902,ended 902", "also when the tab doesn't say it's connected");
+  log.length = 0;
+  id = opened(903, true);
+  const un = subscribeStore(() => { if (!getState().tabs.includes(id)) throw new Error("something else failed"); });
+  await closeLaserTab(id).catch(() => {});
+  un();
+  check(!getState().tabs.includes(id) && log.join() === "end 903,ended 903", "also when something else fails while the tab closes");
+  // a running job: asked about, stopped, and only then disconnected
+  let yes = false, asks = 0, stops = true;
+  const plain = (globalThis as any).__TAURI_INTERNALS__.invoke;
+  (globalThis as any).__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+    if (cmd.startsWith("plugin:dialog")) { asks++; return a.buttons?.OkCancelCustom?.[yes ? 0 : 1] ?? (yes ? "Yes" : "No"); }
+    if (cmd === "stop_job") {
+      log.push(`stop ${a.session}`);
+      const tab = tabOfSession(a.session)!;
+      if (stops) setTimeout(() => { log.push("stopped"); inTab(tab, () => setState((s) => ({ progress: { ...s.progress!, running: false } }))); }, 30);
+    }
+    return plain(cmd, a);
+  };
+  const running = { running: true, sent: 1, acked: 1, total: 9 } as any;
+  log.length = 0;
+  id = opened(910, true);
+  setState({ progress: running });
+  check(!(await closeTabAsking(id)) && asks === 1 && !log.length && tabState(id)!.progress!.running, "Keep it running: the job and the tab stay");
+  yes = true;
+  check((await closeTabAsking(id)) && asks === 2 && log.join() === "stop 910,stopped,end 910,ended 910", `Stop and close: stopped, then disconnected (${log.join()})`);
+  // in the back, and a frame isn't asked about
+  log.length = 0;
+  id = opened(911, true);
+  setState({ progress: running, framing: true });
+  switchTab(stay);
+  check((await closeTabAsking(id)) && asks === 2 && log[0] === "stop 911" && log.at(-1) === "ended 911" && getState().tabId === stay, "a frame in a tab at the back is stopped without asking");
+  // a laser only its own button stops
+  log.length = 0;
+  id = opened(912, true);
+  setState({ progress: running, connKind: "aliencell" });
+  check(!(await closeTabAsking(id)) && asks === 2 && !log.length, "a laser PiLight can't stop: the tab stays");
+  setState({ progress: null });
+  await closeLaserTab(id);
+  // a Stop the laser doesn't answer
+  stops = false;
+  log.length = 0;
+  id = opened(913, true);
+  setState({ progress: running });
+  check(!(await closeTabAsking(id)) && log.join() === "stop 913" && getState().tabs.includes(id), "the laser doesn't say it stopped: the tab stays, still connected");
+  setState({ progress: null });
+  await closeLaserTab(id);
+  // connecting right after waits until the port is free, and says which connections the tabs have
+  log.length = 0;
+  slow = 60;
+  id = opened(904, true);
+  const { connectLaser } = await import("../src/lib/actions/laser");
+  const closing = closeLaserTab(id);
+  if (getState().tabId !== stay) switchTab(stay);
+  setState({ machine: { ...laser("c904", "Closing"), connKind: "tcp", address: "192.168.1.9:23" } as Machine, connKind: "tcp", address: "192.168.1.9:23", connected: false, session: 0 });
+  await connectLaser();
+  await closing;
+  check(log.join() === "end 904,ended 904,connect, tabs true false", `connecting waits for the closing tab's connection to end (${log.join()})`);
 }
 
 if (failed) {

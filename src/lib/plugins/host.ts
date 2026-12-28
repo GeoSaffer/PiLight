@@ -546,6 +546,9 @@ class Running implements Caller {
     patch(this.id, { running: false, ended: why });
     toast(t("{name} was stopped. {why}", { name: this.name, why }), "error");
   }
+  /** Whether it's still at something begun in a tab that has closed */
+  strayed(tabs: string[]) { return [...this.runs.values()].some((r) => !tabs.includes(r.tab)); }
+  openPanels() { return [...this.panes.keys()]; }
   stop() {
     clearInterval(this.watch);
     this.worker?.terminate();
@@ -659,6 +662,22 @@ subscribeStore(() => {
   front = now;
   set({});
   settle();
+});
+
+/** A tab closed: a plugin still at something there is started afresh, so it doesn't go on for a laser and a design that
+ *  are gone, or count as "still working" in the other tabs (the user, 2026-12-28). */
+let tabsWere = getState().tabs;
+subscribeStore(() => {
+  const { tabs } = getState();
+  if (tabs === tabsWere) return;
+  tabsWere = tabs;
+  for (const [id, r] of [...running]) {
+    if (!r.strayed(tabs)) continue;
+    const panels = r.openPanels();
+    halt(id);
+    patch(id, { running: false });
+    panels.forEach((x) => openPanel(id, x));
+  }
 });
 
 /** The newer version in PiLight's list, if this PiLight can use it. */

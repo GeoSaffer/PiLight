@@ -832,6 +832,9 @@ export function tabOfSession(session: number): string | undefined {
   return undefined;
 }
 
+/** The numbers of every tab's connection (its last one, once that has ended). */
+export const tabSessions = (): number[] => [state.session, ...[...parked.values()].map((p) => p.state.session)].filter(Boolean);
+
 /** Run `f` on tab `id`'s state: in front, just run it; in the back, its state is put in place while `f` runs, quietly,
  *  then set aside again. Only for what finishes at once (`f` mustn't wait: after a wait, the front tab is back). What
  *  `f` does to the app's state (a toast) stays. */

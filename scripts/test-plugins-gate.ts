@@ -449,6 +449,12 @@ export default async function (check: Check) {
   check((n = names()) === "layer.changed", `a layer's change (${n})`);
   S.setState({ machines: [laser] }); w.flush(null);
   check(told.at(-1)?.[1].laser.name === "Second", "a removed laser is named in full"); told.length = 0;
+  // a tab that closes with its laser connected: the laser went with it
+  const first = S.getState().tabId;
+  S.addTab(S.freshTab(laser, "serial", "COM1"));
+  S.setState({ connected: true }); w.flush(null); names();
+  S.removeTab(S.getState().tabId); w.flush(null);
+  check((n = names()) === "laser.disconnected tab.closed tab.activated" && S.getState().tabId === first, `closing a tab disconnects its laser (${n})`);
   check(noLaser === "", `every event says which laser it's about (${noLaser})`);
   w.stop();
   S.setState({ selection: [items()[0].id] });
