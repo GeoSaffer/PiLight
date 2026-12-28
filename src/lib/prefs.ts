@@ -64,11 +64,17 @@ export interface Prefs {
    *  follow the units above (the user, 2026-12-22) */
   fieldUnits: Record<string, string>;
   showGrid: boolean;
+  /** draw thin dashed horizontal and vertical lines across the workspace following the mouse pointer */
+  showCrosshair: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
   snapGridDefault: boolean;
   snapObjectsDefault: boolean;
   /** grid snap step in mm; 0 = automatic (1 mm, or 1/16 in) */
   snapStep: number;
+  /** arrow-key nudge distances in mm (plain, Ctrl/⌘, Shift) */
+  nudgeStep: number;
+  nudgeCtrlStep: number;
+  nudgeShiftStep: number;
   // text
   textFont: string;
   textSize: number;
@@ -124,9 +130,13 @@ export const DEFAULT_PREFS: Prefs = {
   aiModel: "",
   aiKeyFor: "",
   showGrid: true,
+  showCrosshair: false,
   snapGridDefault: true,
   snapObjectsDefault: true,
   snapStep: 0,
+  nudgeStep: 1,
+  nudgeCtrlStep: 0.1,
+  nudgeShiftStep: 10,
   textFont: "Helvetica",
   textSize: 12,
   textBold: true,
@@ -175,6 +185,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
   if (!["thin", "regular", "bold"].includes(p.iconWeight)) p.iconWeight = "regular";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
+  const nudgeVal = (v: number, def: number) => (Number.isFinite(v) && v > 0 ? Math.min(500, Math.max(0.01, v)) : def);
+  p.nudgeStep = nudgeVal(p.nudgeStep, DEFAULT_PREFS.nudgeStep);
+  p.nudgeCtrlStep = nudgeVal(p.nudgeCtrlStep, DEFAULT_PREFS.nudgeCtrlStep);
+  p.nudgeShiftStep = nudgeVal(p.nudgeShiftStep, DEFAULT_PREFS.nudgeShiftStep);
   p.textSize = Math.max(0.5, Math.min(500, p.textSize));
   {
     const m = p.textMore && typeof p.textMore === "object" ? p.textMore : {};
@@ -228,4 +242,14 @@ export function setPrefs(p: Prefs) {
 export function setFieldUnit(field: string, unit: string | null) {
   const { [field]: _, ...rest } = prefs.fieldUnits;
   setPrefs({ ...prefs, fieldUnits: unit ? { ...rest, [field]: unit } : rest });
+}
+
+/** Nudge distance in mm for an arrow-key press according to modifier keys and preferences. */
+export function nudgeDistance(
+  p: Pick<Prefs, "nudgeStep" | "nudgeCtrlStep" | "nudgeShiftStep">,
+  e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+): number {
+  if (e.shiftKey) return p.nudgeShiftStep;
+  if (e.ctrlKey || e.metaKey || e.altKey) return p.nudgeCtrlStep;
+  return p.nudgeStep;
 }

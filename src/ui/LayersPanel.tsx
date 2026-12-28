@@ -327,6 +327,7 @@ export function LayersPanel() {
 
   return (
     <Section
+      className="layers-section"
       right={<div style={{ marginLeft: 0, marginRight: "auto", display: "flex", alignItems: "center", gap: 2 }}>
         {/* on the left, in the order + − sub-layer, remove unused (the user, 2026-12-08 / 12-10) */}
         <button className="icon-btn" title={t("Add layer")} aria-label={t("Add layer")} onClick={addLayer} style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}>

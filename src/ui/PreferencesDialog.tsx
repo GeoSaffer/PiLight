@@ -177,10 +177,17 @@ export function PreferencesDialog() {
                   <section>
                     <h3>{t("Grid & snapping")}</h3>
                     <Toggle label={t("Show the grid")} value={p.showGrid} onChange={(showGrid) => up({ showGrid })} />
+                    <Toggle label={t("Show crosshair")} value={p.showCrosshair} onChange={(showCrosshair) => up({ showCrosshair })} hint={t("Draw thin dashed lines across the workspace following the mouse pointer to check alignment")} />
                     <Toggle label={t("Snap to the grid")} value={p.snapGridDefault} onChange={(snapGridDefault) => up({ snapGridDefault })} />
                     <Num label={t("Grid snap step (0 = automatic)")} unit="mm" value={p.snapStep} min={0} max={100} step={0.5} onChange={(snapStep) => up({ snapStep })} hint={t("Automatic: 1 mm, or 1/16 in when working in inches")} />
                     <Toggle label={t("Snap to objects (edges, centers, end points and midpoints)")} value={p.snapObjectsDefault} onChange={(snapObjectsDefault) => up({ snapObjectsDefault })} />
                     <div className="muted-text">{t("Hold Alt while dragging to skip snapping for that move.")}</div>
+                  </section>
+                  <section>
+                    <h3>{t("Arrow key nudge")}</h3>
+                    <Num label={t("Arrow keys")} unit="mm" value={p.nudgeStep} min={0.01} max={500} step={0.1} onChange={(nudgeStep) => up({ nudgeStep })} />
+                    <Num label={isMac ? t("⌘ + arrow") : t("Ctrl + arrow")} unit="mm" value={p.nudgeCtrlStep} min={0.01} max={500} step={0.1} onChange={(nudgeCtrlStep) => up({ nudgeCtrlStep })} />
+                    <Num label={t("Shift + arrow")} unit="mm" value={p.nudgeShiftStep} min={0.01} max={500} step={1} onChange={(nudgeShiftStep) => up({ nudgeShiftStep })} />
                   </section>
                 </div>
                 <div className="prefs-col">
