@@ -17,7 +17,7 @@ import { getPrefs } from "./prefs";
 import { tabLabels } from "./tabs";
 import { speedUnitFor } from "./units";
 import { runsSelected } from "./runOnly";
-import { addItems, addSubLayer, commit, getState, holdTab, layerFor, makeLayer, newId, redo, removeSubLayer, setState, toast, undo, updateItems, updateLayer } from "./store";
+import { addItems, addSubLayer, commit, getState, holdTab, layerFor, makeLayer, newId, removeSubLayer, setState, stepEdit, toast, updateItems, updateLayer } from "./store";
 import { itemBox, rotateAbout, scaleAbout, shapePaths, translate, unionBox } from "./geom";
 import { parseSvg } from "./svg";
 import { freeLayerColor } from "./layerColors";
@@ -680,12 +680,12 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
   },
 
   undo: (a) => {
-    for (let i = 0; i < Math.max(1, Math.min(50, a.steps ?? 1)); i++) undo();
+    for (let i = 0; i < Math.max(1, Math.min(50, a.steps ?? 1)); i++) stepEdit("undo");
     return "Undone.";
   },
 
   redo: (a) => {
-    for (let i = 0; i < Math.max(1, Math.min(50, a.steps ?? 1)); i++) redo();
+    for (let i = 0; i < Math.max(1, Math.min(50, a.steps ?? 1)); i++) stepEdit("redo");
     return "Redone.";
   },
 

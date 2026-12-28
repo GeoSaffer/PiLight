@@ -544,9 +544,17 @@ function sameSelection(a: string[], b: string[]): boolean {
   return b.every((id) => set.has(id));
 }
 
-function pushEntry(entry: HistoryEntry) {
+/** Steps kept. When there are more, steps that only changed the selection go first, so clicking around never costs an edit. */
+const UNDO_STEPS = 200;
+function keepStep(entry: HistoryEntry) {
   undoStack.push(entry);
-  if (undoStack.length > 200) undoStack.shift();
+  if (undoStack.length <= UNDO_STEPS) return;
+  const only = undoStack.findIndex((e, i) => undoStack[i + 1]?.doc === e.doc);
+  undoStack.splice(Math.max(0, only), 1);
+}
+
+function pushEntry(entry: HistoryEntry) {
+  keepStep(entry);
   redoStack.length = 0;
 }
 
@@ -555,7 +563,9 @@ export function selectItems(selection: string[], extra: Partial<AppState> = {}, 
   const prevSel = beforeSel ?? state.selection;
   const prevGroup = beforeInGroup !== undefined ? beforeInGroup : state.inGroup;
   const nextGroup = extra.inGroup !== undefined ? extra.inGroup : state.inGroup;
-  if (!heldEntry && (!sameSelection(prevSel, selection) || prevGroup !== nextGroup)) {
+  // with an undone edit still to redo, a click only selects: it must not take Redo away
+  const canRedoEdit = redoStack.some((e) => e.doc !== state.doc);
+  if (!heldEntry && !canRedoEdit && (!sameSelection(prevSel, selection) || prevGroup !== nextGroup)) {
     pushEntry({ doc: state.doc, selection: prevSel, inGroup: prevGroup });
   }
   setState({ selection, ...extra });
@@ -582,15 +592,14 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
 /** Make every commit until the returned function is called one undo step (a spinner button held down). */
 export function holdHistory(): () => void {
   if (heldEntry) return () => {};
-  heldEntry = { doc: state.doc, selection: state.selection, inGroup: state.inGroup };
-  return () => {
-    const before = heldEntry;
-    heldEntry = null;
-    if (before && (before.doc !== state.doc || !sameSelection(before.selection, state.selection))) {
-      undoStack.push(before);
-      if (undoStack.length > 200) undoStack.shift();
-    }
-  };
+  const mine = (heldEntry = { doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  return () => { if (heldEntry === mine) endHold(); };
+}
+/** End a run of changes now: before an undo, or before another page or tab comes to the front. */
+function endHold() {
+  const before = heldEntry;
+  heldEntry = null;
+  if (before && before.doc !== state.doc) keepStep(before);
 }
 
 /** Live update without a history entry (used while dragging). */
@@ -611,6 +620,7 @@ function restoreEntry(e: HistoryEntry) {
 }
 
 export function undo() {
+  endHold();
   const e = undoStack.pop();
   if (!e) return;
   redoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
@@ -637,10 +647,20 @@ export function undoTo(doc: Doc): boolean {
   return true;
 }
 
+/** Undo or redo one change to the design, with any changes of the selection on the way (what an assistant asks for: it
+ *  doesn't know what the user clicked meanwhile). */
+export function stepEdit(way: "undo" | "redo") {
+  endHold();
+  const now = state.doc, stack = way === "undo" ? undoStack : redoStack;
+  if (!stack.some((e) => e.doc !== now)) return;
+  while (state.doc === now) (way === "undo" ? undo : redo)();
+}
+
 export function redo() {
+  endHold();
   const e = redoStack.pop();
   if (!e) return;
-  undoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  keepStep({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
   if (e.doc !== state.doc) {
     const sp = spreads.get(e.doc);
     if (sp?.before === state.doc && sp.taken.length) {
@@ -671,6 +691,7 @@ export const allPages = (): Page[] => state.pages.map((p) => (p.id === state.pag
 export function switchPage(id: string) {
   const target = state.pages.find((p) => p.id === id);
   if (!target || id === state.pageId) return;
+  endHold();
   histories.set(state.pageId, { u: [...undoStack], r: [...redoStack] });
   const h = histories.get(id) ?? { u: [], r: [] };
   undoStack.splice(0, undoStack.length, ...h.u);
@@ -948,7 +969,7 @@ export function freshTab(machine: Machine | null, connKind: ConnKind, address: s
 
 // the undo history is the tab's
 tabLocal({
-  save: () => ({ u: [...undoStack], r: [...redoStack], h: new Map(histories) }),
+  save: () => { endHold(); return { u: [...undoStack], r: [...redoStack], h: new Map(histories) }; },
   load: (v) => {
     undoStack.splice(0, undoStack.length, ...(v?.u ?? []));
     redoStack.splice(0, redoStack.length, ...(v?.r ?? []));

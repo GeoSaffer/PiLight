@@ -53,7 +53,9 @@ export function evalNumericExpr(
   currentValue: number,
   opts?: { allowNegative?: boolean },
 ): number | null {
-  const s = raw.trim();
+  // a unit typed after the number is fine ("10 mm", "50%"), and so is a decimal comma ("1,5")
+  let s = raw.trim().replace(/([\d).])\s*(?:%|°|"|″|[a-zµ]+(?:\/[a-z]+)?)$/i, "$1");
+  if (!s.includes(".")) s = s.replace(/(\d),(\d)/g, "$1.$2");
   if (!s) return null;
   const tokens = tokenize(s);
   if (!tokens || tokens.length === 0) return null;

@@ -1,6 +1,8 @@
 // Mouse wheel stepping for `<input type="range">` sliders (delegated across the whole window)
 // and shared numeric step math for numeric inputs.
 
+import { wheelClicks } from "./wheel";
+
 /** Decimal places implied by `step` (e.g. 0.05 → 2, 1 → 0), capped at 6. */
 function stepDigits(step: number): number {
   if (!Number.isFinite(step) || step <= 0) return 0;
@@ -20,6 +22,30 @@ export function wheelMult(e: { shiftKey: boolean; ctrlKey: boolean }): number {
 export function wheelDir(e: { deltaX: number; deltaY: number; shiftKey?: boolean }): 1 | -1 | 0 {
   const delta = e.deltaY !== 0 ? e.deltaY : e.shiftKey ? e.deltaX : 0;
   return delta < 0 ? 1 : delta > 0 ? -1 : 0;
+}
+
+/** Does `el` lie in something that scrolls (a panel or dialog too long for its place)? */
+function inScroller(el: HTMLElement): boolean {
+  const w = el.ownerDocument.defaultView!;
+  for (let p = el.parentElement; p && p !== el.ownerDocument.body; p = p.parentElement) {
+    if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(w.getComputedStyle(p).overflowY)) return true;
+  }
+  return false;
+}
+
+/** What a wheel event over a number field or slider does to it: which way and how many steps, or null when it isn't for
+ *  the field. Only a mouse wheel's clicks step: a trackpad would race through the values. In a panel that scrolls, only
+ *  the field being typed in steps: scrolling past the others must not change a laser's settings. */
+export function wheelStep(e: WheelEvent, el: HTMLElement): { dir: 1 | -1; mult: number } | null {
+  const dir = wheelDir(e);
+  if (!dir) return null;
+  const old = e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number };
+  const aside = e.deltaY === 0; // Shift + the wheel comes as sideways scrolling
+  const clicks = wheelClicks({
+    deltaX: 0, deltaY: aside ? e.deltaX : e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, metaKey: e.metaKey, wheelDeltaY: aside ? old.wheelDeltaX : old.wheelDeltaY,
+  }, e.timeStamp);
+  if (!clicks || (el.ownerDocument.activeElement !== el && inScroller(el))) return null;
+  return { dir, mult: wheelMult(e) };
 }
 
 /** Step `cur` by `dir * step * mult`, clamped to `[min, max]` and rounded to avoid float noise. */
@@ -47,16 +73,16 @@ export function enableRangeWheel(w: Window): () => void {
   const valueSet = Object.getOwnPropertyDescriptor(Input.prototype, "value")?.set;
 
   const onWheel = (e: WheelEvent) => {
-    const dir = wheelDir(e);
-    if (!dir || !(e.target instanceof Input) || e.target.type !== "range" || e.target.disabled) return;
-    const el = e.target;
+    if (!(e.target instanceof Input) || e.target.type !== "range" || e.target.disabled) return;
+    const el = e.target, by = wheelStep(e, el);
+    if (!by) return;
     const min = el.min !== "" ? Number(el.min) : 0;
     const max = el.max !== "" ? Number(el.max) : 100;
     const rawStep = el.step && el.step !== "any" ? Number(el.step) : (max - min) / 100;
     const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
     const cur = Number(el.value);
     if (!Number.isFinite(cur)) return;
-    const next = stepNumeric(cur, dir, step, Number.isFinite(min) ? min : undefined, Number.isFinite(max) ? max : undefined, wheelMult(e));
+    const next = stepNumeric(cur, by.dir, step, Number.isFinite(min) ? min : undefined, Number.isFinite(max) ? max : undefined, by.mult);
     e.preventDefault();
     e.stopPropagation();
     if (next === cur) return;

@@ -168,7 +168,7 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 | Delete or Backspace | Delete the selection (or the selected nodes) |
 | Arrow keys | Nudge the selection 1 mm (0.1 in when you work in inches) |
 | Shift + arrow keys | Nudge 10 times as far |
-| Alt (⌥) + arrow keys | Nudge a tenth as far |
+| Alt (⌥) or ⌘ / Ctrl + arrow keys | Nudge a tenth as far |
 | Esc | Finish the line or curve being drawn, cancel, deselect, or clear the measurement |
 | Enter | Finish a line or curve |
 | Double-click a shape | Edit its nodes |
@@ -291,7 +291,10 @@ Arrow keys move the selected objects a small, exact step, which is handy for lin
 
 1. Select the objects (or, with **Edit nodes**, the nodes) you want to move.
 2. Press an arrow key to move them 1 mm, or 0.1 in if you work in inches.
-3. Hold **Shift** for 10 times the step (10 mm or 1 in), or **Alt** (⌥) for a tenth of it (0.1 mm or 0.01 in).
+3. Hold **Shift** for 10 times the step (10 mm or 1 in), or **Alt** (⌥) or **⌘** (Ctrl) for a tenth of it (0.1 mm or
+   0.01 in).
+
+To set the three distances yourself, open **Preferences… ▸ Workspace ▸ Arrow key nudge**.
 
 Each nudge is one step of **Undo**. In the LightBurn style, Alt + arrow keys align objects instead (see
 [LightBurn style](#lightburn-style)).

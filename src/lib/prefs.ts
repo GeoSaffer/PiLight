@@ -71,7 +71,7 @@ export interface Prefs {
   snapObjectsDefault: boolean;
   /** grid snap step in mm; 0 = automatic (1 mm, or 1/16 in) */
   snapStep: number;
-  /** arrow-key nudge distances in mm (plain, Ctrl/⌘, Shift) */
+  /** arrow-key nudge distances in mm (plain, Ctrl/⌘/Alt, Shift); 0 = automatic (1, 0.1 and 10 mm, or 0.1, 0.01 and 1 in) */
   nudgeStep: number;
   nudgeCtrlStep: number;
   nudgeShiftStep: number;
@@ -134,9 +134,9 @@ export const DEFAULT_PREFS: Prefs = {
   snapGridDefault: true,
   snapObjectsDefault: true,
   snapStep: 0,
-  nudgeStep: 1,
-  nudgeCtrlStep: 0.1,
-  nudgeShiftStep: 10,
+  nudgeStep: 0,
+  nudgeCtrlStep: 0,
+  nudgeShiftStep: 0,
   textFont: "Helvetica",
   textSize: 12,
   textBold: true,
@@ -185,10 +185,10 @@ export function sanitizePrefs(raw: unknown): Prefs {
   if (!["thin", "regular", "bold"].includes(p.iconWeight)) p.iconWeight = "regular";
   p.autosaveMinutes = Math.max(0, Math.min(60, p.autosaveMinutes));
   p.snapStep = Math.max(0, Math.min(100, p.snapStep));
-  const nudgeVal = (v: number, def: number) => (Number.isFinite(v) && v > 0 ? Math.min(500, Math.max(0.01, v)) : def);
-  p.nudgeStep = nudgeVal(p.nudgeStep, DEFAULT_PREFS.nudgeStep);
-  p.nudgeCtrlStep = nudgeVal(p.nudgeCtrlStep, DEFAULT_PREFS.nudgeCtrlStep);
-  p.nudgeShiftStep = nudgeVal(p.nudgeShiftStep, DEFAULT_PREFS.nudgeShiftStep);
+  const nudgeVal = (v: number) => (Number.isFinite(v) && v > 0 ? Math.min(500, Math.max(0.01, v)) : 0);
+  p.nudgeStep = nudgeVal(p.nudgeStep);
+  p.nudgeCtrlStep = nudgeVal(p.nudgeCtrlStep);
+  p.nudgeShiftStep = nudgeVal(p.nudgeShiftStep);
   p.textSize = Math.max(0.5, Math.min(500, p.textSize));
   {
     const m = p.textMore && typeof p.textMore === "object" ? p.textMore : {};
@@ -244,11 +244,20 @@ export function setFieldUnit(field: string, unit: string | null) {
   setPrefs({ ...prefs, fieldUnits: unit ? { ...rest, [field]: unit } : rest });
 }
 
+type Nudges = Pick<Prefs, "nudgeStep" | "nudgeCtrlStep" | "nudgeShiftStep">;
+/** The nudge distances in mm, with the automatic ones filled in for the units in use. */
+export function nudgeSteps(p: Nudges, units: "mm" | "in" = "mm"): Nudges {
+  const auto = units === "in" ? 2.54 : 1;
+  return { nudgeStep: p.nudgeStep || auto, nudgeCtrlStep: p.nudgeCtrlStep || auto / 10, nudgeShiftStep: p.nudgeShiftStep || auto * 10 };
+}
+
 /** Nudge distance in mm for an arrow-key press according to modifier keys and preferences. */
 export function nudgeDistance(
-  p: Pick<Prefs, "nudgeStep" | "nudgeCtrlStep" | "nudgeShiftStep">,
+  prefs: Nudges,
   e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean },
+  units: "mm" | "in" = "mm",
 ): number {
+  const p = nudgeSteps(prefs, units);
   if (e.shiftKey) return p.nudgeShiftStep;
   if (e.ctrlKey || e.metaKey || e.altKey) return p.nudgeCtrlStep;
   return p.nudgeStep;

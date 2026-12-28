@@ -11,7 +11,7 @@ import { commit, commitWithPages, finishEdit, getState, layerFor, makeLayer, new
 import { freeLayerColor } from "../layerColors";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
-import type { BBox, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
+import type { BBox, Doc, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { autoGroupId, isIn, openAutoGroup, pathTo, pushGroup, putIn, takeOut, unitOf } from "../groups";
 import { ungroupSelection, withGroups } from "./arrange";
 
@@ -273,6 +273,24 @@ function ensureMaterialLayer(layers: Layer[]): { layers: Layer[]; layerId: strin
   return { layers: [...layers, nl], layerId: nl.id };
 }
 
+/** The rectangles nesting drew round pieces of material whose parts are all among `ids`: nesting those again draws new
+ *  ones. A piece with other parts on it stays. */
+function emptiedSheets(doc: Doc, ids: Set<string>): VectorItem[] {
+  const holds = (b: BBox, it: Item) => {
+    const c = itemBox(it), x = (c.minX + c.maxX) / 2, y = (c.minY + c.maxY) / 2;
+    return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
+  };
+  const rest = doc.items.filter((i) => !isMaterialRect(i, doc.layers));
+  return doc.items.filter((i): i is VectorItem => {
+    if (!isMaterialRect(i, doc.layers)) return false;
+    const on = rest.filter((it) => holds(itemBox(i), it));
+    return on.length > 0 && on.every((it) => ids.has(it.id));
+  });
+}
+/** A piece of material's outline, not a part to nest. */
+const isMaterialRect = (it: Item, layers: Layer[]) =>
+  it.kind === "vector" && it.shape?.type === "rect" && it.name === t("Material") && layers.some((l) => l.id === it.layerId && l.mode === "tool" && l.name === it.name);
+
 /** Editable rectangle matching a nested custom-size material sheet. */
 function materialRect(box: BBox, layerId: string): VectorItem {
   const shape: ShapeSpec = {
@@ -332,9 +350,11 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
         layers = mat.layers;
         matLayerId = mat.layerId;
       }
-      const movedItems = doc.items.filter((it) => !on.has(it.id)).map((it) => moved.get(it.id) ?? it);
+      const old = new Set(r.placed ? emptiedSheets(doc, new Set(r.used.map((i) => i.id))).map((i) => i.id) : []);
+      const selection = st.selection.filter((id) => !on.has(id) && !old.has(id));
+      const movedItems = doc.items.filter((it) => !on.has(it.id) && !old.has(it.id)).map((it) => moved.get(it.id) ?? it);
       const items = matLayerId && r.piece ? [materialRect(r.piece, matLayerId), ...movedItems] : movedItems;
-      if (!r.pages.length) return commit({ ...doc, layers, items });
+      if (!r.pages.length) return commit({ ...doc, layers, items }, { selection });
       const names = nextPageNames(r.pages.length);
       // each new page has this one's layers and settings, and its objects in the order they had here
       const pages = r.pages.map((pg, i) => {
@@ -342,7 +362,7 @@ export async function nestSelection(s: NestSettings = nestSettings()) {
         const withMat = matLayerId && pg.piece && pgItems.length ? [materialRect(pg.piece, matLayerId), ...pgItems] : pgItems;
         return { name: names[i], doc: { layers: structuredClone(layers), items: withMat } };
       });
-      commitWithPages({ ...doc, layers, items }, pages, { selection: st.selection.filter((id) => !on.has(id)) });
+      commitWithPages({ ...doc, layers, items }, pages, { selection });
     };
     if (moved.size && !finishEdit(r.start, r.used, put)) return;
     const placed = r.placed, missed = r.total - placed, pages = r.pages.length + 1;
@@ -619,6 +639,7 @@ async function pack(s: NestSettings, go: (p: Pack, page: number) => boolean): Pr
     const fixed = new Set(items.filter((i) => !pickable(i, st.doc)).map((i) => i.groupId ?? `#${i.id}`));
     items = items.filter((i) => !fixed.has(i.groupId ?? `#${i.id}`));
   }
+  items = items.filter((i) => !isMaterialRect(i, st.doc.layers));
   if (!items.length) return null;
   // one part per group, one per loose item
   const parts = new Map<string, Item[]>();
@@ -636,7 +657,9 @@ async function pack(s: NestSettings, go: (p: Pack, page: number) => boolean): Pr
   const options: NestOptions = { areaW: region.w - 2 * edge, areaH: region.h - 2 * edge, margin: s.margin, style: s.style, fill: !!s.pages };
   const ask = (which: number[]) => ({ parts: which.map((i) => outlines[i]), options });
   const used = items.map((it) => before.get(it.id)!);
-  const was = unionBox(items)!;
+  // nested before into a piece of material: the new one lies where that one does
+  const [sheet, another] = emptiedSheets(st.doc, new Set(items.map((i) => i.id)));
+  const was = sheet && !another ? itemBox(sheet) : unionBox(items)!;
   // a piece of material lies where the parts were, on the work area (at the same place on every page); the parts go in
   // its top-left corner, so what's left of it stays in one piece
   let piece: BBox | null = null;

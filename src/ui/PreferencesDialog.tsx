@@ -1,7 +1,7 @@
 // PiLight ▸ Preferences… (⌘,): how the editor behaves. Changes apply on OK.
 import { useEffect, useState } from "react";
 import { getState, setState, useStore } from "../lib/store";
-import { DEFAULT_PREFS, getPrefs, setPrefs, type Prefs } from "../lib/prefs";
+import { DEFAULT_PREFS, getPrefs, nudgeSteps, setPrefs, type Prefs } from "../lib/prefs";
 import { setUnits } from "../lib/actions";
 import { speedUnitFor, type SpeedUnit, type Units } from "../lib/units";
 import { Num, Segmented, Toggle, PopSelect } from "./fields";
@@ -63,6 +63,7 @@ export function PreferencesDialog() {
     applyTheme(prefTheme(next));
     if (next.iconSet !== p.iconSet) applyIcons(next.iconSet, next.iconWeight);
   };
+  const nudge = nudgeSteps(p, units);
   /** Save and use these preferences. */
   const apply = (next: Prefs, nextUnits: Units, closeAfter: boolean) => {
     const old = getPrefs();
@@ -185,9 +186,9 @@ export function PreferencesDialog() {
                   </section>
                   <section>
                     <h3>{t("Arrow key nudge")}</h3>
-                    <Num label={t("Arrow keys")} unit="mm" value={p.nudgeStep} min={0.01} max={500} step={0.1} onChange={(nudgeStep) => up({ nudgeStep })} />
-                    <Num label={isMac ? t("⌘ + arrow") : t("Ctrl + arrow")} unit="mm" value={p.nudgeCtrlStep} min={0.01} max={500} step={0.1} onChange={(nudgeCtrlStep) => up({ nudgeCtrlStep })} />
-                    <Num label={t("Shift + arrow")} unit="mm" value={p.nudgeShiftStep} min={0.01} max={500} step={1} onChange={(nudgeShiftStep) => up({ nudgeShiftStep })} />
+                    <Num label={t("Arrow keys")} unit="mm" value={nudge.nudgeStep} min={0.01} max={500} step={0.1} onChange={(nudgeStep) => up({ nudgeStep })} />
+                    <Num label={isMac ? t("⌘ or ⌥ + arrow") : t("Ctrl or Alt + arrow")} unit="mm" value={nudge.nudgeCtrlStep} min={0.01} max={500} step={0.1} onChange={(nudgeCtrlStep) => up({ nudgeCtrlStep })} />
+                    <Num label={t("Shift + arrow")} unit="mm" value={nudge.nudgeShiftStep} min={0.01} max={500} step={1} onChange={(nudgeShiftStep) => up({ nudgeShiftStep })} />
                   </section>
                 </div>
                 <div className="prefs-col">

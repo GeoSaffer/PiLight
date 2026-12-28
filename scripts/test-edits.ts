@@ -1833,6 +1833,17 @@ function check(ok: unknown, what: string) {
     S.undo();
     check(!getState().doc.layers.some((l) => l.mode === "tool" && l.name === "Material"), "undo removes custom material rectangle and layer");
 
+    // nesting again: the outline isn't a part, and there is still one of it, in the same place
+    S.redo();
+    await C.nestSelection({ ...pieceSet, pieceW: 140 });
+    const again = getState().doc.items.filter((it) => it.name === "Material");
+    check(again.length === 1 && getState().doc.items.length === 3, "nesting again replaces the material outline and doesn't nest it");
+    check(Math.abs(itemBox(again[0]).maxX - itemBox(again[0]).minX - 140) < 1e-6 && getState().doc.layers.filter((l) => l.name === "Material").length === 1, "the new outline has the new size, on the same layer");
+    // other parts nested by themselves leave the first piece as it is
+    S.setState({ doc: { ...getState().doc, items: [...getState().doc.items, sq("c", 700)] }, selection: ["c"] });
+    await C.nestSelection(pieceSet);
+    check(getState().doc.items.filter((it) => it.name === "Material").length === 2, "a piece with other parts on it stays");
+
     // multipage custom-size nesting draws a material rectangle on every page
     fits = 2;
     const beforePages = getState().pages.length;
@@ -1875,6 +1886,7 @@ function check(ok: unknown, what: string) {
       nudgeDistance(custom, mod({ shiftKey: true })) === 25,
       "nudgeDistance: uses configured preference values",
     );
+    check(nudgeDistance(DEFAULT_PREFS, mod(), "in") === 2.54 && nudgeDistance(DEFAULT_PREFS, mod({ shiftKey: true }), "in") === 25.4 && nudgeDistance(custom, mod(), "in") === 2.5, "nudgeDistance: 0.1 in when working in inches, unless set");
     const bad = sanitizePrefs({ nudgeStep: 0, nudgeCtrlStep: -5, nudgeShiftStep: 9999 });
     check(
       bad.nudgeStep === DEFAULT_PREFS.nudgeStep &&
@@ -1896,6 +1908,7 @@ function check(ok: unknown, what: string) {
     check(evalNumericExpr("*2", 30) === 60 && evalNumericExpr("/4", 100) === 25, "numericExpr: * and / relative shorthand");
     check(evalNumericExpr("30+30", 30) === 60 && evalNumericExpr("10+20*3", 0) === 70 && evalNumericExpr("(10+20)*3", 0) === 90, "numericExpr: operator precedence and parentheses");
     check(evalNumericExpr("30×2", 0) === 60 && evalNumericExpr("30÷2", 0) === 15 && evalNumericExpr("30−5", 0) === 25, "numericExpr: unicode operators");
+    check(evalNumericExpr("10 mm", 0) === 10 && evalNumericExpr("50%", 0) === 50 && evalNumericExpr("600 mm/s", 0) === 600 && evalNumericExpr("1,5", 0) === 1.5 && evalNumericExpr("+1,5 mm", 1) === 2.5, "numericExpr: units and a decimal comma");
     check(evalNumericExpr("10/0", 30) === null && evalNumericExpr("30+", 30) === null && evalNumericExpr("abc", 30) === null && evalNumericExpr("10 20", 30) === null, "numericExpr: rejects invalid expressions and div-by-zero");
   }
 
@@ -1927,6 +1940,38 @@ function check(ok: unknown, what: string) {
     check(St.getState().doc === beforeDoc && St.getState().selection.join() === "s1,s2", "Undo restores both previous doc and previous selection");
     St.redo();
     check(St.getState().doc.items.length === 2 && St.getState().selection.length === 0, "Redo restores both edited doc and post-edit selection");
+  }
+
+  // selection steps never cost an edit: not its Redo, not its place in the history, and an assistant's undo skips them
+  {
+    const St = await import("../src/lib/store");
+    const box = (id: string) => ({ kind: "vector", id, layerId: "L1", name: id, paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }] }) as any;
+    St.resetHistory();
+    St.setState({ doc: { ...St.getState().doc, layers, items: [box("s1"), box("s2")] }, selection: [], dirty: false });
+    const d0 = St.getState().doc;
+    St.commit({ ...d0, items: [box("s1")] });
+    const d1 = St.getState().doc;
+    St.undo();
+    St.selectItems(["s2"]);
+    St.redo();
+    check(St.getState().doc === d1, "a click after Undo leaves Redo there");
+    St.selectItems(["s1"]);
+    St.selectItems([]);
+    St.stepEdit("undo");
+    check(St.getState().doc === d0, "an assistant's undo takes back the last edit, past selection changes");
+    St.stepEdit("redo");
+    check(St.getState().doc === d1, "and its redo brings it back");
+    for (let i = 0; i < 300; i++) St.selectItems(i % 2 ? [] : ["s1"]);
+    St.stepEdit("undo");
+    check(St.getState().doc === d0, "300 clicks don't push an edit out of the history");
+    const end = St.holdHistory();
+    St.commit({ ...d0, items: [] });
+    St.undo();
+    check(St.getState().doc === d0, "Undo right after a wheel step takes that step back");
+    end();
+    St.redo();
+    check(St.getState().doc.items.length === 0, "and Redo works after it");
+    St.resetHistory();
   }
 
   // resizable modal dialogs: edge/corner detection and anchored resize clamping

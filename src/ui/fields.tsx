@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { holdHistory, useStore } from "../lib/store";
 import { displayDigits, fromDisplay, niceStep, pickedUnits, speedUnitFor, toDisplay, unitChoices, unitLabel, type SpeedUnit, type Units } from "../lib/units";
 import { setFieldUnit, usePrefs } from "../lib/prefs";
-import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { wheelMult, wheelStep } from "../lib/wheelInputs";
 import { evalNumericExpr } from "../lib/numericExpr";
 import { t } from "../lib/i18n";
 
@@ -125,7 +125,8 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
   /** step up (+1) or down (-1) from what's typed; Ctrl = 5×, Shift = 10× */
   const nudge = (dir: 1 | -1, mult = 1) => {
     const { text, props } = live.current;
-    let v = (parseFloat(text) || 0) + (props.step ?? 1) * mult * dir;
+    const from = text === fmt(props.value) ? parseFloat(text) : evalNumericExpr(text, props.value, { allowNegative });
+    let v = (from || 0) + (props.step ?? 1) * mult * dir;
     if (props.min != null) v = Math.max(props.min, v);
     if (props.max != null) v = Math.min(props.max, v);
     v = Math.round(v * p) / p;
@@ -153,8 +154,8 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
     const el = inputRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      const dir = wheelDir(e);
-      if (live.current.props.disabled || !dir) return;
+      const by = live.current.props.disabled ? null : wheelStep(e, el);
+      if (!by) return;
       e.preventDefault();
       e.stopPropagation();
       if (!wheelHold.current) {
@@ -163,7 +164,7 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
         window.clearTimeout(wheelHold.current.timer);
       }
       wheelHold.current.timer = window.setTimeout(stopWheelHold, 400);
-      nudge(dir, wheelMult(e));
+      nudge(by.dir, by.mult);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);

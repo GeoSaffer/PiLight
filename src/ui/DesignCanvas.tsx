@@ -1997,7 +1997,7 @@ export function DesignCanvas() {
         const dir = arrows[e.key];
         if (!dir) return false;
         const nm = isNodeTool(getState().tool);
-        const st = nudgeDistance(getPrefs(), e);
+        const st = nudgeDistance(getPrefs(), e, getState().units);
         const [dx, dy] = dir;
         if (nm && getState().nodeSel.length) {
           e.preventDefault();

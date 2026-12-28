@@ -42,7 +42,7 @@ With the {{tools.select}} **Select & move** tool (**V**):
 - Clicking any part of a group selects the whole group (see [Groups](#groups)). Double-click it to
   work on its parts.
 - Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
-  for 10 times that, or Alt for a tenth.
+  for 10 times that, or Alt for a tenth. Set other distances in **Preferences… ▸ Workspace ▸ Arrow key nudge**.
 - Drag a handle to resize. The handles in the middle of each side, dragged in or out, change only the width or the height. A corner changes
   both, and keeps the proportions while the {{size.lock}} lock on the **Position & Size** toolbar is closed; click it to
   {{size.unlock}} unlock and stretch freely. Hold Shift while dragging any handle to keep the proportions.
@@ -215,6 +215,7 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
 - **X** and **Y**: where the anchor point is. X is measured from the left edge of the work area, Y up from the bottom.
   Type a value to move the selection there.
 - **Width** and **Height**: the size of the selection. Type a value to resize it.
+- The two **%** boxes beside them resize by percentage. 100% is the size the selection had when you picked it.
 - The lock between them: when it's {{size.lock}} closed, width and height change together so nothing gets stretched,
   whether you type a size or drag a handle. Click it to {{size.unlock}} unlock and set them separately. PiLight
   remembers it.
@@ -225,6 +226,14 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
   the work area.
 - **Rotate**: type an angle in degrees and press **Enter** to turn the selection about its anchor point. A positive
   angle turns counterclockwise, a negative one clockwise.
+
+Number boxes, here and in the rest of PiLight, take a little arithmetic too:
+
+- `30+12.5`, `(10+20)*3` or `100/4` work out the answer when you press **Enter**.
+- `+30`, `*2` or `/4` change the value that's there. `-10` does too where a value can't be below zero, such as
+  Width; elsewhere it means minus ten, so type `+-10` to subtract.
+- A mouse wheel over a box or a slider steps it: with Ctrl 5 steps at a time, with Shift 10. In a panel or window that
+  scrolls, click in the box first, so scrolling past never changes a setting. A trackpad doesn't step.
 
 > **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Workspace ▸ Imported
 > images ▸ Anchor new images from their center**.
@@ -608,8 +617,9 @@ The original and the path stay where they are; delete them afterwards if you don
 ### Nest parts
 
 Nesting packs parts by their real shape into the smallest rectangle it can find, to save material. The packed parts stay
-about where they were, inside the work area. The design shows the result live as you change the settings; nothing is
-kept until you click **OK**, and **Start** and **Frame** wait until then. It works on the selection, or
+about where they were, inside the work area. Pick the settings and press **Nest** to see the result on the design. When
+you change a setting, press **Nest** again. Nothing is kept until you click **OK**, and **Start** and **Frame** wait
+until then. It works on the selection, or
 on everything when nothing is selected. Then objects on locked and hidden layers stay where they are, and so does a
 group with such an object in it.
 
@@ -622,7 +632,8 @@ group with such an object in it.
 - **Nest into**: **Work area** packs the parts anywhere on it. **Measured material** packs them into a piece of the
   **Width** and **Height** you give: the piece is drawn dashed, with its size, where the parts were, and the parts go in
   its top-left corner, so what's left of the piece stays in one part. Lay the material there on the laser, or move the
-  nested parts to where it is.
+  nested parts to where it is. **OK** also draws the piece as a rectangle on a tool layer called **Material**, which is
+  never burned. Move or delete it like any shape. It isn't nested itself, and nesting the same parts again replaces it.
 - **Multipage**: on, parts that don't fit go onto new pages after this one and are nested there, as many pages as it
   takes. While the panel is open the canvas zooms out and draws the new pages beside this one; **OK** adds them. Each has
   this page's layers and settings, and you run them one by one: put in a new sheet, pick the next page and press **Start**.
@@ -630,7 +641,7 @@ group with such an object in it.
   Each page is made as full as possible before the next one starts, so you can stop after any of them with little waste.
 - **Group**: on, the nested parts go into one group, so they move together (one group on each page).
 
-The first result comes at once. For a tighter one, press **Keep Improving**: PiLight goes on trying other layouts and shows
+For a tighter result, press **Keep Improving**: PiLight goes on trying other layouts and shows
 each better one it finds, with how much smaller it is or how many more parts fit. The longer it runs, the better the
 result tends to be. It stops when you press **Stop** or click **OK**, when you change the design or a setting, or after a
 minute without finding anything better. With more pages it searches them one after another, 20 seconds without anything
@@ -644,7 +655,7 @@ there, so you can run the job, put in a new sheet, delete the parts that are don
 that's past the object's end. With it on, only parts too big for any page go there. If no part fits at all, nothing moves.
 
 **Arrange ▸ Nest Parts…** (**⌥⌘N**, Ctrl+Alt+N), also on an object's right-click menu, opens the same panel with the settings
-you used last and the first result already showing.
+you used last.
 
 ## Importing images
 
@@ -870,7 +881,8 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
 
 ## Copying and undoing
 
-- **Edit ▸ Undo** (**⌘Z**, Ctrl+Z) and **Edit ▸ Redo** (**⇧⌘Z**, Ctrl+Y) step back and forward through your changes.
+- **Edit ▸ Undo** (**⌘Z**, Ctrl+Z) and **Edit ▸ Redo** (**⇧⌘Z**, Ctrl+Y) step back and forward through your changes,
+  what you had selected included.
 - **Cut**, **Copy** and **Paste** (**⌘X**, **⌘C**, **⌘V**; Ctrl+X, Ctrl+C, Ctrl+V). What you paste lands with its
   middle at the mouse pointer, or where you right-clicked. With the pointer away from the design, as when you use the
   Edit menu or the toolbar button, it lands a little below and to the right of the original.

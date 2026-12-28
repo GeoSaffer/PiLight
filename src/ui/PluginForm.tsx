@@ -28,7 +28,7 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
   const [brush, setBrush] = useState({ kind: painted?.options[0].value ?? "", size: painted?.size ?? 0 });
   return (
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && f.close(null)}>
-      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted ? "painted" : ""}`} role="dialog" aria-label={form.title}>
+      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted ? "painted" : ""}`} role="dialog" aria-label={form.title} data-modal-key={`plugin:${f.plugin}:${form.title}`}>
         <header>
           <PluginIcon icon={icon} size={22} />
           <h2>{form.title}</h2>

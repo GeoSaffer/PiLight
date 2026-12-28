@@ -332,9 +332,11 @@ It happens straight away, without waiting for **OK**.
   **Show Getting Started** shows the Welcome window every time.
 ### Workspace
 
-- **Grid & snapping:** **Show the grid**, **Snap to the grid**, **Grid snap step** (0 picks one for you: 1 mm, or
+- **Grid & snapping:** **Show the grid**, **Show crosshair** (thin dashed lines that follow the mouse pointer across
+  the design, off to start with), **Snap to the grid**, **Grid snap step** (0 picks one for you: 1 mm, or
   1/16 in when you work in inches), and **Snap to objects (edges, centers, end points and midpoints)**. Hold **Alt** while dragging to skip
   snapping for that move.
+- **Arrow key nudge:** how far the arrow keys move what's selected, alone, with ⌘ / Ctrl or Alt, and with Shift.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.
 - **Box selection:** what dragging a box round objects selects. **Fully inside** picks only what sits
@@ -414,11 +416,19 @@ When you quit PiLight normally, your tabs come back next time with their lasers 
 > **Tip:** Autosave is a safety net, not a replacement for saving. Save your project with **⌘S** (Ctrl+S) whenever
 > you've done something you'd hate to lose.
 
+## Moving and resizing windows
+
+Drag a window such as Preferences or Box Maker by its title to move it, and by any edge or corner to resize it. PiLight
+remembers the size of each one. Double-click the bottom-right corner to go back to its usual size. **Adjust Image** also
+has a button at the top that makes it fill PiLight's window.
+
 ## Undo and redo
 
 **Edit ▸ Undo** (**⌘Z** / Ctrl+Z) takes back your last change to the design. **Edit ▸ Redo** (**⇧⌘Z** on a Mac,
 Ctrl+Y on Windows and Linux) puts it back. The **Edit** toolbar has the same buttons.
 
+- Selecting and deselecting on the design are steps too, so if a click loses a big selection, Undo brings it back. They
+  don't count as unsaved changes.
 - PiLight remembers up to 200 steps.
 - Each page in each tab has its own history, so undo on one page never changes another.
 - Opening a project or starting a new one starts a fresh history.

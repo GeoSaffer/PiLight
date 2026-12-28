@@ -6,7 +6,7 @@ const STORAGE_KEY = "pilight.modalSizes";
 const MIN_W = 260;
 const MIN_H = 180;
 const VIEWPORT_PAD = 16;
-const EDGE = 6;
+const EDGE = 4; // no further in: a scroll bar lies along the right edge
 const CORNER = 14;
 const OUT = 3;
 
@@ -122,7 +122,7 @@ export function loadModalSizes(): Record<string, { w: number; h: number }> {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (!v || typeof v !== "object") continue;
       const { w, h } = v as { w?: unknown; h?: unknown };
-      if (typeof w === "number" && typeof h === "number" && Number.isFinite(w) && Number.isFinite(h) && w >= MIN_W && h >= MIN_H) {
+      if (typeof w === "number" && typeof h === "number" && Number.isFinite(w) && Number.isFinite(h) && w > 60 && h > 60) {
         out[k] = { w: Math.round(w), h: Math.round(h) };
       }
     }
@@ -183,6 +183,8 @@ export function enableResizableModals(w: Window): () => void {
     anchor: { x: number; y: number };
     lastW: number;
     lastH: number;
+    /** it was dragged: a click on the edge keeps no size */
+    moved: boolean;
   } | null = null;
 
   const applySize = (modal: HTMLElement, width: number, height: number, shift?: { x: number; y: number }) => {
@@ -206,7 +208,7 @@ export function enableResizableModals(w: Window): () => void {
     if (!saved) return;
     const maxW = Math.max(MIN_W, w.innerWidth - VIEWPORT_PAD);
     const maxH = Math.max(MIN_H, w.innerHeight - VIEWPORT_PAD);
-    applySize(modal, Math.min(maxW, Math.max(MIN_W, saved.w)), Math.min(maxH, Math.max(MIN_H, saved.h)));
+    applySize(modal, Math.min(maxW, saved.w), Math.min(maxH, saved.h));
   };
 
   const restoreAll = () => {
@@ -216,10 +218,14 @@ export function enableResizableModals(w: Window): () => void {
   };
 
   /** Find the topmost resizable `.modal` whose border hit-zone contains `(x, y)`. */
-  const hitTest = (x: number, y: number): { modal: HTMLElement; edge: ResizeEdge } | null => {
+  const hitTest = (x: number, y: number, target: EventTarget | null): { modal: HTMLElement; edge: ResizeEdge } | null => {
+    // on the window or the dimmed part round it: not on a list or another window lying over its edge
+    if (!(target instanceof (w as unknown as { Element: typeof Element }).Element)) return null;
+    const over = target.closest(".modal"), behind = target.classList.contains("modal-back") ? target : null;
+    if (!over && !behind) return null;
     let best: { modal: HTMLElement; edge: ResizeEdge; rank: number } | null = null;
     for (const el of doc.querySelectorAll(".modal")) {
-      if (!(el instanceof HtmlEl) || !isResizable(el)) continue;
+      if (!(el instanceof HtmlEl) || !isResizable(el) || (over ? el !== over : !behind!.contains(el))) continue;
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
       const edge = detectResizeEdges(r, x, y);
@@ -241,17 +247,17 @@ export function enableResizableModals(w: Window): () => void {
 
   const stop = () => {
     if (!active) return;
-    const { modal, lastW, lastH } = active;
+    const { modal, lastW, lastH, moved } = active;
     modal.classList.remove("modal-resizing");
     doc.body.style.cursor = "";
     const key = modalSizeKey(modal);
-    if (key) saveModalSize(key, lastW, lastH);
+    if (key && moved) saveModalSize(key, lastW, lastH);
     active = null;
   };
 
   const onMouseDownCapture = (e: MouseEvent) => {
     if (e.button !== 0) return;
-    const hit = hitTest(e.clientX, e.clientY);
+    const hit = hitTest(e.clientX, e.clientY, e.target);
     if (!hit) return;
     // Prevent backdrop `onMouseDown` from closing the dialog when grabbing the outer 1–3 px border
     e.stopPropagation();
@@ -259,7 +265,7 @@ export function enableResizableModals(w: Window): () => void {
 
   const onDownCapture = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    const hit = hitTest(e.clientX, e.clientY);
+    const hit = hitTest(e.clientX, e.clientY, e.target);
     if (!hit) return;
     const r = hit.modal.getBoundingClientRect();
     const curShift = shifts.get(hit.modal) ?? { x: 0, y: 0 };
@@ -273,6 +279,7 @@ export function enableResizableModals(w: Window): () => void {
       anchor: flexAnchor(w, hit.modal),
       lastW: r.width,
       lastH: r.height,
+      moved: false,
     };
     hit.modal.classList.add("modal-resizing");
     doc.body.style.cursor = edgeCursor(hit.edge);
@@ -283,6 +290,8 @@ export function enableResizableModals(w: Window): () => void {
   const onMove = (e: PointerEvent) => {
     if (active) {
       if (e.pointerId !== active.pointerId) return;
+      if (!active.moved && Math.hypot(e.clientX - active.sx, e.clientY - active.sy) < 2) return;
+      active.moved = true;
       const next = computeResizedRect(
         active.start,
         active.edge,
@@ -290,6 +299,8 @@ export function enableResizableModals(w: Window): () => void {
         e.clientY - active.sy,
         { w: w.innerWidth, h: w.innerHeight },
         active.anchor,
+        Math.min(MIN_W, active.start.w),
+        Math.min(MIN_H, active.start.h),
       );
       active.lastW = next.w;
       active.lastH = next.h;
@@ -297,7 +308,7 @@ export function enableResizableModals(w: Window): () => void {
       return;
     }
     if (e.buttons !== 0) return;
-    const hit = hitTest(e.clientX, e.clientY);
+    const hit = hitTest(e.clientX, e.clientY, e.target);
     if (!hit) {
       clearHoverCursor();
       return;
@@ -313,7 +324,7 @@ export function enableResizableModals(w: Window): () => void {
   };
 
   const onDblClickCapture = (e: MouseEvent) => {
-    const hit = hitTest(e.clientX, e.clientY);
+    const hit = hitTest(e.clientX, e.clientY, e.target);
     if (!hit || hit.edge !== "se") return;
     e.preventDefault();
     e.stopPropagation();

@@ -19,7 +19,7 @@ import {
   TOOLBARS, TOOLBAR_IDS, getToolbars, isShown, placeToolbar, resetToolbars, setToolbars, toggleToolbar, useToolbars, type ToolbarId,
 } from "../lib/toolbars";
 import { inPopList, Num, Toggle } from "./fields";
-import { wheelDir, wheelMult } from "../lib/wheelInputs";
+import { wheelStep } from "../lib/wheelInputs";
 import { evalNumericExpr } from "../lib/numericExpr";
 import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
@@ -404,8 +404,8 @@ function PropsBar() {
     const el = rotRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      const dir = wheelDir(e);
-      if (!dir || !getState().selection.length) return;
+      const by = getState().selection.length ? wheelStep(e, el) : null;
+      if (!by) return;
       e.preventDefault();
       e.stopPropagation();
       if (!rotWheelHold.current) {
@@ -414,8 +414,7 @@ function PropsBar() {
         window.clearTimeout(rotWheelHold.current.timer);
       }
       rotWheelHold.current.timer = window.setTimeout(stopRotWheelHold, 400);
-      const step = wheelMult(e);
-      rotateSelection(-dir * step);
+      rotateSelection(-by.dir * by.mult);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);

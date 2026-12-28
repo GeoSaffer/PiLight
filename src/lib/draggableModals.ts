@@ -64,7 +64,7 @@ function findHandle(w: Window, target: EventTarget | null): { modal: HTMLElement
   if (!(target instanceof El)) return null;
   if (target.closest(INTERACTIVE)) return null;
   const modal = target.closest(".modal");
-  if (!(modal instanceof HtmlEl)) return null;
+  if (!(modal instanceof HtmlEl) || modal.classList.contains("modal-maximized")) return null;
   for (const child of modal.children) {
     if ((child.tagName === "HEADER" || child.tagName === "H2") && child.contains(target) && child instanceof HtmlEl) {
       return { modal, handle: child };
