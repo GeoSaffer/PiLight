@@ -1,0 +1,53 @@
+# Plugins
+
+A plugin adds a feature to PiLight, such as a button, a panel, a drawing tool or a setting on layers.
+
+## Adding one
+
+1. Choose **Tools ▸ Plugins…**, or {{tools.plugins}} on the Settings toolbar, then **Browse**.
+2. Press **Install** beside the plugin you want.
+3. Read what it will be able to do, then press **Install** again.
+
+Its buttons appear in the menus and toolbars, and its panels as tabs on the right. The first time, your computer may ask whether
+PiLight can use its password store. PiLight keeps this computer's plugin key there, so allow it. You need the internet to install a
+plugin, but not to use it.
+
+A plugin is locked to the computer you install it on. To use it on another computer, install it there too.
+
+The first three are free:
+
+- **Jigsaw Maker** cuts any shape or picture into a jigsaw puzzle, with pieces that lock together and special pieces in shapes of
+  your own.
+- **Voronoi Panel** fills any shape with cells, natural like those of a leaf or in a regular pattern, with even walls and a solid
+  border.
+- **Background Remover** (Mac only) leaves only what you want engraved: the subject of a photo, or a logo or drawing without its
+  paper. It does everything on your computer.
+
+## What plugins can and can't do
+
+A plugin can't start or move your laser, change speed or power, open files or reach the internet. If one wants to talk to a
+device on your network, PiLight asks you first. Some can change the shapes a layer cuts or engraves, but only on layers where you
+turn that on. **Check the preview before you start a job**, as you would with any design.
+
+## Updates
+
+An orange dot on {{tools.plugins}} means that a plugin has an update. Open **Tools ▸ Plugins…** and press its **Update** button under
+**Installed**.
+
+## Turning one off
+
+Use the **On** switch in **Tools ▸ Plugins…**, or **Remove**. PiLight may also turn one off if it turns out to have a problem, and
+says why.
+
+If PiLight doesn't work properly with a plugin on, choose **Help ▸ Start Without Plugins…**. If PiLight closes unexpectedly right
+after its plugins start, it leaves them off the next time. **Turn Them On** in **Tools ▸ Plugins…** brings them back.
+
+## Developer Mode
+
+This is for people who write plugins, and those who test for them. It shows this computer's ID and lets you load a plugin file
+that names it. Nobody has checked a plugin you load this way, so install it only if you trust the person who made it.
+
+## See also
+
+- [Designing](04-designing.md)
+- [Troubleshooting and getting help](13-troubleshooting.md)

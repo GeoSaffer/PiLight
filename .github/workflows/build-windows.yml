@@ -31,15 +31,13 @@ jobs:
       # plugin-host's sandbox test crashes on Windows (a known wasmi problem), as on the Windows VM
       - run: cargo test --workspace --exclude pilight-plugin-host --no-fail-fast
       - run: npx tauri build --bundles nsis
-      - name: Installer and ZIP
+      - name: Show the installer's hash
         shell: pwsh
         run: |
-          $exe = Get-ChildItem target/release/bundle/nsis/PiLight_*_x64-setup.exe
-          Compress-Archive -Path $exe.FullName -DestinationPath ($exe.FullName -replace '\.exe$', '.zip')
-          Get-ChildItem target/release/bundle/nsis/PiLight_*_x64-setup.* | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name }
+          Get-ChildItem target/release/bundle/nsis/PiLight_*_x64-setup.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash, $_.Name }
       - uses: actions/upload-artifact@v4
         with:
           name: PiLight-windows
-          path: target/release/bundle/nsis/PiLight_*_x64-setup.*
+          path: target/release/bundle/nsis/PiLight_*_x64-setup.exe
           if-no-files-found: error
           retention-days: 30

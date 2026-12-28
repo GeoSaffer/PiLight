@@ -414,9 +414,9 @@ nothing is selected, except objects on locked and hidden layers.
 
 ### Optimize Nodes
 
-**Tools ▸ Optimize Nodes…** draws the selected shapes with as few nodes as possible, without changing how they look. That helps
-with traced pictures and with files from other programs that come with thousands of nodes. It's also in the right-click menu and on
-the Arrange toolbar.
+**Optimize Nodes…** draws the selected shapes with as few nodes as possible, without changing how they look. That helps
+with traced pictures and with files from other programs that come with thousands of nodes. It's with the **Edit nodes** tools on the left
+(press the small corner of the button), and in the right-click menu while you edit nodes.
 
 - The window shows the new outline and its nodes, and how many it saves. Nothing changes until you press **Optimize**, and one
   Undo brings the old outline back.

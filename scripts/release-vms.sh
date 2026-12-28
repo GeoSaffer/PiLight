@@ -14,11 +14,10 @@ cd "$(dirname "$0")/.."
 version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
 tag="v$version"
 exe="PiLight_${version}_x64-setup.exe"
-zip="PiLight_${version}_x64-setup.zip" # what the website offers: Edge holds back an unsigned .exe (the .exe stays for PiLight's own updater)
 deb="PiLight_${version}_amd64.deb"
 app="PiLight_${version}_amd64.AppImage"
 public=stevemakeseverything/PiLight-site
-files=("dist-win/$exe" "dist-win/$zip" "dist-linux/$deb" "dist-linux/$app")
+files=("dist-win/$exe" "dist-linux/$deb" "dist-linux/$app")
 gh release view "$tag" >/dev/null || { echo "$tag isn't released yet: npm run release first."; exit 1; }
 
 if [[ "${1:-}" != --check ]]; then
@@ -28,8 +27,6 @@ if [[ "${1:-}" != --check ]]; then
   scp -q "pilight-win:PiLight/target/release/bundle/nsis/$exe" dist-win/
   scp -q "pilight-linux:PiLight/target/release/bundle/deb/$deb" "pilight-linux:PiLight/target/release/bundle/appimage/$app" dist-linux/
   chmod 644 "dist-win/$exe" "dist-linux/$deb"
-  rm -f "dist-win/$zip"
-  zip -q -X -j "dist-win/$zip" "dist-win/$exe"
   chmod 755 "dist-linux/$app"
   gh release upload "$tag" "${files[@]}"
 fi

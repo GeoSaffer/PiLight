@@ -108,6 +108,7 @@ On Windows and Linux, **Preferences…** and **Device Settings…** are in the *
 | {{tools.boxMaker}} Box Maker (finger joints)… | ⇧⌘B | Ctrl+Shift+B |
 | {{tools.artLibrary}} Art Library… | ⇧⌘A | Ctrl+Shift+A |
 | {{tools.library}} Material Library… | ⇧⌘L | Ctrl+Shift+L |
+| {{tools.plugins}} Plugins… | ⌥⇧⌘P | Ctrl+Alt+Shift+P |
 
 ## View
 

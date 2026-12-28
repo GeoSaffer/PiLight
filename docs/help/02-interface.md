@@ -32,8 +32,8 @@ Out of the box there are two rows of toolbars:
   {{edit.delete}} Delete.
 - **Settings:** {{laser.connect}} **Connect** (highlighted while a laser is connected; click it again to disconnect),
   {{app.prefs}} **Preferences…**, {{app.settings}} **Device Settings…** (work area, origin, power and speed
-  limits), {{tools.calibrate}} **Calibrate Laser…** (only while a laser is connected) and
-  {{tools.materialTest}} **Material Test…**.
+  limits), {{tools.calibrate}} **Calibrate Laser…** (only while a laser is connected), {{tools.materialTest}} **Material Test…** and
+  {{tools.plugins}} **Plugins…** (see [Plugins](14-plugins.md); an orange dot means that one has an update).
 - **Design / Preview:** switch between {{view.design}} drawing your design and {{view.gcode}} previewing the job (see
   [Design and Preview](#design-and-preview)).
 - **Shape Tools:** combine and clean up shapes: {{tools.union}} Weld, {{tools.subtract}} Subtract, {{tools.intersect}} Intersect,
@@ -232,7 +232,7 @@ Rulers, other fields and readouts all follow your choice. Your designs themselve
 
 ## Language
 
-PiLight speaks English, Čeština, Deutsch, Español, Français, Italiano, Русский, Українська and 简体中文. To choose, use the **🌐** menu at the right end of
+PiLight speaks English, Čeština, Deutsch, Español, Français, Italiano, Suomi, Svenska, Русский, Українська, עברית and 简体中文. To choose, use the **🌐** menu at the right end of
 the menu bar. It's a globe, so you can find it even if you can't read the menus yet.
 
 - **Match the system** (the first choice) uses your computer's language when PiLight has it, and English when it

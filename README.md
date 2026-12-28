@@ -41,6 +41,8 @@ core in a native desktop app (Tauri 2).
 - **Yours to arrange.** Themes with a built-in color editor, toolbars and panels you can drag where you like, and
   in-app updates.
 - **Linux too.** PiLight runs on macOS, Windows and Linux.
+- **Plugins.** Add features from **Tools ▸ Plugins…**. Each plugin in PiLight's registry is checked before it's listed, says what it can
+  see and change, and can't start your laser.
 - **Free and open source.**
 
 ## How can I help?
@@ -57,6 +59,41 @@ core in a native desktop app (Tauri 2).
 - **We're a Community** This is a community project, so if you're a developer, or tester and want to help, reach out.  This can't be successful as a one-person show.
 
 ## What's new
+
+### 1.3.0
+
+- **Plugins are here:** add new tools from **Tools ▸ Plugins…**. The first three are free: **Jigsaw Maker**, **Voronoi Panel** and, on a Mac,
+  **Background Remover**. Each plugin is checked before it's listed, shows what it can do before you install it, and can't start your laser.
+- **Ask PiLight:** type what you want into the toolbar and an AI service of your own, such as Claude, OpenAI or Ollama, does it on
+  your design. It's off until you connect a service in Preferences, and it can't start the laser.
+- **Curved boxes and a 3D view:** Box Maker can make boxes with rounded corners, shows the box in 3D, and marks each part with the
+  names of its neighbors so you know what goes where. The curved boxes come from [LaserDog](https://github.com/VileDog/LaserDog) by VileDog.
+  Thank you!
+- **Five more languages:** Hebrew, laid out from right to left, Čeština, Українська, Svenska and Suomi, which makes twelve with English. The Hebrew is by ELI7F, and much
+  of the Czech and Ukrainian by VileDog.
+- **Stretch and skew:** drag a side handle to change only the width or height, or skew text, shapes and pictures.
+- **LightBurn text stays text:** you can still edit it after opening the project.
+- **Focus and Z buttons:** a **Focus** button for lasers with a known auto focus, and Z up and down for Ruida and some galvo lasers.
+  Each galvo lens can have its own focus distance.
+- **Ruida lasers:** minimum power for corners, two laser tubes, and framing that goes straight to the first corner and back.
+- **A safer reconnect:** if the connection to a G-code laser drops during a job, PiLight turns the beam off as soon as it connects
+  again, and always before homing. The computer also stays awake during a job.
+- **Frame speed and smoke extraction:** in Device Settings, choose how fast the laser frames, and which side the smoke goes to. Fills
+  and pictures are then engraved toward that side.
+- **Better time estimates:** they now count the slowing down at corners.
+- **Camera over a large bed:** the squares for aligning it can cover the whole work area, which corrects more of the lens's bend.
+- **Paste where you point:** copies land at the mouse pointer, also on another page or tab.
+- **More lasers:** the Carverall A1 Pro is new. The Sculpfun V12 with the 200 mm bed, Creality CR-Laser Falcon and Wainlux X2 are
+  marked as working.
+- **Also:** a Connect button in the toolbar, calibration tests on the Virtual Laser, easier editing of a text's path, and **Credits** in
+  the About window. A work area you type yourself is no longer replaced by the laser's. **Optimize Nodes** is now with the node tools.
+
+If you install a plugin, PiLight looks for plugin updates when it starts. The [privacy page](https://pilight.app/privacy.html) says what
+that sends and how to turn it off.
+
+Not tried on a real machine yet: the three plugins, Ask PiLight with every service, curved boxes, the Focus and Z buttons, the Ruida changes, the
+safer reconnect, frame speed, smoke extraction, Split overlap for rotaries, the new time estimates, skewed designs, the work area change and
+the camera change. If you have a Ruida laser with two tubes, please tell us how it goes. Stay at the machine, and start with a small job at low power.
 
 ### 1.2.0
 
@@ -984,9 +1021,8 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
 - JCZ: send the layer's Q-pulse; check speed scaling. Full galvo settings (I/O ports, fiber extras) need recordings
   from a fiber laser.
 - Bambu Lab R1 progress lines; the R1 stays file-only (its live connection needs Bambu's signing keys).
-- Manufacturers already ship settings and default macros for their lasers in device files. Their own code goes into
-  PiLight's built-in drivers; separate plug-ins are parked out of the app, for a separate *PiLight for Developers*
-  if a manufacturer asks (docs/PLUGINS.md §6.0).
+- Manufacturers already ship settings and default macros for their lasers in device files. Code for a new kind of
+  controller goes into PiLight's built-in drivers (docs/PLUGINS.md). Plugins add features, but can't drive a laser.
 
 **Galvo calibration**
 
@@ -1071,5 +1107,10 @@ cargo test --workspace
 
 PiLight is open source. You can use it under the [MIT License](LICENSE-MIT) or the
 [Apache License 2.0](LICENSE-APACHE), whichever you prefer.
+
+**What isn't in this repository:** the official PiLight downloads also contain a small part that isn't open source. It fetches
+plugins from PiLight's registry, opens them, and shows them that they're running in the official PiLight. That part, the registry
+and its plugins aren't covered by the licenses above. Everything else is here, including all the code that runs plugins. PiLight
+built from this source works fully without that part, but it can't use plugins from the registry.
 
 Unless you say otherwise, anything you contribute to PiLight is licensed the same way.
