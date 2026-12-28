@@ -491,6 +491,38 @@ export function useStore<T>(sel: (s: AppState) => T): T {
   return useSyncExternalStore(subscribe, () => sel(state));
 }
 
+/** Whether the user is mid-drag on the canvas: background work like auto-generating the job estimate waits until
+ *  the pointer is released so IPC serialization never causes a mid-drag hitch. */
+let canvasInteracting = false;
+const interactSubs = new Set<(on: boolean) => void>();
+export const isCanvasInteracting = () => canvasInteracting;
+export function setCanvasInteracting(on: boolean) {
+  if (canvasInteracting === on) return;
+  canvasInteracting = on;
+  interactSubs.forEach((f) => f(on));
+}
+export function onCanvasInteracting(f: (on: boolean) => void) {
+  interactSubs.add(f);
+  return () => { interactSubs.delete(f); };
+}
+
+/** Live (dx, dy) mm offset of an active canvas move-drag before pointerup commits it to `doc`.
+ *  Subscribed to only by Position & Size so X / Y follow the drag without re-rendering the whole app. */
+let dragOffset: { dx: number; dy: number } | null = null;
+const dragOffsetSubs = new Set<() => void>();
+export function setDragOffset(off: { dx: number; dy: number } | null) {
+  if (dragOffset === off) return;
+  if (dragOffset && off && dragOffset.dx === off.dx && dragOffset.dy === off.dy) return;
+  dragOffset = off;
+  dragOffsetSubs.forEach((f) => f());
+}
+export function useDragOffset(): { dx: number; dy: number } | null {
+  return useSyncExternalStore(
+    (cb) => { dragOffsetSubs.add(cb); return () => { dragOffsetSubs.delete(cb); }; },
+    () => dragOffset,
+  );
+}
+
 // ---------------------------------------------------------------- history
 
 const undoStack: Doc[] = [];

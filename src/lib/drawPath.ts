@@ -6,8 +6,74 @@ import type { BBox, Path } from "./types";
 /** The outline of `paths`, to draw shifted by dx, dy (mm). */
 export interface Drawn { path: Path2D; dx: number; dy: number }
 
+/** Cached rasterized image of a heavy vector object (e.g. a multi-line paragraph or detailed trace), in mm. */
+export interface DrawnBitmap {
+  canvas: HTMLCanvasElement;
+  /** top-left of the bitmap in design mm (already including `dx`/`dy` from `movedFrom`) */
+  x: number;
+  y: number;
+  /** size of the bitmap in design mm */
+  w: number;
+  h: number;
+}
+
+export interface BitmapStyle {
+  scale: number;
+  dpr: number;
+  color: string;
+  fill: boolean;
+  dashed: boolean;
+  selected: boolean;
+  accent: string;
+  baseAlpha: number;
+  selAlpha: number;
+  /** During active drag/pan, allow clamping large zoomed bitmaps so dragging stays smooth. */
+  allowClamped: boolean;
+}
+
+/** Above this many points, rasterize once per zoom/style so hovering, panning and dragging don't re-stroke/re-fill
+ *  tens of thousands of segments on CPU every frame (especially WebKitGTK/Cairo on Linux). */
+const HEAVY_POINTS = 1200;
+const MAX_CACHE_PX = 2048;
+
 const made = new WeakMap<Path[], Path2D>();
 const came = new WeakMap<Path[], { base: Path[]; dx: number; dy: number }>();
+const counts = new WeakMap<Path[], number>();
+const rawBoxes = new WeakMap<Path[], BBox | null>();
+type BitmapEntry = { key: string; style: string; canvas: HTMLCanvasElement; pad: number; k: number; box: BBox };
+const bitmapsFilled = new WeakMap<Path[], BitmapEntry>();
+const bitmapsFilledSel = new WeakMap<Path[], BitmapEntry>();
+const bitmapsOutline = new WeakMap<Path[], BitmapEntry>();
+const bitmapsOutlineSel = new WeakMap<Path[], BitmapEntry>();
+
+/** Total vertex count of `paths`, cached on its base array. */
+export function pointCount(paths: Path[]): number {
+  const { base } = baseOf(paths);
+  let n = counts.get(base);
+  if (n == null) {
+    n = 0;
+    for (const p of base) n += p.pts.length;
+    counts.set(base, n);
+  }
+  return n;
+}
+
+function baseBoxOf(base: Path[]): BBox | null {
+  let b = rawBoxes.get(base);
+  if (b !== undefined) return b;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of base) {
+    for (const q of p.pts) {
+      if (q.x < minX) minX = q.x;
+      if (q.y < minY) minY = q.y;
+      if (q.x > maxX) maxX = q.x;
+      if (q.y > maxY) maxY = q.y;
+    }
+  }
+  b = isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+  rawBoxes.set(base, b);
+  return b;
+}
 
 /** `now` is `was`, moved by dx, dy. */
 export function movedFrom(now: Path[], was: Path[], dx: number, dy: number) {
@@ -24,6 +90,95 @@ export function drawnPath(paths: Path[]): Drawn {
   let path = made.get(base);
   if (!path) made.set(base, (path = build(base)));
   return { path, dx, dy };
+}
+
+/** Rasterize a heavy vector object (fill, optional selection glow, and outline) once into an offscreen canvas so
+ *  subsequent frames only blit a bitmap. Returns null for light objects or when zoomed past the cache limit while idle. */
+export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null {
+  if (typeof document === "undefined" || pointCount(paths) < HEAVY_POINTS) return null;
+  const { base, dx, dy } = baseOf(paths);
+  const box = baseBoxOf(base);
+  if (!box) return null;
+  const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
+  if (!(bw > 0 || bh > 0)) return null;
+  const pxScale = st.dpr * st.scale;
+  const pad = Math.ceil(6 * st.dpr);
+  const maxSpan = MAX_CACHE_PX - 2 * pad;
+  const rawW = bw * pxScale, rawH = bh * pxScale;
+  if (!st.allowClamped && (rawW > maxSpan || rawH > maxSpan)) return null;
+  const k = Math.min(pxScale, maxSpan / Math.max(bw, bh, 1e-6));
+  if (!(k > 0)) return null;
+  const cw = Math.max(1, Math.ceil(bw * k + 2 * pad));
+  const ch = Math.max(1, Math.ceil(bh * k + 2 * pad));
+  const plainStyle = `${st.dpr}|${st.color}|${st.fill ? 1 : 0}|${st.dashed ? 1 : 0}|${st.baseAlpha.toFixed(2)}`;
+  const selStyle = `${plainStyle}|${st.accent}|${st.selAlpha.toFixed(2)}`;
+  const kTag = Math.round(k * 100);
+  const plainKey = `${kTag}|${plainStyle}`;
+  const selKey = `${kTag}|${selStyle}`;
+  const plainCache = st.fill ? bitmapsFilled : bitmapsOutline;
+  const selCache = st.fill ? bitmapsFilledSel : bitmapsOutlineSel;
+  const wrap = (e: BitmapEntry): DrawnBitmap => {
+    const mmPerPx = 1 / e.k;
+    return {
+      canvas: e.canvas,
+      x: e.box.minX + dx - e.pad * mmPerPx,
+      y: e.box.minY + dy - e.pad * mmPerPx,
+      w: e.canvas.width * mmPerPx,
+      h: e.canvas.height * mmPerPx,
+    };
+  };
+  const nearScale = (e: BitmapEntry) => e.k >= k * 0.5 && e.k <= k * 2;
+  if (st.allowClamped) {
+    if (st.selected) {
+      const se = selCache.get(base);
+      if (se && se.style === selStyle && (se.key === selKey || nearScale(se))) return wrap(se);
+    }
+    // During active drag/pan, reuse an already-cached unselected bitmap instead of stalling frame 0
+    // to rasterize the expensive rounded selection glow across tens of thousands of vertices.
+    const pe = plainCache.get(base);
+    if (pe && pe.style === plainStyle && (pe.key === plainKey || nearScale(pe))) return wrap(pe);
+  }
+  const drawSel = st.selected && !st.allowClamped;
+  const cache = drawSel ? selCache : plainCache;
+  const style = drawSel ? selStyle : plainStyle;
+  const key = drawSel ? selKey : plainKey;
+  let entry = cache.get(base);
+  if (!entry || entry.key !== key) {
+    const canvas = entry?.canvas ?? document.createElement("canvas");
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    const octx = canvas.getContext("2d");
+    if (!octx) return null;
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, cw, ch);
+    let path = made.get(base);
+    if (!path) made.set(base, (path = build(base)));
+    octx.setTransform(k, 0, 0, k, pad - box.minX * k, pad - box.minY * k);
+    const lineScale = k / st.dpr;
+    if (st.fill) {
+      octx.globalAlpha = st.baseAlpha;
+      octx.fillStyle = st.color + "55";
+      octx.fill(path, "evenodd");
+    }
+    if (drawSel) {
+      octx.globalAlpha = 0.4;
+      octx.lineJoin = "round";
+      octx.strokeStyle = st.accent;
+      octx.lineWidth = 5 / lineScale;
+      octx.stroke(path);
+      octx.lineJoin = "miter";
+    }
+    octx.globalAlpha = drawSel ? st.selAlpha : st.baseAlpha;
+    octx.strokeStyle = st.color;
+    octx.lineWidth = 1.25 / lineScale;
+    if (st.dashed) octx.setLineDash([5 / lineScale, 4 / lineScale]);
+    octx.stroke(path);
+    entry = { key, style, canvas, pad, k, box };
+    cache.set(base, entry);
+  }
+  return wrap(entry);
 }
 
 function one(p: Path): Path2D {

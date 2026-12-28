@@ -31,7 +31,7 @@ export function measureText(a: Pt, b: Pt, u: Units) {
   const deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
   return `${f(Math.hypot(dx, dy))} ${u} · Δx ${f(Math.abs(dx))} Δy ${f(Math.abs(dy))} · ${deg.toFixed(1)}°`;
 }
-import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
+import { addItems, commit, getState, inBurnOrder, packedPiece, packedPreview, packedSheets, pickable, shown, isNodeTool, layerFor, newId, preview, pushHistory, setCanvasInteracting, setDragOffset, setState, toast as toastMsg, useStore, type Tool } from "../lib/store";
 import { headOnDesign, jobOrigin } from "../lib/frame";
 import { placeOf, useDock } from "../lib/dock";
 import { marksOf, runFor } from "../lib/printCut";
@@ -39,7 +39,7 @@ import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
-import { drawnPath, drawnTogether, fillsTogether, movedFrom, type Drawn } from "../lib/drawPath";
+import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, pointCount, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { useLengthUnit } from "./fields";
@@ -58,7 +58,7 @@ import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeTy
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
-  | { kind: "move"; start: Pt; before: Doc; ids: string[]; moved: boolean; pick?: string[] }
+  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[]; snap?: { xs: SnapLines["x"]; ys: SnapLines["y"] } }
   | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
@@ -87,7 +87,7 @@ const CORNER_GAP = 15;
 const CUT_RED = "#ff3b30";
 export function DesignCanvas() {
   usePrefs(); // redraw when the grid preference changes
-  useThemeSeq(); // …and when the theme changes
+  const themeSeq = useThemeSeq(); // …and when the theme changes
   const ref = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const doc = useStore((s) => s.doc);
@@ -121,6 +121,13 @@ export function DesignCanvas() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cursor, setCursor] = useState<Pt | null>(null);
   const drag = useRef<Drag | null>(null);
+  const dragRaf = useRef<number | null>(null);
+  const pendingMove = useRef<{ cursor: Pt; pan?: { ox: number; oy: number } } | null>(null);
+  const cancelDragRaf = () => {
+    if (dragRaf.current != null) { cancelAnimationFrame(dragRaf.current); dragRaf.current = null; }
+    pendingMove.current = null;
+  };
+  useEffect(() => () => { cancelDragRaf(); setCanvasInteracting(false); setDragOffset(null); }, []);
   const [, force] = useState(0);
   const polyline = useRef<Pt[]>([]);
   // the last measurement stays on screen until Esc, another measurement, or another tool
@@ -153,7 +160,7 @@ export function DesignCanvas() {
       force((n) => n + 1);
     };
     const key = (e: KeyboardEvent) => { ctrlDown.current = e.ctrlKey; mods(e.altKey, e.shiftKey); };
-    const off = () => { ctrlDown.current = false; mods(false, false); };
+    const off = () => { ctrlDown.current = false; setCanvasInteracting(false); setDragOffset(null); mods(false, false); };
     window.addEventListener("keydown", key, true);
     window.addEventListener("keyup", key, true);
     window.addEventListener("blur", off);
@@ -177,6 +184,31 @@ export function DesignCanvas() {
   // (a swipe is known by its first point: Shift makes a new line from it at every step)
   const wipe = wiped.current && swipes.some((s) => s[0] === wiped.current!.pts[0]) ? wiped.current : null;
   const drawn = wipe ? { ...doc, items: wipe.items } : packed ? { ...doc, items: doc.items.filter((i) => !waiting?.has(i.id)).map((i) => packed.get(i.id) ?? i) } : doc;
+  const col = useMemo(() => {
+    const css = getComputedStyle(document.documentElement);
+    const cache = new Map<string, string>();
+    return (n: string) => {
+      let v = cache.get(n);
+      if (v === undefined) { v = css.getPropertyValue(n).trim(); cache.set(n, v); }
+      return v;
+    };
+  }, [themeSeq]);
+  const layers = useMemo(() => new Map(doc.layers.map((l) => [l.id, l])), [doc.layers]);
+  const textPaths = useMemo(() => shownPaths(doc), [doc]);
+  const ordered = useMemo(() => inBurnOrder(drawn), [drawn]);
+  const together = useMemo(
+    () =>
+      fillsTogether(
+        ordered.filter((it): it is VectorItem => {
+          const l = layers.get(it.layerId);
+          return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
+        }),
+        itemBox,
+      ),
+    [ordered, layers, textPaths],
+  );
+  const grouped = useMemo(() => groupedIds(sel.length ? doc.items : [], inGroup), [sel.length ? doc.items : null, inGroup]);
+  useEffect(() => { pruneLooks(new Set(doc.items.map((i) => i.id))); }, [doc.items]);
   const camShow = useStore((s) => s.cameraOverlay);
   const camOpacity = useStore((s) => s.cameraOpacity);
   useStore((s) => s.cameraFrameSeq);
@@ -375,8 +407,6 @@ export function DesignCanvas() {
       c.height = ch;
     } else ctx.reset();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const css = getComputedStyle(document.documentElement);
-    const col = (n: string) => css.getPropertyValue(n).trim();
     ctx.fillStyle = col("--canvas-bg");
     ctx.fillRect(0, 0, size.w, size.h);
 
@@ -524,12 +554,15 @@ export function DesignCanvas() {
     // items (the ones a Weld / Subtract / … preview replaces fade back)
     const bp = boolPreview && boolPreview.ids.every((id) => sel.includes(id)) ? boolPreview : null;
     const fading = new Set(bp && !bp.keep ? bp.ids : []);
-    const layers = new Map(doc.layers.map((l) => [l.id, l]));
-    pruneLooks(new Set(doc.items.map((i) => i.id)));
-    const textPaths = shownPaths(doc);
+    const moving = drag.current?.kind === "move" && drag.current.moved ? drag.current : null;
+    const movingIds = moving ? new Set(moving.ids) : null;
+    const shiftOf = (id: string): [number, number] => (movingIds?.has(id) ? [moving!.dx, moving!.dy] : [0, 0]);
+    const dragging = drag.current?.kind === "move" || drag.current?.kind === "pan";
+    const accent = col("--accent");
+    const chosen = sel.length && !nodeTool ? new Set(sel) : null;
     /** draw with the object's outline (in mm): widths and dashes in `f` are divided by `s` to come out in pixels */
-    const inMm = (d: Drawn, f: (p: Path2D) => void) => {
-      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.ox + d.dx * s), dpr * (view.oy + d.dy * s));
+    const inMm = (d: Drawn, f: (p: Path2D) => void, mdx = 0, mdy = 0) => {
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (view.ox + (d.dx + mdx) * s), dpr * (view.oy + (d.dy + mdy) * s));
       f(d.path);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.setLineDash([]);
@@ -537,19 +570,24 @@ export function DesignCanvas() {
     };
     /** words on a tool layer are notes to read: solid letters, and not faded with its output off */
     const isNote = (l: Layer | undefined, it: Item) => l?.mode === "tool" && it.kind === "vector" && !!it.text;
-    const outline = (l: Layer | undefined, it: VectorItem) => inMm(drawnPath(it.paths), (p) => {
-      if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
-      ctx.strokeStyle = l?.color ?? "#888";
-      ctx.lineWidth = 1.25 / s;
-      // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
-      if (l?.mode === "tool" || textPaths.has(it.id)) ctx.setLineDash([5 / s, 4 / s]);
-      ctx.stroke(p);
-    });
-    const ordered = inBurnOrder(drawn);
+    const blitBitmap = (bm: DrawnBitmap, mdx = 0, mdy = 0) => {
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bm.canvas, view.ox + (bm.x + mdx) * s, view.oy + (bm.y + mdy) * s, bm.w * s, bm.h * s);
+    };
+    const outline = (l: Layer | undefined, it: VectorItem) => {
+      const [mdx, mdy] = shiftOf(it.id);
+      inMm(drawnPath(it.paths), (p) => {
+        if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
+        ctx.strokeStyle = l?.color ?? "#888";
+        ctx.lineWidth = 1.25 / s;
+        // what never runs draws dashed, so it reads as a guide: tool layers, and a text's path being edited
+        if (l?.mode === "tool" || textPaths.has(it.id)) ctx.setLineDash([5 / s, 4 / s]);
+        ctx.stroke(p);
+      }, mdx, mdy);
+    };
     const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
     // a picture gets a box only while it's selected (round every picture it's a distraction: the user, 2026-12-22), and
     // not as part of a group, where it looked selected on its own (the user, 2026-12-23): the group's frame has it
-    const grouped = groupedIds(sel.length ? doc.items : [], inGroup);
     const boxed = new Set(sel.filter((id) => !grouped.has(id)));
     // a picture hides what's under it: outlines that burn before one are drawn again over it
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
@@ -558,18 +596,19 @@ export function DesignCanvas() {
       return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
     };
     const faint = (it: Item) => fading.has(it.id) || outside.has(it.id);
-    // a layer's shapes fill as one, as they engrave: with the first of them, so every outline is on top
-    const together = fillsTogether(ordered.filter(fills), itemBox);
     const filled = new Set<string>();
+    const selectedBitmaps = new Map<string, DrawnBitmap>();
     for (const it of ordered) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
-      ctx.globalAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
+      const baseAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
+      ctx.globalAlpha = baseAlpha;
+      const [mdx, mdy] = shiftOf(it.id);
       if (it.kind === "image") {
         const img = imageCache.get(it.imageId)?.el;
-        const c = toPx({ x: it.x + it.w / 2, y: it.y + it.h / 2 });
+        const c = toPx({ x: it.x + mdx + it.w / 2, y: it.y + mdy + it.h / 2 });
         const w = it.w * s, h = it.h * s;
         ctx.save();
         // masked: show only what will be engraved (the mask is in design space, so clip before turning)
@@ -577,7 +616,7 @@ export function DesignCanvas() {
         if (mask.length) {
           ctx.beginPath();
           for (const p of mask) {
-            p.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+            p.pts.forEach((q, i) => { const v = toPx({ x: q.x + mdx, y: q.y + mdy }); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
             ctx.closePath();
           }
           ctx.clip("evenodd");
@@ -610,25 +649,44 @@ export function DesignCanvas() {
         }
         ctx.restore();
       } else {
-        if (fills(it) && !filled.has(it.id)) {
-          const group = together.get(it.id)?.filter((x) => faint(x) === faint(it)) ?? [it];
-          for (const x of group) filled.add(x.id);
-          inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
-            ctx.fillStyle = color + "55";
-            ctx.fill(p, "evenodd");
-          });
+        const isFill = fills(it);
+        const group = isFill ? together.get(it.id)?.filter((x) => faint(x) === faint(it) && (movingIds?.has(x.id) ?? false) === (movingIds?.has(it.id) ?? false)) ?? [it] : [it];
+        const multiGroup = isFill && group.length > 1;
+        const isSel = !!chosen?.has(it.id);
+        const bm = !multiGroup && !isNote(l, it)
+          ? drawnBitmap(it.paths, { scale: s, dpr, color, fill: isFill, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: isSel, accent, baseAlpha, selAlpha: off ? 0.3 : 1, allowClamped: dragging })
+          : null;
+        if (bm) {
+          if (isFill) filled.add(it.id);
+          if (isSel) selectedBitmaps.set(it.id, bm);
+          else blitBitmap(bm, mdx, mdy);
+        } else {
+          if (isFill && !filled.has(it.id)) {
+            for (const x of group) filled.add(x.id);
+            inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
+              ctx.fillStyle = color + "55";
+              ctx.fill(p, "evenodd");
+            }, mdx, mdy);
+          }
+          outline(l, it);
         }
-        outline(l, it);
       }
     }
     for (let i = 0; i < lastImage; i++) {
       const it = ordered[i];
       const l = layers.get(it.layerId);
-      if (it.kind !== "vector" || l?.hidden) continue;
+      if (it.kind !== "vector" || l?.hidden || selectedBitmaps.has(it.id)) continue;
       const b = itemBox(it);
       if (!ordered.some((o, j) => j > i && o.kind === "image" && !layers.get(o.layerId)?.hidden && overlaps(itemBox(o), b))) continue;
-      ctx.globalAlpha = (l && !l.enabled ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
-      outline(l, it);
+      const baseAlpha = (l && !l.enabled && !isNote(l, it) ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
+      const bm = !isNote(l, it) ? drawnBitmap(it.paths, { scale: s, dpr, color: l?.color ?? "#888", fill: false, dashed: l?.mode === "tool" || textPaths.has(it.id), selected: false, accent, baseAlpha, selAlpha: baseAlpha, allowClamped: dragging }) : null;
+      if (bm) {
+        const [mdx, mdy] = shiftOf(it.id);
+        blitBitmap(bm, mdx, mdy);
+      } else {
+        ctx.globalAlpha = baseAlpha;
+        outline(l, it);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -646,24 +704,28 @@ export function DesignCanvas() {
     // each selected object gets a soft accent glow along its outline (its own outline redrawn on top), so it's clear
     // which of several overlapping objects are selected: a small shape inside a selected big one isn't (the user,
     // 2026-12-15). Node editing shows its own handles instead.
-    if (sel.length && !nodeTool) {
-      const chosen = new Set(sel);
-      const accent = col("--accent");
+    if (chosen) {
       ctx.save();
       ctx.lineJoin = "round";
       for (const it of ordered) {
         const l = layers.get(it.layerId);
         if (!chosen.has(it.id) || l?.hidden) continue;
+        const [mdx, mdy] = shiftOf(it.id);
+        const bm = selectedBitmaps.get(it.id);
+        if (bm) {
+          blitBitmap(bm, mdx, mdy);
+          continue;
+        }
         ctx.strokeStyle = accent;
         ctx.globalAlpha = 0.4;
         if (it.kind === "image") {
           if (!boxed.has(it.id)) continue;
           ctx.lineWidth = 5;
           ctx.beginPath();
-          imageCorners(it).map(toPx).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+          imageCorners(it).map((q) => toPx({ x: q.x + mdx, y: q.y + mdy })).forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
           ctx.closePath();
           ctx.stroke();
-        } else inMm(drawnPath(it.paths), (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); });
+        } else inMm(drawnPath(it.paths), (p) => { ctx.lineWidth = 5 / s; ctx.stroke(p); }, mdx, mdy);
         ctx.globalAlpha = l && !l.enabled ? 0.3 : 1;
         if (it.kind === "vector") outline(l, it);
       }
@@ -742,17 +804,19 @@ export function DesignCanvas() {
     // the hidden path of a selected text (pathText.ts)
     const along = selItems.length === 1 && selItems[0].kind === "vector" ? selItems[0].text?.onPath : undefined;
     if (along && along.guide.pts.length > 1) {
+      const [mdx, mdy] = shiftOf(selItems[0].id);
       ctx.strokeStyle = col("--accent");
       ctx.globalAlpha = 0.6;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
-      along.guide.pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+      along.guide.pts.forEach((q, i) => { const v = toPx({ x: q.x + mdx, y: q.y + mdy }); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
       if (along.guide.closed) ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     }
-    const b = unionBox(selItems);
+    const rawB = unionBox(selItems);
+    const b = rawB && moving ? { minX: rawB.minX + moving.dx, minY: rawB.minY + moving.dy, maxX: rawB.maxX + moving.dx, maxY: rawB.maxY + moving.dy } : rawB;
     if (b && !nodeTool) {
       const a = toPx({ x: b.minX, y: b.minY });
       const z = toPx({ x: b.maxX, y: b.maxY });
@@ -775,7 +839,7 @@ export function DesignCanvas() {
     }
     // a dot inside each corner, to drag for that corner's radius
     const turning = drag.current?.kind === "corner" ? drag.current : null;
-    const over = turning ? null : cursor && cornerAt(cursor);
+    const over = turning || drag.current ? null : cursor && cornerAt(cursor);
     for (const c of turning ? [asStyle(turning.corner, turning.cove ?? !!turning.corner.cove)] : roundable()) {
       const v = toPx(handleOf(c, CORNER_GAP / view.scale, turning?.r));
       const on = !!turning || c === over;
@@ -1186,12 +1250,12 @@ export function DesignCanvas() {
     if (tool !== "select" || packed || sel.length !== 1 || getState().textEditId) return [];
     const it = doc.items.find((i) => i.id === sel[0]);
     if (it?.kind !== "vector" || unitOf(it, inGroup) || !pickable(it)) return [];
+    if (!it.shape && pointCount(it.paths) >= 1200) return [];
     const roomy = (c: Corner) => (c.max / c.tanHalf) * view.scale >= 24;
     // being moved: the corners it had before, shifted, instead of finding them again at every step
-    const d = drag.current, was = d?.kind === "move" ? d.before.items.find((i) => i.id === it.id) : undefined;
-    if (was?.kind === "vector" && was !== it) {
-      const a = itemBox(was), b = itemBox(it), dx = b.minX - a.minX, dy = b.minY - a.minY;
-      return cornersOf(was).filter(roomy).map((c) => ({ ...c, at: { x: c.at.x + dx, y: c.at.y + dy } }));
+    const d = drag.current;
+    if (d?.kind === "move" && d.moved && d.ids.includes(it.id)) {
+      return cornersOf(it).filter(roomy).map((c) => ({ ...c, at: { x: c.at.x + d.dx, y: c.at.y + d.dy } }));
     }
     return cornersOf(it).filter(roomy);
   };
@@ -1234,11 +1298,11 @@ export function DesignCanvas() {
     return { xs, ys };
   };
   /** Snap a moving box; returns the adjusted delta and sets guides. */
-  const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean) => {
+  const snapBox = (b: BBox, dx: number, dy: number, exclude: Set<string>, off: boolean, cached?: { xs: SnapLines["x"]; ys: SnapLines["y"] }) => {
     guides.current = [];
     if (off) return { dx, dy };
     const tol = 7 / view.scale;
-    const { xs, ys } = snapTargets(exclude);
+    const { xs, ys } = cached ?? snapTargets(exclude);
     const mx = [b.minX + dx, (b.minX + b.maxX) / 2 + dx, b.maxX + dx];
     const my = [b.minY + dy, (b.minY + b.maxY) / 2 + dy, b.maxY + dy];
     const sx = nearestLine(mx, xs, tol), sy = nearestLine(my, ys, tol);
@@ -1406,6 +1470,14 @@ export function DesignCanvas() {
   const onDown = (e: React.PointerEvent) => {
     if (e.button === 2) return; // right button: the context menu handles it
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      onDownInner(e);
+    } finally {
+      setCanvasInteracting(drag.current !== null);
+    }
+  };
+
+  const onDownInner = (e: React.PointerEvent) => {
     const p = toMm(e);
     if (e.button === 1 || tool === "pan" || spaceDown.current) {
       drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
@@ -1531,12 +1603,13 @@ export function DesignCanvas() {
       if (packed) return;
       // several selected, as after Ungroup: dragging moves them all, a plain click picks the one clicked (issue 85)
       const pick = !e.shiftKey && sel.includes(hit.id) && unit.length < sel.length ? unit : undefined;
-      drag.current = { kind: "move", start: p, before: doc, ids, moved: false, pick };
+      const box = unionBox(doc.items.filter((it) => ids.includes(it.id)));
+      drag.current = { kind: "move", start: p, before: doc, ids, box, dx: 0, dy: 0, moved: false, pick };
     } else {
       // nothing near: inside the current selection's box still drags the selection
       const sb = sel.length && !e.shiftKey && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
       if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
-        drag.current = { kind: "move", start: p, before: doc, ids: sel, moved: false };
+        drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false };
         return;
       }
       drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey };
@@ -1546,19 +1619,55 @@ export function DesignCanvas() {
 
   const onMove = (e: React.PointerEvent) => {
     const p = toMm(e);
-    setCursor(p);
     mouse.current = { clientX: e.clientX, clientY: e.clientY };
     altDown.current = e.altKey;
     shiftDown.current = e.shiftKey;
+    const d = drag.current;
+    if (d?.kind === "move") {
+      let dx = p.x - d.start.x, dy = p.y - d.start.y;
+      if (d.pick && !d.moved && Math.hypot(dx, dy) * view.scale < 4) return; // a click, not a drag
+      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      d.moved = true;
+      if (d.box) {
+        const ids = new Set(d.ids);
+        d.snap ??= snapTargets(ids);
+        ({ dx, dy } = snapBox(d.box, dx, dy, ids, e.altKey, d.snap));
+      }
+      d.dx = dx;
+      d.dy = dy;
+      pendingMove.current = { cursor: p };
+      if (dragRaf.current == null) {
+        dragRaf.current = requestAnimationFrame(() => {
+          dragRaf.current = null;
+          const pm = pendingMove.current;
+          pendingMove.current = null;
+          if (pm) setCursor(pm.cursor);
+          const cur = drag.current;
+          if (cur?.kind === "move" && cur.moved) setDragOffset({ dx: cur.dx, dy: cur.dy });
+          force((n) => n + 1);
+        });
+      }
+      return;
+    }
+    if (d?.kind === "pan") {
+      userZoomed.current = true; // a resize of the panel leaves it where it was moved to
+      pendingMove.current = { cursor: p, pan: { ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy } };
+      if (dragRaf.current == null) {
+        dragRaf.current = requestAnimationFrame(() => {
+          dragRaf.current = null;
+          const pm = pendingMove.current;
+          pendingMove.current = null;
+          if (pm?.pan) setView((v) => ({ ...v, ox: pm.pan!.ox, oy: pm.pan!.oy }));
+        });
+      }
+      return;
+    }
+    setCursor(p);
     if (ownFocus && getState().heightPicking) {
       setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
     }
-    const d = drag.current;
     if (!d) return;
-    if (d.kind === "pan") {
-      userZoomed.current = true; // a resize of the panel leaves it where it was moved to
-      setView((v) => ({ ...v, ox: d.ox + e.clientX - d.sx, oy: d.oy + e.clientY - d.sy }));
-    } else if (d.kind === "guide") {
+    if (d.kind === "guide") {
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
       d.moved = true;
       // off the work area it goes away
@@ -1575,20 +1684,6 @@ export function DesignCanvas() {
         b = { x: a.x + r * Math.cos(ang), y: a.y + r * Math.sin(ang) };
       }
       measure.current = { ...measure.current, b };
-    } else if (d.kind === "move") {
-      let dx = p.x - d.start.x, dy = p.y - d.start.y;
-      if (d.pick && !d.moved && Math.hypot(dx, dy) * view.scale < 4) return; // a click, not a drag
-      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
-      d.moved = true;
-      const ids = new Set(d.ids);
-      const b0 = unionBox(d.before.items.filter((it) => ids.has(it.id)));
-      if (b0) ({ dx, dy } = snapBox(b0, dx, dy, ids, e.altKey));
-      preview({ ...d.before, items: d.before.items.map((it) => {
-        if (!ids.has(it.id)) return it;
-        const to = translate(it, dx, dy);
-        if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, dx, dy);
-        return to;
-      }) });
     } else if (d.kind === "corner") {
       // in whole tenths of a mm (hundredths of an inch), finer with Alt
       const step = (radiusUnits === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
@@ -1679,11 +1774,31 @@ export function DesignCanvas() {
   };
 
   const onUp = () => {
+    const pan = pendingMove.current?.pan;
+    cancelDragRaf();
+    if (pan) setView((v) => ({ ...v, ox: pan.ox, oy: pan.oy }));
     const d = drag.current;
     drag.current = null;
+    setCanvasInteracting(false);
     guides.current = [];
     if (!d) return;
-    if ((d.kind === "move" && d.moved) || (d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    if (d.kind === "move" && d.moved) {
+      const ids = new Set(d.ids);
+      preview({ ...d.before, items: d.before.items.map((it) => {
+        if (!ids.has(it.id)) return it;
+        const to = translate(it, d.dx, d.dy);
+        if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, d.dx, d.dy);
+        return to;
+      }) });
+      setDragOffset(null);
+      pushHistory(d.before);
+    } else {
+      setDragOffset(null);
+      if (d.kind === "move" || d.kind === "pan") {
+        // redraw once idle so full-res outlines / selection glow restore after drag/pan
+        force((n) => n + 1);
+      } else if ((d.kind === "scale" && !!d.way) || (d.kind === "rotate" && d.deg !== 0) || ((d.kind === "nodeMove" || d.kind === "handleMove" || d.kind === "bend" || d.kind === "corner") && d.moved)) pushHistory(d.before);
+    }
     if (d.kind === "move" && !d.moved && d.pick) setState({ selection: d.pick });
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "guide") {
@@ -1874,11 +1989,12 @@ export function DesignCanvas() {
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
-        if (drag.current?.kind === "plugin") { cancelTool(drag.current.tool); drag.current = null; force((n) => n + 1); return; }
+        if (drag.current?.kind === "plugin") { cancelDragRaf(); cancelTool(drag.current.tool); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
+        if (drag.current?.kind === "move") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // a guideline goes back where it was
-        if (drag.current?.kind === "guide") { drag.current = null; guides.current = []; force((n) => n + 1); return; }
+        if (drag.current?.kind === "guide") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
-        if (drag.current?.kind === "erase") { drag.current = null; force((n) => n + 1); return; }
+        if (drag.current?.kind === "erase") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
         if (pen.current.length) { finishPen(false); return; }
         if (getState().heightPicking && !getState().measuring) { setState({ heightPicking: false }); return; }
         if (getState().markPicking) { setState({ markPicking: 0 }); return; }
@@ -1962,6 +2078,7 @@ export function DesignCanvas() {
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
+        onPointerCancel={onUp}
         onPointerLeave={() => { mouse.current = null; setCursor(null); }}
         onDoubleClick={(e) => {
           if (tool === "line") return finishLine(false);
