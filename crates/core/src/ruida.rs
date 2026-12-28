@@ -45,9 +45,15 @@ pub const MEM_CARD: u16 = 0x057E;
 pub const MEM_FILE_COUNT: u16 = 0x0405;
 /// Free/total memory reported before storing a file (`DA 00 04 07`).
 pub const MEM_FILE_FREE: u16 = 0x0407;
-/// Estimated run time (ms) of stored file `index` (1-indexed, verified for 1..=20).
-pub const fn mem_file_time(index: u8) -> u16 {
-    0x0710 + index as u16
+/// Maximum 1-based file index whose estimated run time memory register (`0x0710 + index`) is verified.
+pub const MAX_FILE_TIME_INDEX: u8 = 20;
+/// Estimated run time (ms) of stored file `index` (1-indexed, verified for `1..=20` only).
+pub const fn mem_file_time(index: u8) -> Option<u16> {
+    if index >= 1 && index <= MAX_FILE_TIME_INDEX {
+        Some(0x0710 + index as u16)
+    } else {
+        None
+    }
 }
 /// Auto focus: the controller moves Z to its focus switch, then to the focus height set in it (named in the public lists).
 pub const FOCUS: [u8; 2] = [0xD8, 0x2E];
@@ -252,6 +258,9 @@ mod tests {
         assert_eq!(cmd_file_store("   "), b"\xe8\x02\xe7\x01PILIGHT\x00".to_vec());
         assert_eq!(cmd_file_start(0x0F), [0xE8, 0x03, 0x00, 0x0F]);
         assert_eq!(cmd_file_calc_time(0x14), [0xE8, 0x04, 0x00, 0x14]);
-        assert_eq!(mem_file_time(0x14), 0x0724);
+        assert_eq!(mem_file_time(0), None);
+        assert_eq!(mem_file_time(0x01), Some(0x0711));
+        assert_eq!(mem_file_time(0x14), Some(0x0724));
+        assert_eq!(mem_file_time(21), None);
     }
 }

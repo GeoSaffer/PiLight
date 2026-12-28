@@ -846,9 +846,14 @@ impl<R: Runtime> Session<R> for RuidaSession {
             h.console("error", why.clone());
             return super::emit(h.app, "ruida-files", RuidaFilesMsg { files: None, error: Some(why) });
         }
-        if index == 0 {
+        let Some(time_addr) = ruida::mem_file_time(index) else {
+            if index > ruida::MAX_FILE_TIME_INDEX {
+                let msg = format!("Estimated run time is only available for files #1–#{}.", ruida::MAX_FILE_TIME_INDEX);
+                h.console("info", msg);
+                self.emit_files(h);
+            }
             return;
-        }
+        };
         self.link.hush();
         if let Err(e) = self.link.order(&ruida::cmd_file_calc_time(index)) {
             let msg = format!("Couldn't calculate time: {}.", e.text());
@@ -860,7 +865,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
         let mut ms = 0i64;
         for wait_ms in [500u64, 1000] {
             std::thread::sleep(Duration::from_millis(wait_ms));
-            if let Ok(v) = self.link.get(ruida::mem_file_time(index)) {
+            if let Ok(v) = self.link.get(time_addr) {
                 ms = v;
                 if v > 0 {
                     break;
@@ -888,7 +893,10 @@ impl<R: Runtime> Session<R> for RuidaSession {
                 return;
             }
         };
-        let est_s = self.link.get(ruida::mem_file_time(index)).ok().filter(|&v| v > 0).map_or(0.0, |v| v as f64 / 1000.0);
+        let est_s = ruida::mem_file_time(index)
+            .and_then(|addr| self.link.get(addr).ok())
+            .filter(|&v| v > 0)
+            .map_or(0.0, |v| v as f64 / 1000.0);
         self.link.hush();
         if let Err(e) = self.link.order(&ruida::cmd_file_start(index)) {
             return h.alert(format!("Couldn't start {name}: {}.", e.text()));
@@ -1087,6 +1095,7 @@ impl RuidaSession {
         self.m = m;
         // Custom name (Send with a name), or a unique PLXXXXXX name (Start in panel mode, or Send with an empty field)
         let explicit = store_name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(ruida::sanitize_file_name);
+        let mut replace_before: Option<(String, Vec<(u8, String)>)> = None;
         let name = match explicit {
             Some(target) => {
                 // Ruida stores a duplicate if a file with the same name already exists: check first
@@ -1098,30 +1107,16 @@ impl RuidaSession {
                         return Next::Go;
                     }
                 };
-                let matches: Vec<u8> = existing.into_iter().filter(|(_, n)| n.trim().eq_ignore_ascii_case(&target)).map(|(i, _)| i).collect();
-                if !matches.is_empty() {
+                let has_match = existing.iter().any(|(_, n)| n.trim().eq_ignore_ascii_case(&target));
+                if has_match {
                     if !overwrite {
                         super::emit(h.app, "ruida-store", RuidaStoreMsg { state: "exists", name: target });
                         upload_event(h.app, "failed", 0);
                         return Next::Go;
                     }
-                    // Delete matching entries from highest index down before uploading the replacement
-                    for idx in matches.into_iter().rev() {
-                        if let Err(msg) = self.verify_file_name(idx, &target) {
-                            upload_event(h.app, "failed", 0);
-                            h.alert(msg);
-                            return Next::Go;
-                        }
-                        self.link.hush();
-                        if let Err(e) = self.link.order(&ruida::cmd_file_delete(idx)) {
-                            upload_event(h.app, "failed", 0);
-                            h.alert(format!("Couldn't replace existing “{target}” (#{idx}): {}.", e.text()));
-                            return Next::Go;
-                        }
-                        self.heard = Instant::now();
-                    }
-                    h.console("info", format!("Replacing existing “{target}” on the laser…"));
-                    std::thread::sleep(Duration::from_millis(350));
+                    // Keep the old copy intact until the replacement finishes uploading safely
+                    replace_before = Some((target.clone(), existing));
+                    h.console("info", format!("Uploading replacement for “{target}”…"));
                 }
                 target
             }
@@ -1150,6 +1145,38 @@ impl RuidaSession {
         let mut quit = false;
         let sent = self.upload(h, &file, runs, &mut quit);
         if sent == Ok(true) && !runs {
+            if let Some((target, before_files)) = replace_before {
+                // Only remove the old copy now that the new file arrived intact
+                std::thread::sleep(Duration::from_millis(350));
+                match self.read_file_names() {
+                    Ok(after_files) => match old_indices_after_store(&before_files, &after_files, &target) {
+                        Some(old_indices) if !old_indices.is_empty() => {
+                            let mut ok_all = true;
+                            for idx in old_indices.into_iter().rev() {
+                                if let Err(msg) = self.verify_file_name(idx, &target) {
+                                    h.console("error", format!("Uploaded new “{target}”, but couldn't remove previous copy: {msg}"));
+                                    ok_all = false;
+                                    break;
+                                }
+                                self.link.hush();
+                                if let Err(e) = self.link.order(&ruida::cmd_file_delete(idx)) {
+                                    h.console("error", format!("Uploaded new “{target}”, but couldn't remove previous copy (#{idx}): {}.", e.text()));
+                                    ok_all = false;
+                                    break;
+                                }
+                                self.heard = Instant::now();
+                            }
+                            if ok_all {
+                                h.console("info", format!("Replaced previous “{target}” on the laser."));
+                                std::thread::sleep(Duration::from_millis(350));
+                            }
+                        }
+                        Some(_) => {}
+                        None => h.console("error", format!("Uploaded new “{target}”, but the file list changed unexpectedly; check Files to remove any old copy.")),
+                    },
+                    Err(e) => h.console("error", format!("Uploaded new “{target}”, but couldn't re-read files to remove the old copy: {}.", e.text())),
+                }
+            }
             super::emit(h.app, "ruida-store", RuidaStoreMsg { state: "stored", name: name.clone() });
         }
         upload_event(h.app, if sent == Ok(true) { "done" } else { "failed" }, 0);
@@ -1181,7 +1208,10 @@ impl RuidaSession {
         let mut files = Vec::with_capacity(n as usize);
         for index in 1..=n {
             let name = self.link.get_file_name(index)?;
-            let time_ms = self.link.get(ruida::mem_file_time(index)).unwrap_or(0).max(0) as u64;
+            let time_ms = ruida::mem_file_time(index)
+                .and_then(|addr| self.link.get(addr).ok())
+                .unwrap_or(0)
+                .max(0) as u64;
             files.push(RuidaFile { index, name, time_ms });
         }
         self.heard = Instant::now();
@@ -1272,6 +1302,41 @@ impl RuidaSession {
         }
         Next::Quit
     }
+}
+
+/// Given the controller's `(index, name)` list immediately before and after storing a replacement
+/// for `target`, return the 1-based indices in `after` of the previous copies to delete (excluding
+/// the newly stored file). Returns `None` if the list changed unexpectedly so we never delete the wrong file.
+fn old_indices_after_store(before: &[(u8, String)], after: &[(u8, String)], target: &str) -> Option<Vec<u8>> {
+    let norm = |s: &str| s.trim().to_ascii_uppercase();
+    let tgt = norm(target);
+    let b: Vec<String> = before.iter().map(|(_, n)| norm(n)).collect();
+    let a: Vec<String> = after.iter().map(|(_, n)| norm(n)).collect();
+    let old_matches: Vec<u8> = before.iter().filter(|(_, n)| norm(n) == tgt).map(|(i, _)| *i).collect();
+    if old_matches.is_empty() {
+        return Some(Vec::new());
+    }
+    if a.len() == b.len() && a == b {
+        return Some(Vec::new());
+    }
+    if a.len() != b.len() + 1 {
+        return None;
+    }
+    // Appended at the end (standard Ruida behavior): old indices are unchanged
+    if a[..b.len()] == b[..] && a.last().map(String::as_str) == Some(tgt.as_str()) {
+        return Some(old_matches);
+    }
+    // Prepended at index 1: every old entry shifted by +1
+    if a[1..] == b[..] && a.first().map(String::as_str) == Some(tgt.as_str()) {
+        return Some(old_matches.into_iter().map(|i| i + 1).collect());
+    }
+    // Inserted at a middle position `p` (1-based `p + 1`)
+    let p = b.iter().zip(a.iter()).take_while(|(x, y)| x == y).count();
+    if p < a.len() && a[p] == tgt && a[p + 1..] == b[p..] {
+        let new_idx = (p + 1) as u8;
+        return Some(old_matches.into_iter().map(|i| if i >= new_idx { i + 1 } else { i }).collect());
+    }
+    None
 }
 
 #[cfg(test)]

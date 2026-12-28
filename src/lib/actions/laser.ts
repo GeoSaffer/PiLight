@@ -404,9 +404,16 @@ const ROTARY_REFUSED = t("PiLight can't turn a rotary on this connection yet, an
 /** What a series repeats: the same laser, connection and page (`SeriesState.key`). */
 export const seriesKey = (s = getState()) => `${s.session}|${s.machine?.id ?? ""}|${s.pageId}`;
 
+/** Pending Ruida named-send waiters, keyed by session so a disconnect never leaves `starting` stuck. */
+const sendWaiters = new Set<(session: number) => void>();
+const abortSendsFor = (session: number) => {
+  for (const fn of [...sendWaiters]) fn(session);
+};
+
 /** A connection closed, however it did: nothing here runs any more, so nothing may start from it by itself. */
 export function connectionClosed() {
   const s = getState();
+  abortSendsFor(s.session);
   // not after Disconnect (already off): the laser went away by itself
   if (s.connected) {
     toast(t("The connection to {name} was lost.", { name: s.machine?.name ?? t("the laser") }), "error");
@@ -436,6 +443,7 @@ export async function disconnectLaser(): Promise<boolean> {
     if (!go) return false;
   }
   cancelStart();
+  abortSendsFor(s.session);
   await api.disconnect(s.session);
   setState({ connected: false, ...realLink(s), status: null });
   return true;
@@ -573,27 +581,53 @@ export async function storeRuidaJob(name: string): Promise<boolean> {
       const sendOnce = async (targetName: string, overwrite: boolean): Promise<{ state: "stored" | "exists" | "failed"; name: string }> => {
         setState({ upload: { state: "preparing", since: Date.now() } });
         let storeMsg: { state: "stored" | "exists"; name: string } | null = null;
+        let settled = false;
         let done!: (r: { state: "stored" | "exists" | "failed"; name: string }) => void;
         const p = new Promise<{ state: "stored" | "exists" | "failed"; name: string }>((r) => { done = r; });
-        const offStore = await events.ruidaStore((m, sid) => {
+        let offStore: (() => void) | undefined;
+        let offUp: (() => void) | undefined;
+        let offClosed: (() => void) | undefined;
+        const onAbort = (sid: number) => {
+          if (sid !== session) return;
+          setState({ upload: null });
+          finish({ state: "failed", name: targetName });
+        };
+        const finish = (res: { state: "stored" | "exists" | "failed"; name: string }) => {
+          if (settled) return;
+          settled = true;
+          sendWaiters.delete(onAbort);
+          offStore?.();
+          offUp?.();
+          offClosed?.();
+          done(res);
+        };
+        sendWaiters.add(onAbort);
+        offStore = await events.ruidaStore((m, sid) => {
           if (sid === session) storeMsg = m;
         });
-        const offUp = await events.upload((u, sid) => {
+        offUp = await events.upload((u, sid) => {
           if (sid !== session || u.state === "sending") return;
-          offStore();
-          offUp();
-          if (storeMsg?.state === "exists") return done({ state: "exists", name: storeMsg.name });
-          if (u.state === "done") return done({ state: "stored", name: storeMsg?.name ?? targetName.trim().toUpperCase() });
-          done({ state: "failed", name: targetName });
+          if (storeMsg?.state === "exists") return finish({ state: "exists", name: storeMsg.name });
+          if (u.state === "done") return finish({ state: "stored", name: storeMsg?.name ?? targetName.trim().toUpperCase() });
+          finish({ state: "failed", name: targetName });
         });
+        offClosed = await events.closed((sid) => {
+          if (sid !== session) return;
+          setState({ upload: null });
+          finish({ state: "failed", name: targetName });
+        });
+        if (!getState().connected || getState().session !== session) {
+          setState({ upload: null });
+          finish({ state: "failed", name: targetName });
+          return p;
+        }
         try {
           await api.ruidaStoreJob(session, jobDoc, placed, thickness, targetName, overwrite);
         } catch (e) {
-          offStore();
-          offUp();
           setState({ upload: null });
           toast(String(e), "error");
-          return { state: "failed", name: targetName };
+          finish({ state: "failed", name: targetName });
+          return p;
         }
         return p;
       };

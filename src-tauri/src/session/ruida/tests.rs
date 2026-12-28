@@ -573,13 +573,71 @@ fn store_named_checks_duplicates_and_respects_overwrite_flag() {
     r.wait("ruida-store", "\"state\":\"exists\",\"name\":\"TEST1\"");
     assert_eq!(r.sim.state.lock().unwrap().files.len(), 2, "must not create a duplicate");
 
-    // 4) Same name with overwrite=true deletes old copy and uploads replacement cleanly
+    // 4) Same name with overwrite=true uploads new file first, then deletes old copy, keeping the new bytes
+    let old_len = r.sim.state.lock().unwrap().files[1].1.len();
     r.log.lock().unwrap().clear();
-    r.send(Cmd::StoreNamed(job(4), Box::new(laser(false)), 0.0, "TEST1".into(), true));
-    r.wait("laser-console", "Replacing existing “TEST1”");
+    r.send(Cmd::StoreNamed(job(6), Box::new(laser(false)), 0.0, "TEST1".into(), true));
+    r.wait("laser-console", "Replaced previous “TEST1”");
     r.wait("ruida-store", "\"state\":\"stored\",\"name\":\"TEST1\"");
-    let names: Vec<String> = r.sim.state.lock().unwrap().files.iter().map(|f| f.0.clone()).collect();
-    assert_eq!(names.iter().filter(|n| *n == "TEST1").count(), 1, "only one copy of TEST1 after overwrite");
-    assert_eq!(names.len(), 2);
+    {
+        let s = r.sim.state.lock().unwrap();
+        let names: Vec<String> = s.files.iter().map(|f| f.0.clone()).collect();
+        assert_eq!(names.iter().filter(|n| *n == "TEST1").count(), 1, "only one copy of TEST1 after overwrite");
+        assert_eq!(names.len(), 2);
+        let kept = s.files.iter().find(|f| f.0 == "TEST1").unwrap();
+        assert!(kept.1.len() > old_len, "new larger file was kept and old smaller copy was removed");
+    }
+
+    // 5) If overwrite upload fails, the existing copy on the controller is preserved
+    r.sim.state.lock().unwrap().deaf = true;
+    r.log.lock().unwrap().clear();
+    r.send(Cmd::StoreNamed(job(8), Box::new(laser(false)), 0.0, "TEST1".into(), true));
+    r.wait("laser-upload", "failed");
+    r.sim.state.lock().unwrap().deaf = false;
+    {
+        let s = r.sim.state.lock().unwrap();
+        assert_eq!(s.files.iter().filter(|f| f.0 == "TEST1").count(), 1, "failed overwrite must keep the old file intact");
+    }
+    r.end();
+}
+
+#[test]
+fn old_indices_after_store_handles_append_prepend_middle_and_inplace() {
+    let mk = |xs: &[&str]| xs.iter().enumerate().map(|(i, s)| ((i + 1) as u8, s.to_string())).collect::<Vec<_>>();
+    // Appended at end
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST", "B"]), &mk(&["A", "TEST", "B", "TEST"]), "TEST"), Some(vec![2]));
+    // Prepended at index 1
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["TEST", "A", "TEST"]), "TEST"), Some(vec![3]));
+    // Single existing file, appended at end
+    assert_eq!(old_indices_after_store(&mk(&["TEST"]), &mk(&["TEST", "TEST"]), "TEST"), Some(vec![1]));
+    // Replaced in-place by controller
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["A", "TEST"]), "TEST"), Some(vec![]));
+    // Unexpected external change refuses to guess
+    assert_eq!(old_indices_after_store(&mk(&["A", "TEST"]), &mk(&["X", "Y", "TEST"]), "TEST"), None);
+}
+
+#[test]
+fn file_times_are_not_read_or_used_after_file_20() {
+    let r = rig(0x88);
+    {
+        let mut s = r.sim.state.lock().unwrap();
+        for i in 1..=21 {
+            s.files.push((format!("F{i:02}"), vec![0xD8, 0x10, 0xD7]));
+            s.file_times.push(5000);
+        }
+    }
+    r.send(Cmd::ListFiles);
+    r.wait("ruida-files", "\"index\":20,\"name\":\"F20\",\"timeMs\":5000");
+    // File #21 must report timeMs: 0 (no unverified memory register read)
+    let log = r.log.lock().unwrap().clone();
+    let files_evt = log.iter().rev().find(|(ev, _)| ev == "ruida-files").unwrap();
+    assert!(files_evt.1.contains("\"index\":21,\"name\":\"F21\",\"timeMs\":0"), "file #21 must not read/report time: {}", files_evt.1);
+
+    // Starting file #21 must not use an unverified time for job progress (est_s == 0.0 -> no etaS / pct)
+    r.log.lock().unwrap().clear();
+    r.send(Cmd::FileStart(21, "F21".into()));
+    r.wait("laser-console", "Started stored file F21 (#21).");
+    r.send(Cmd::Stop);
+    r.wait("laser-console", "Stopped.");
     r.end();
 }
