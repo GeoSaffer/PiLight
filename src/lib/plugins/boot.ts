@@ -6,10 +6,11 @@ export const API = 1;
 
 /** the functions a plugin can call, as `pilight.<group>.<name>` */
 export const FUNCTIONS = {
-  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
+  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "update", "remove", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
   ui: ["message", "form"],
   network: ["request", "picture"],
+  maps: ["find", "heights", "tiles"],
 } as const;
 
 export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNative, hostAsk, infoText) {
@@ -79,6 +80,12 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     if (!bytes || (pixels && opacity)) return Promise.reject(new TypeError("Give the picture's pixels, or its opacity, as a Uint8Array."));
     return call("design.setPicture", [id, { ...rest, cut: !pixels }], bytes);
   };
+  pilight.design.addPicture = (p, place) => {
+    const { pixels, ...rest } = p ?? {}, bytes = bytesOf(pixels);
+    return bytes ? call("design.addPicture", [rest, place], bytes) : Promise.reject(new TypeError("Give the picture's pixels as a Uint8Array."));
+  };
+  pilight.maps.heights = (area, p) => call("maps.heights", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, heights: new Float32Array(pixels.buffer) }));
+  pilight.maps.tiles = (area, p) => call("maps.tiles", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, bytes: new Uint8Array(pixels.buffer) }));
   // a window with fields; preview(values), if there is one, is asked for a picture each time a value changes
   pilight.ui.form = (form, preview) => {
     if (preview !== undefined) wants(preview);

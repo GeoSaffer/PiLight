@@ -5,9 +5,14 @@ import { No, num, object, oneOf, plain } from "./check";
 
 /** One stroke of a brush: which kind, how wide, and where it went (x, y, x, y, …), in the picture's pixels */
 export interface Stroke { kind: string; size: number; points: number[] }
-export type Value = number | string | boolean | Stroke[];
+/** Which part of a picture shows, beside the part it began with: how far its middle has moved, in widths and heights of that
+ *  part, and how much wider it is (0.5: half as wide, so everything looks twice as big) */
+export interface View { x: number; y: number; size: number }
+export type Value = number | string | boolean | Stroke[] | View;
 export type Values = Record<string, Value>;
-interface Base { id: string; label: string; hint: string }
+/** Shown only while the choice (or check box) `field` has one of these values */
+export interface When { field: string; is: string[] }
+interface Base { id: string; label: string; hint: string; when?: When[] }
 export type Field =
   | (Base & { type: "number" | "slider"; value: number; min: number; max: number; step: number; unit: string; whole: boolean })
   | (Base & { type: "check"; value: boolean })
@@ -16,21 +21,26 @@ export type Field =
   | (Base & { type: "color"; value: string })
   /** windows only: the user paints on the picture beside the fields, with one of these kinds of stroke */
   | (Base & { type: "brush"; value: Stroke[]; size: number; options: { value: string; label: string }[] })
-  | { type: "note"; text: string }
+  /** windows only: the user moves the picture beside the fields about and makes it bigger, as with a map */
+  | (Base & { type: "view"; value: View; min: number; max: number })
+  | { type: "note"; text: string; when?: When[] }
   /** panels only: PiLight keeps it, and the plugin only sees whether there is one */
   | (Base & { type: "password" })
   /** panels only: pressing it runs the plugin's `press`; while the laser works only with `whileRunning` */
-  | { type: "button"; id: string; label: string; hint: string; whileRunning: boolean };
-export interface Form { title: string; text: string; ok: string; fields: Field[] }
+  | { type: "button"; id: string; label: string; hint: string; whileRunning: boolean; when?: When[] };
+export interface Form { title: string; text: string; ok: string; fields: Field[]; /** ids of the fields PiLight remembers for the next time */ remember: string[] }
 
 /** How a picture's lines look: PiLight picks the colors, so they fit the theme */
 export const LOOKS = ["line", "accent", "faint", "fill"] as const;
 export interface Picture { width: number; height: number; shapes: { d: string; look: (typeof LOOKS)[number] }[] }
+/** Words on a picture, in the font new text gets: `x`, `y` is where the line starts, its middle or its end */
+export interface Words { text: string; x: number; y: number; size: number; align: "left" | "center" | "right"; bold: boolean }
 /** A picture made of pixels, under the shapes */
 export interface Pixels { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> }
 /** What the plugin says of the values as they are: a picture, a line under it, or why they can't be used */
-export interface Preview { picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[] }
+export interface Preview { picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices, by field */ options: Record<string, Option[]> }
 
+export interface Option { value: string; label: string }
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/;
 const UNITS = ["mm", "%", "°", "×", "s"];
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d.,+\-\seE]*$/;
@@ -53,13 +63,42 @@ const readStrokes = (v: unknown, kinds: string[]): Stroke[] => {
 /** The strokes with one more; the same ones if there are as many as there can be */
 export const withStroke = (all: Stroke[], s: Stroke): Stroke[] => (all.length < MOST_STROKES && all.reduce((n, x) => n + x.points.length, s.points.length) <= 200_000 ? [...all, { ...s, points: s.points.slice(0, MOST_STROKE) }] : all);
 
+const START: View = { x: 0, y: 0, size: 1 };
+const readView = (v: unknown, min: number, max: number): View => {
+  const o = object(v, "A view", ["x", "y", "size"]);
+  return { x: num(o.x, "A view's x"), y: num(o.y, "A view's y"), size: Math.min(max, Math.max(min, num(o.size, "A view's size", 0))) };
+};
+/** The view after making it `k` times as wide, with what's at this spot staying there (-0.5 to 0.5: from edge to edge) */
+export const zoomed = (v: View, k: number, f: { min: number; max: number }, x = 0, y = 0): View => {
+  const size = Math.min(f.max, Math.max(f.min, v.size * k));
+  return { x: v.x + x * (v.size - size), y: v.y + y * (v.size - size), size };
+};
+
+const readOptions = (v: unknown, what: string): Option[] => {
+  const options = list(v, `${what}options`, 300).map((x) => {
+    const c = typeof x === "string" ? { value: x, label: x } : object(x, `${what}an option`, ["value", "label"]);
+    if (typeof c.value !== "string" || c.value.length > 200) throw new No(`${what}an option's value must be a text.`);
+    return { value: c.value, label: plain(c.label, 80) || plain(c.value, 80) };
+  });
+  if (!options.length || new Set(options.map((x) => x.value)).size !== options.length) throw new No(`${what}give each option its own value.`);
+  return options;
+};
+
+const readWhen = (v: unknown): { when?: When[] } => {
+  if (v === undefined) return {};
+  // one condition, or some that all have to be met
+  return { when: list(Array.isArray(v) ? v : [v], "when", 5).map((v) => { const o = object(v, "when", ["field", "is"]); return { field: plain(o.field, 40), is: list(o.is, "when: is", 300).map(String) }; }) };
+};
+/** Whether a field shows, for the values as they are */
+export const showing = (f: Field, values: Values) => (f.when ?? []).every((w) => w.is.includes(String(values[w.field])));
+
 function field(v: unknown, buttons: boolean, brush: boolean): Field {
-  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const] : [])]);
-  if (type === "note") return { type, text: plain(object(v, "A note", ["type", "text"]).text, 300) };
-  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"] }[type];
-  const o = object(v, "A field", ["type", "id", "label", "hint", "value", ...more]);
+  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const] : [])]);
+  if (type === "note") { const o = object(v, "A note", ["type", "text", "when"]); return { type, text: plain(o.text, 300), ...readWhen(o.when) }; }
+  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"] }[type];
+  const o = object(v, "A field", ["type", "id", "label", "hint", "value", "when", ...more]);
   if (typeof o.id !== "string" || !FIELD.test(o.id)) throw new No("A field's id is letters and numbers, starting with a letter.");
-  const base = { id: o.id, label: plain(o.label, 60) || o.id, hint: plain(o.hint, 200) }, what = `${o.id}: `;
+  const base = { id: o.id, label: plain(o.label, 60) || o.id, hint: plain(o.hint, 200), ...readWhen(o.when) }, what = `${o.id}: `;
   if (type === "number" || type === "slider") {
     if (type === "slider" && (o.min === undefined || o.max === undefined)) throw new No(`${what}a slider needs min and max.`);
     const min = num(o.min ?? -100_000, `${what}min`), max = num(o.max ?? 100_000, `${what}max`), whole = o.whole === true;
@@ -70,18 +109,17 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
   if (type === "password") return { ...base, type };
   if (type === "button") return { ...base, type, whileRunning: o.whileRunning === true };
   if (type === "check") return { ...base, type, value: o.value === true };
+  if (type === "view") {
+    const min = num(o.min ?? 0.01, `${what}min`, 1e-6, 1), max = num(o.max ?? 100, `${what}max`, 1, 1e6);
+    return { ...base, type, min, max, value: o.value === undefined ? { ...START } : readView(o.value, min, max) };
+  }
   if (type === "choice" || type === "brush") {
-    const options = list(o.options, `${what}options`, 300).map((x) => {
-      const c = typeof x === "string" ? { value: x, label: x } : object(x, `${what}an option`, ["value", "label"]);
-      if (typeof c.value !== "string" || c.value.length > 200) throw new No(`${what}an option's value must be a text.`);
-      return { value: c.value, label: plain(c.label, 80) || plain(c.value, 80) };
-    });
-    if (!options.length || new Set(options.map((x) => x.value)).size !== options.length) throw new No(`${what}give each option its own value.`);
+    const options = readOptions(o.options, what);
     if (type === "brush") return { ...base, type, options, size: num(o.size ?? 40, `${what}size`, BRUSH.min, BRUSH.max), value: readStrokes(o.value ?? [], options.map((x) => x.value)) };
     return { ...base, type, options, value: options.find((x) => x.value === o.value)?.value ?? options[0].value };
   }
   if (type === "text") {
-    const most = num(o.most ?? 200, `${what}most`, 1, 2000);
+    const most = num(o.most ?? 200, `${what}most`, 1, 20000);
     return { ...base, type, most, value: plain(o.value, most) };
   }
   if (o.value !== undefined && !(typeof o.value === "string" && /^#[0-9a-fA-F]{6}$/.test(o.value))) throw new No(`${what}a color is #rrggbb.`);
@@ -90,21 +128,28 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
 
 /** A list of fields. `buttons`: they may have buttons among them (a panel) */
 export function readFields(v: unknown, buttons = false, brush = false): Field[] {
-  const fields = list(v, "fields", 40).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.type === "note" ? [] : [f.id]));
+  const fields = list(v, "fields", 80).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.type === "note" ? [] : [f.id]));
   if (new Set(ids).size !== ids.length) throw new No("Two fields have the same id.");
-  if (fields.filter((f) => f.type === "brush").length > 1) throw new No("A window can have one brush.");
+  if (fields.filter((f) => f.type === "brush" || f.type === "view").length > 1) throw new No("A window can have one brush or view.");
+  for (const w of fields.flatMap((f) => f.when ?? [])) if (!fields.some((f) => (f.type === "choice" || f.type === "check") && f.id === w.field)) throw new No("when needs the id of a choice or check box beside it.");
   return fields;
 }
 
-export function readForm(v: unknown): Form {
-  const o = object(v, "The window", ["title", "text", "ok", "fields", "values"]);
+/** `last`: what the user chose the time before, for the fields the window remembers */
+export function readForm(v: unknown, last?: Values): Form {
+  const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember"]);
   let fields = readFields(o.fields, false, true);
+  const remember = o.remember == null ? [] : list(o.remember, "remember", 40).map((id) => {
+    if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush or view.");
+    return id as string;
+  });
+  const before = Object.fromEntries(Object.entries(last ?? {}).filter(([id]) => remember.includes(id)));
   // the values to start with, such as those of what's being edited: any that don't fit are left as the fields have them
-  if (o.values != null) { const at = valuesOf(fields, o.values); fields = fields.map((f) => ("value" in f ? ({ ...f, value: at[f.id] } as Field) : f)); }
+  if (o.values != null || remember.length) { const at = valuesOf(fields, { ...before, ...(o.values as object | null) }); fields = fields.map((f) => ("value" in f ? ({ ...f, value: at[f.id] } as Field) : f)); }
   if (!fields.length) throw new No("The window has no fields.");
   const title = plain(o.title, 60);
   if (!title) throw new No("The window has no title.");
-  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), fields };
+  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), fields, remember };
 }
 
 /** The fields' values: those in `saved` (from a project or an older version of the plugin, so any of them may be
@@ -115,6 +160,7 @@ export const valuesOf = (fields: Field[], saved?: unknown): Values => {
     if (f.type === "note" || f.type === "button" || f.type === "password") return [];
     const v = Object.prototype.hasOwnProperty.call(from, f.id) ? from[f.id] : undefined;
     if (f.type === "brush") { try { return [[f.id, readStrokes(v, f.options.map((o) => o.value))]]; } catch { return [[f.id, f.value]]; } }
+    if (f.type === "view") { try { return [[f.id, readView(v, f.min, f.max)]]; } catch { return [[f.id, f.value]]; } }
     if (typeof v !== typeof f.value) return [[f.id, f.value]];
     if (f.type === "number" || f.type === "slider") {
       const n = Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v as number)) : f.value;
@@ -149,8 +195,8 @@ export const redrawAfter = (options: unknown): number =>
   Math.max(200, 1000 * num(object(options ?? {}, "The settings", ["after"]).after ?? 0, "after", 0, 3600));
 
 export function readPreview(v: unknown, pixels: Uint8Array | null = null): Preview {
-  if (v === null) return { picture: null, image: null, rows: [], note: "", problem: "", off: [] };
-  const o = object(v, "The preview", ["width", "height", "shapes", "image", "rows", "note", "problem", "off"]);
+  if (v === null) return { picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
+  const o = object(v, "The preview", ["width", "height", "shapes", "image", "rows", "note", "problem", "off", "texts", "options"]);
   const off = list(o.off ?? [], "off", 40).map(String);
   const rows = list(o.rows ?? [], "rows", 50).map((r): [string, string] => { const [a, b] = list(r, "A row", 2); return [plain(String(a ?? ""), 60), plain(String(b ?? ""), 80)]; });
   let image: Pixels | null = null;
@@ -159,7 +205,12 @@ export function readPreview(v: unknown, pixels: Uint8Array | null = null): Previ
     if (pixels?.length !== width * height * 4) throw new No("image needs a width, a height and pixels: four bytes for each.");
     image = { width, height, pixels: new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, pixels.length) };
   }
-  const said = { image, rows, note: plain(o.note, 200), problem: plain(o.problem, 200), off };
+  const texts = list(o.texts ?? [], "texts", 100).map((x): Words => {
+    const s = object(x, "A text", ["text", "x", "y", "size", "align", "bold"]);
+    return { text: plain(s.text, 200), x: num(s.x, "A text's x"), y: num(s.y, "A text's y"), size: num(s.size, "A text's size", 0.01), align: s.align === undefined ? "left" : oneOf(s.align, "align", ["left", "center", "right"]), bold: s.bold === true };
+  });
+  const options = Object.fromEntries(o.options == null ? [] : Object.entries(object(o.options, "options", Object.keys(o.options as object))).slice(0, 40).map(([id, l]) => [id, readOptions(l, `${plain(id, 40)}: `)]));
+  const said = { image, rows, note: plain(o.note, 200), problem: plain(o.problem, 200), off, texts, options };
   if (o.shapes === undefined) return { picture: null, ...said };
   return { picture: { width: num(o.width, "width", 0.001), height: num(o.height, "height", 0.001), shapes: readShapes(o.shapes) }, ...said };
 }

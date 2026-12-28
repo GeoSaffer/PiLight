@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getState, useStore } from "../lib/store";
 import { t } from "../lib/i18n";
 import { usePlugins, type OpenForm } from "../lib/plugins/host";
-import { valuesOf, type Stroke, type Value } from "../lib/plugins/form";
+import { valuesOf, type Stroke, type Value, type View } from "../lib/plugins/form";
 import { PluginFields, PluginResult } from "./PluginFields";
 import { PluginPicture } from "./PluginPicture";
 import { PluginIcon } from "./PluginsDialog";
@@ -17,18 +17,25 @@ export function PluginForm() {
 }
 
 function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[0]["icon"] }) {
-  const { form, preview } = f;
+  const { preview } = f;
+  // choices whose options the plugin gave anew, such as the places it found
+  const fields = f.form.fields.map((x) => (x.type === "choice" && preview?.options[x.id] ? { ...x, options: preview.options[x.id] } : x)), form = { ...f.form, fields };
   const [v, setV] = useState(() => valuesOf(form.fields));
   const set = (id: string, x: Value) => { const n = { ...v, [id]: x }; setV(n); f.change(n); };
   // it never stays in front of a working laser or another design
   const busy = useStore((s) => !!s.progress?.running || s.framing), tab = useStore((s) => s.tabId);
   const [mine] = useState(() => getState().tabId);
   useEffect(() => { if (busy || tab !== mine) f.close(null); }, [busy, tab]);
-  const problem = preview?.problem, painted = form.fields.find((x) => x.type === "brush");
+  // what was chosen isn't there any more: the first that is
+  useEffect(() => {
+    const gone = fields.flatMap((x) => (x.type === "choice" && preview?.options[x.id] && !x.options.some((o) => o.value === v[x.id]) ? [x] : []));
+    if (gone.length) { const n = { ...v, ...Object.fromEntries(gone.map((x) => [x.id, x.options[0].value])) }; setV(n); f.change(n); }
+  }, [preview]);
+  const problem = preview?.problem, viewed = form.fields.find((x) => x.type === "view"), painted = form.fields.find((x) => x.type === "brush");
   const [brush, setBrush] = useState({ kind: painted?.options[0].value ?? "", size: painted?.size ?? 0 });
   return (
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && f.close(null)}>
-      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted ? "painted" : ""}`} role="dialog" aria-label={form.title} data-modal-key={`plugin:${f.plugin}:${form.title}`}>
+      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted || viewed ? "painted" : ""}`} role="dialog" aria-label={form.title} data-modal-key={`plugin:${f.plugin}:${form.title}`}>
         <header>
           <PluginIcon icon={icon} size={22} />
           <h2>{form.title}</h2>
@@ -43,7 +50,9 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
           {f.pictures && (
             <div className="plugin-form-side">
               <div className="plugin-form-picture">
-                <PluginPicture p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null} />
+                <PluginPicture p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null}
+                  viewing={viewed ? { now: v[viewed.id] as View, shown: (f.shown?.[viewed.id] ?? v[viewed.id]) as View, limits: viewed, change: (x) => set(viewed.id, x) } : null} />
+                {f.working && preview && <span className="spinner plugin-form-busy" role="status" aria-label={t("Working…")} />}
               </div>
               <div className={problem ? "plugin-warn" : "muted-text"}>{problem || preview?.note || "\u00a0"}</div>
               {!!preview?.rows.length && <PluginResult p={{ ...preview, picture: null, image: null, note: "", problem: "" }} />}
@@ -53,7 +62,7 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
         <footer>
           <span className="spacer" />
           <button className="btn" onClick={() => f.close(null)}>{t("Cancel")}</button>
-          <button className="btn primary" disabled={!!problem} onClick={() => f.close(v)}>{form.ok || t("OK")}</button>
+          <button className="btn primary" disabled={!!problem || (f.working && Object.keys(preview?.options ?? {}).length > 0)} onClick={() => f.close(v)}>{form.ok || t("OK")}</button>
         </footer>
       </div>
     </div>

@@ -25,8 +25,9 @@ The first three are free:
 
 ## What plugins can and can't do
 
-A plugin can't start or move your laser, change speed or power, open files or reach the internet. If one wants to talk to a
-device on your network, PiLight asks you first. Some can change the shapes a layer cuts or engraves, but only on layers where you
+A plugin can't start or move your laser, change speed or power, open files or go on the internet by itself. If one wants to talk to a
+device on your network, PiLight asks you first. A plugin that makes maps gets them through PiLight, which downloads them from public
+map services such as OpenStreetMap's data; those services see the place you look for and your internet address, as with any website. Some can change the shapes a layer cuts or engraves, but only on layers where you
 turn that on. **Check the preview before you start a job**, as you would with any design.
 
 ## Updates

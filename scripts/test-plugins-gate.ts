@@ -211,6 +211,8 @@ export default async function (check: Check) {
   await S.holdTab(async () => check(/getting a job ready/.test((await why(() => ask("design.remove", [two[0].id]))) ?? ""), "nothing changes while a job is got ready"));
   const made = await ask("design.addLayer", { name: "Puzzle", type: "cut" });
   check(made.type === "cut" && doc().layers.some((l) => l.id === made.id && l.name === "Puzzle") && !("speed" in made) && !("powerMax" in made), "a layer is added");
+  const photo = await ask("design.addLayer", { name: "Photos", type: "image" }), kept = doc().layers.find((l) => l.id === photo.id);
+  check(photo.type === "image" && kept?.mode === "image" && kept.speed === 150 && kept.powerMax === 50, "and one for pictures, with the speed and power PiLight gives those");
 
   const laser = { id: "m1", name: "Shop", maker: "Acme", model: "One", kind: "diode", motion: "gantry", watts: 10, workW: 400, workH: 300, host: "192.0.2.7", port: "/dev/x", serial: "SN-1", token: "secret" } as unknown as Machine;
   S.setState({ machine: laser, machines: [laser] });
@@ -305,7 +307,7 @@ export default async function (check: Check) {
   check(JSON.stringify(F.valuesOf(all5.fields)) === '{"n":50,"s":0.5,"c":false,"o":"a","t":"x y","k":"#ff0000"}', `a window's values start within their limits (${JSON.stringify(F.valuesOf(all5.fields))})`);
   const n1 = { type: "number", id: "a" };
   for (const [v, what] of [
-    [[], "no fields"], ["x", "fields that aren't a list"], [Array.from({ length: 41 }, (_, i) => ({ ...n1, id: `a${i}` })), "too many fields"], [[n1, n1], "the same id twice"], [[{ ...n1, id: "__proto__" }], "an odd id"],
+    [[], "no fields"], ["x", "fields that aren't a list"], [Array.from({ length: 81 }, (_, i) => ({ ...n1, id: `a${i}` })), "too many fields"], [[n1, n1], "the same id twice"], [[{ ...n1, id: "__proto__" }], "an odd id"],
     [[{ type: "html", id: "a" }], "a kind there isn't"], [[{ ...n1, onclick: "x" }], "a setting there isn't"], [[{ ...n1, min: 5, max: 1 }], "limits the wrong way round"], [[{ ...n1, value: "1" }], "text for a number"],
     [[{ ...n1, step: 0 }], "no step"], [[{ ...n1, unit: "W" }], "a unit there isn't"], [[{ type: "slider", id: "a" }], "a slider without limits"], [[{ type: "choice", id: "a", options: [] }], "a choice of nothing"], [[{ type: "color", id: "a", value: "url(x)" }], "a color that isn't one"],
   ] as [unknown, string][]) check(await why(() => win(v)), `a window refuses ${what}`);
@@ -320,6 +322,45 @@ export default async function (check: Check) {
   check(JSON.stringify(F.valuesOf(all5.fields, { n: 1e9, s: "x", c: true, o: "gone", t: "a\nb", k: "red", z: 1 })) === '{"n":50,"s":0.5,"c":true,"o":"a","t":"a b","k":"#ff0000"}', "saved values that don't fit are put right");
   check(JSON.stringify(F.valuesOf(all5.fields, [])) === JSON.stringify(F.valuesOf(all5.fields)) && F.valuesOf([{ type: "number", id: "constructor", label: "", hint: "", value: 2, min: 0, max: 9, step: 1, unit: "", whole: false }], {}).constructor === (2 as never), "and none from an object's own names");
 
+  {
+    const two = [{ type: "number", id: "n", value: 5, min: 1, max: 9 }, { type: "check", id: "c" }], last = { n: 7, c: true }, of = (over: object) => F.valuesOf(F.readForm({ title: "T", fields: two, ...over }, last).fields);
+    check(of({ remember: ["n"] }).n === 7 && of({ remember: ["n"] }).c === false && of({}).n === 5, "a window starts with what was chosen last, only for the fields it says");
+    check(of({ remember: ["n", "c"], values: { n: 3 } }).n === 3 && of({ remember: ["n", "c"], values: { n: 3 } }).c === true, "but what's being edited goes first");
+    for (const [v, what] of [[["x"], "a field that isn't there"], ["n", "a text"], [[5], "a number"]] as [unknown, string][]) check(await why(() => win(two, { remember: v })), `it can't remember ${what}`);
+  }
+  {
+    const pick = { type: "choice", id: "k", options: ["a", "b"] }, tick = { type: "check", id: "c" }, view = { type: "view", id: "v", min: 0.1, max: 4 };
+    const f = win([pick, tick, { ...n1, when: { field: "k", is: ["b"] } }, { type: "note", text: "x", when: { field: "c", is: [true] } }]).fields;
+    check(!F.showing(f[2], { k: "a" }) && F.showing(f[2], { k: "b" }) && F.showing(f[0], {}) && F.showing(f[3], { c: true }) && !F.showing(f[3], { c: false }), "a field shows only for some choices");
+    const two = win([pick, tick, { ...n1, when: [{ field: "k", is: ["b"] }, { field: "c", is: [true] }] }]).fields[2];
+    check(F.showing(two, { k: "b", c: true }) && !F.showing(two, { k: "b", c: false }) && !F.showing(two, { k: "a", c: true }), "or only when several are so");
+    for (const [v, what] of [[{ field: "z", is: ["a"] }, "a field that isn't there"], [{ field: "a", is: ["1"] }, "a number"], [{ field: "k" }, "no values"], [{ field: "k", is: ["a"], not: 1 }, "other settings"], [[{ field: "k", is: ["a"] }, { field: "z", is: ["a"] }], "one of two that isn't there"]] as [unknown, string][]) check(await why(() => win([pick, n1, { type: "text", id: "t", when: v }])), `it can't go by ${what}`);
+    const v = win([view]).fields;
+    check(JSON.stringify(F.valuesOf(v)) === '{"v":{"x":0,"y":0,"size":1}}' && JSON.stringify(F.valuesOf(v, { v: { x: 2, y: -1, size: 99 } })) === '{"v":{"x":2,"y":-1,"size":4}}' && JSON.stringify(F.valuesOf(v, { v: { x: "2" } })) === '{"v":{"x":0,"y":0,"size":1}}', "a view is read, within its limits");
+    const z = F.zoomed({ x: 1, y: 0, size: 1 }, 0.5, { min: 0.1, max: 4 }, 0.5, -0.5);
+    check(z.size === 0.5 && z.x === 1.25 && z.y === -0.25 && F.zoomed(z, 0.001, { min: 0.1, max: 4 }).size === 0.1, "zooming keeps the spot under the mouse, and stops at the limits");
+    for (const [l, o, what] of [[[view, { ...view, id: "w" }], {}, "two views"], [[view, { type: "brush", id: "b", options: ["a"] }], {}, "a view and a brush"], [[view], { remember: ["v"] }, "to remember a view"], [[{ ...view, min: 2 }], {}, "one that can't show the start"]] as [unknown, object, string][]) check(await why(() => win(l, o)), `a window refuses ${what}`);
+    const p = F.readPreview({ width: 9, height: 9, shapes: [], texts: [{ text: "Hi\u202E", x: 1, y: 2, size: 3, bold: true }], rows: [["Height", 5]], options: { k: ["c", { value: "d", label: "D" }] } });
+    check(p.texts[0].align === "left" && p.texts[0].bold && !p.texts[0].text.includes("\u202E") && p.rows[0][1] === "5" && p.options.k[1].label === "D", "a preview's words, rows and new options are read");
+    for (const [o, what] of [[{ texts: [{ text: "a", x: 0, y: 0 }] }, "words without a size"], [{ texts: Array(101).fill({ text: "a", x: 0, y: 0, size: 1 }) }, "too many words"], [{ options: { k: [] } }, "a choice of nothing"], [{ options: { k: ["a", "a"] } }, "the same option twice"]] as [object, string][]) check(await why(() => F.readPreview(o)), `a preview refuses ${what}`);
+  }
+  // ---- maps
+  {
+    const { MAPS } = await import("../src/lib/plugins/maps"), inside = (globalThis as any).__TAURI_INTERNALS__, was = inside.invoke, sent: [string, any][] = [];
+    inside.invoke = async (cmd: string, a: any) => { sent.push([cmd, a]); return cmd === "plugin_places" ? [{ name: "X" }] : { data: btoa("abcd"), zoom: 3 }; };
+    const area = { west: 1, south: 2, east: 3, north: 4 }, size = { width: 10, height: 10 };
+    check((await MAPS["maps.find"](["  "]) as unknown[]).length === 0 && !sent.length, "looking up nothing asks nobody");
+    check((await MAPS["maps.find"](["Oslo"]) as unknown[]).length === 1 && sent[0][1].text === "Oslo" && typeof sent[0][1].language === "string", "a place is looked up in the user's language");
+    const h = (await MAPS["maps.heights"]([area, size])) as any;
+    check(sent.at(-1)![1].asked.source === "mapterhorn" && /Mapterhorn/.test(JSON.stringify(h)) && !JSON.stringify(h).includes(btoa("abcd")), "heights come with where they're from, and their bytes apart");
+    check(/OpenStreetMap/.test(JSON.stringify(await MAPS["maps.tiles"]([area]))) && sent.at(-1)![1].asked.zoom === 14, "and so does the map");
+    const n = sent.length;
+    for (const [m, a, what] of [["find", [5], "a number for a name"], ["find", ["x".repeat(101)], "a long text"], ["heights", [area, { ...size, source: "http://x" }], "a server of its own"], ["heights", [area, { width: 5000, height: 5 }], "too many heights"], ["heights", [{ ...area, east: 0 }, size], "an area inside out"],
+      ["heights", [{ ...area, north: 89 }, size], "the pole"], ["heights", [{ ...area, url: "x" }, size], "other settings"], ["tiles", [area, { zoom: 15 }], "too close"], ["tiles", [null], "no area"]] as [string, unknown[], string][]) check(await why(() => MAPS[`maps.${m}`](a)), `maps refuse ${what}`);
+    check(sent.length === n, "without asking anyone");
+    check(read({ permissions: ["design.read", "maps"] }).permissions.includes("maps"), "maps are a permission");
+    inside.invoke = was;
+  }
   const again = win([{ type: "number", id: "n", value: 5, min: 1, max: 9 }, { type: "check", id: "c" }], { values: { n: 99, c: true, x: 1 } });
   check(JSON.stringify(F.valuesOf(again.fields)) === '{"n":9,"c":true}', "a window can start with other values, held to its limits");
   check(await why(() => win([n1], { value: {} })), "but not with a setting there isn't");
@@ -332,7 +373,7 @@ export default async function (check: Check) {
     let from: unknown[] = [];
     Pi.pictures.has = (id) => id !== "lost";
     Pi.pictures.read = async (it, size, f) => (from.push(f ?? it.imageId), { width: 2, height: 1, fullWidth: size, fullHeight: 1, pixels: new ArrayBuffer(8) });
-    Pi.pictures.write = async (it, p, f) => { seen.push([it.id, p.width, p.cut, p.bytes.length]); from.push(f ?? it.imageId); return "new"; };
+    Pi.pictures.write = async (it, p, f) => { seen.push([it?.id, p.width, p.cut, p.bytes.length]); from.push(f ?? it?.imageId); return "new"; };
     const was = doc(), l0 = was.layers[0];
     S.commit({ ...was, items: [...was.items, { kind: "image", id: "pic", layerId: l0.id, name: "Pic", imageId: "old", x: 1, y: 2, w: 30, h: 15, brightness: 0.1, contrast: 0, gamma: 1, invert: true } as never, sq("vec", l0.id) as never] });
     const go = (who: typeof all, method: string, a: unknown[], b: Uint8Array | null = null) => G.carryOut(who, method, JSON.stringify(a), b);
@@ -380,6 +421,21 @@ export default async function (check: Check) {
     S.setState({ doc: { ...doc(), layers: doc().layers.map((l) => (l.id === l0.id ? { ...l, locked: true } : l)) } });
     check(await why(() => go(all, "design.setPicture", ["pic", { width: 1, height: 1, cut: true }], new Uint8Array(1))) && !seen.length, "or on a locked layer");
     S.setState({ doc: was, selection: [] });
+    // a new one
+    {
+      const px = () => new Uint8Array(4 * 200), two = { width: 20, height: 10 }, items = () => doc().items.length, n = items();
+      const add = (p: unknown, v: unknown, b: Uint8Array | null = px(), who = all) => go(who, "design.addPicture", [p, v], b);
+      const a = (await add(two, { x: 50, y: 40, anchor: "center", width: 60, name: "Card" })) as any, it = doc().items.at(-1) as any;
+      check(items() === n + 1 && a.kind === "image" && a.name === "Card" && [it.x, it.y, it.w, it.h].join() === "20,25,60,30" && !it.invert && it.gamma === 1, "a new picture goes where it should, in proportion");
+      check(doc().layers.find((l) => l.id === it.layerId)?.mode === "image", "on a layer for pictures");
+      const b = (await add(two, null)) as any;
+      check(Math.abs(b.box.width - 2) < 1e-9 && Math.abs(b.box.height - 1) < 1e-9, "a tenth of a mm for each pixel, if it doesn't say");
+      const m = items();
+      for (const [p, v, d, what] of [[two, {}, new Uint8Array(5), "too few bytes"], [two, {}, null, "no bytes"], [{ width: 4096, height: 1 }, {}, px(), "one too wide"], [two, { width: 0 }, px(), "no width"], [two, { layer: "gone" }, px(), "a layer that isn't there"],
+        [two, { layer: doc().layers.find((l) => l.mode !== "image")!.id }, px(), "a layer for shapes"], [two, { edit: {} }, px(), "other settings"]] as [unknown, unknown, Uint8Array | null, string][]) check(await why(() => add(p, v, d)), `it refuses ${what}`);
+      check(await why(() => add(two, {}, px(), none)) && items() === m, "or without the permission");
+      S.setState({ doc: was, selection: [] });
+    }
     Object.assign(Pi.pictures, real);
 
     const brush = { type: "brush", id: "b", options: ["keep", { value: "away", label: "Away" }] }, stroke = { kind: "away", size: 10, points: [1, 2, 3, 4] };

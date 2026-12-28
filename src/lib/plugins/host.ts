@@ -21,6 +21,7 @@ import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
 import { plain } from "./check";
 import { pictures, WithPixels } from "./pictures";
+import { MAPS } from "./maps";
 import { readDevices, readPictureRequest, readRequest, readSecrets, type NetRequest } from "./network";
 import { newer } from "../pidev/load";
 import { blockOf, readBlocked, readList, updateFor, type Block, type Listed, type PluginList } from "./online";
@@ -61,6 +62,9 @@ export interface OpenForm {
   /** what the plugin said of the values so far; null: it doesn't show a picture, or hasn't yet */
   preview: Preview | null;
   pictures: boolean;
+  /** the values the picture shows, and whether a newer one is on its way */
+  shown: Values | null;
+  working: boolean;
   change(v: Values): void;
   /** the values, or null: canceled */
   close(v: Values | null): void;
@@ -118,7 +122,7 @@ class Running implements Caller {
   private busy = false;
   private runs = new Map<number, { tab: string; command: { title: string }; changes: number; /** the design before and after its changes */ undo?: { first: Doc; last: Doc }; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
-  private form: { id: number; asked: boolean; next: Values | null } | null = null;
+  private form: { id: number; asked: Values | null; next: Values | null; last: Values; typed?: ReturnType<typeof setTimeout> } | null = null;
   private seq = 0;
   /** its open panels: whether one is being drawn, and has to be again */
   private panes = new Map<string, { asked: boolean; again: boolean }>();
@@ -212,8 +216,8 @@ class Running implements Caller {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
         // a slow device doesn't hold up its other requests either
-        if (method === "network.request" || method === "network.picture") {
-          void this.request(method, args)
+        if (method.startsWith("network.") || method.startsWith("maps.")) {
+          void (method.startsWith("maps.") ? this.map(method, args) : this.request(method, args))
             .then((r) => (r instanceof WithPixels ? { ok: true, text: JSON.stringify(r.value), pixels: r.pixels } : { ok: true, text: JSON.stringify(r) }), (e) => ({ ok: false, text: e instanceof Error ? e.message : String(e) }))
             .then((a) => { if (this.worker) this.send({ do: "answer", id, ...a, long: this.runs.size > 0 }); });
           continue;
@@ -306,7 +310,8 @@ class Running implements Caller {
 
   // -------- devices on the network
 
-  private async request(method: "network.request" | "network.picture", args: string): Promise<unknown> {
+  private async request(method: string, args: string): Promise<unknown> {
+    if (method !== "network.request" && method !== "network.picture") throw new Error(`There's no ${plain(method, 60)}.`);
     if (!this.can("network.local")) throw new Error(`${method} needs the permission network.local in plugin.json.`);
     if (args.length > 1_000_000) throw new Error("That's too much data in one request.");
     const [url, options] = JSON.parse(args) as unknown[], photo = method === "network.picture" ? readPictureRequest(url, options) : null;
@@ -327,6 +332,18 @@ class Running implements Caller {
     } finally {
       this.sending--;
     }
+  }
+  /** Maps come from the internet, so only while one of its buttons is being carried out, and it can't use that to reach anything else */
+  private async map(method: string, args: string): Promise<unknown> {
+    const f = Object.prototype.hasOwnProperty.call(MAPS, method) ? MAPS[method] : null;
+    if (!f) throw new Error(`There's no ${plain(method, 60)}.`);
+    if (!this.can("maps")) throw new Error(`${method} needs the permission maps in plugin.json.`);
+    if (args.length > 2000) throw new Error("That's too much data in one request.");
+    if (!this.runs.size) throw new Error("Maps can only be downloaded from one of the plugin's buttons.");
+    if (this.sending >= 4) throw new Error("Four requests are under way already: wait for one to finish (await).");
+    if (asksOften.busy(this.id)) throw new Error("Too many requests: 50 in 10 seconds at most.");
+    this.sending++;
+    try { return await f(JSON.parse(args) as unknown[]); } finally { this.sending--; }
   }
   /** Go on only if the user lets it talk to this device, and send it the password typed in `secret`. They're asked once, after pressing one of its buttons: never out of the blue, or while the laser works. */
   private async allow(device: string, secret?: string, safe = false) {
@@ -374,16 +391,31 @@ class Running implements Caller {
     if (s.progress?.running || s.framing) throw new Error("A window can't open while the laser is working.");
     if (run.tab !== s.tabId) throw new Error("Another design came to the front meanwhile.");
     if (args.length > 200_000) throw new Error("That's too much for one window.");
-    const [v, pictures] = JSON.parse(args) as unknown[], form = readForm(v);
-    this.form = { id, asked: false, next: null };
+    const [v, pictures] = JSON.parse(args) as unknown[], form = readForm(v, find(this.id)?.values[CHOSEN]);
+    this.form = { id, asked: null, next: null, last: valuesOf(form.fields) };
+    const words = form.fields.flatMap((x) => (x.type === "text" ? [x.id] : []));
     set({ form: {
-      plugin: this.id, by: find(this.id)?.included ? "" : this.name, form, preview: null, pictures: pictures === true,
-      change: (x) => { if (pictures === true && this.form?.id === id) this.ask(x); },
+      plugin: this.id, by: find(this.id)?.included ? "" : this.name, form, preview: null, pictures: pictures === true, shown: null, working: false,
+      change: (x) => {
+        const f = this.form;
+        if (pictures !== true || f?.id !== id) return;
+        // while a text is typed: the picture waits for a pause
+        const typing = words.some((w) => x[w] !== f.last[w]) || f.typed !== undefined;
+        f.last = x;
+        if (typing && !state.form?.working) set({ form: { ...state.form!, working: true } });
+        clearTimeout(f.typed);
+        f.typed = typing ? setTimeout(() => { f.typed = undefined; if (this.form === f) this.ask(f.last); }, 400) : undefined;
+        if (!typing) this.ask(x);
+      },
       close: (x) => {
         if (this.form?.id !== id) return;
         this.form = null;
         set({ form: null });
         if (!x) run.canceled = true;
+        else if (form.remember.length) {
+          const p = find(this.id);
+          if (p) { patch(this.id, { values: { ...p.values, [CHOSEN]: { ...p.values[CHOSEN], ...Object.fromEntries(form.remember.map((f) => [f, x[f]])) } } }); void save(); }
+        }
         this.send({ do: "answer", id, ok: true, text: JSON.stringify(x), long: true });
       },
     } });
@@ -392,8 +424,9 @@ class Running implements Caller {
   /** Ask for a picture of these values: one at a time, and then of the latest. */
   private ask(v: Values) {
     const f = this.form!;
+    if (state.form && !state.form.working) set({ form: { ...state.form, working: true } });
     if (f.asked) { f.next = v; return; }
-    f.asked = true;
+    f.asked = v;
     this.send({ do: "preview", id: f.id, json: JSON.stringify(v) });
   }
   private previewed(args: string, pixels: Uint8Array | null) {
@@ -404,17 +437,16 @@ class Running implements Caller {
     if (id !== f.id) return null;
     // a picture that can't be shown isn't the values' fault, so they can still be used
     const preview = this.read(v, "preview", pixels);
-    f.asked = false;
-    const next = f.next;
-    f.next = null;
+    const next = f.next, shown = f.asked;
+    f.asked = f.next = null;
     if (next) this.ask(next);
-    set({ form: { ...state.form!, preview } });
+    set({ form: { ...state.form!, preview, shown, working: !!next } });
     return null;
   }
 
   private read(v: unknown, what: string, pixels: Uint8Array | null = null): Preview {
     try { return readPreview(v, pixels); } catch (e) { note(this.id, "error", `${what}: ${e instanceof Error ? e.message : String(e)}`); }
-    return { picture: null, image: null, rows: [], note: "", problem: "", off: [] };
+    return { picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
   }
 
   // -------- its panels
@@ -617,6 +649,8 @@ function halt(id: string) {
   running.delete(id);
 }
 
+/** Beside its panels' values: what was chosen last in its windows, for the fields they remember (no panel can have this id) */
+const CHOSEN = "last chosen";
 /** The values of a panel's fields */
 export const panelValues = (p: Plugin, panel: string): Values => {
   const fields = p.manifest.panels.find((x) => x.id === panel)?.fields ?? [];

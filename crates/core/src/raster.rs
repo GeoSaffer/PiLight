@@ -16,6 +16,11 @@ pub fn picture_size(b: &[u8]) -> Option<(u32, u32)> {
     image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok()?.into_dimensions().ok()
 }
 
+/// A picture's red, green and blue, exactly as they are in the file: a map's heights are kept in them.
+pub fn decode_rgb(b: &[u8]) -> Option<Vec<u8>> {
+    image::load_from_memory(b).ok().map(|i| i.to_rgb8().into_raw())
+}
+
 /// Decode any supported bitmap (PNG, JPEG, BMP, GIF, TIFF, WebP) to gray,
 /// compositing transparency over white.
 pub fn decode_gray(bytes: &[u8]) -> Result<GrayImage, String> {

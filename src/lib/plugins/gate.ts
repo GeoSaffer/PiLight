@@ -3,7 +3,7 @@
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, commit, getState, holdTab, newId, pickable, setState, tabHeld, toast, type AppState } from "../store";
+import { addItems, commit, getState, holdTab, newId, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
@@ -312,6 +312,25 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       return out(it);
     },
   },
+  "design.addPicture": {
+    needs: "design.write", writes: true,
+    f: async (_who, [p, v], bytes) => {
+      const { width: w, height: h } = object(p, "The picture", ["width", "height"]), o = object(v ?? {}, "Its place", PLACE), width = side(w, "width"), height = side(h, "height");
+      if (bytes?.length !== width * height * 4) throw new No("pixels must have four bytes for each pixel.");
+      const l = o.layer === undefined ? null : getState().doc.layers.find((x) => x.id === o.layer);
+      if (l === undefined || (l && l.mode !== "image")) throw new No("layer must be the id of a layer for pictures.");
+      if (l?.locked || l?.hidden) throw new No(`The layer ${l.name} is hidden or locked.`);
+      if (getState().doc.items.length >= 50000) throw new No("The design has too many objects.");
+      // 0.1 mm for each pixel, if it doesn't say; with only one side given, the other follows
+      const s = size(o), k = s.width ? s.width / width : s.height ? s.height / height : 0.1, to = place(o), called = o.name === undefined ? "Picture" : name(o.name);
+      const { tabId, pageId } = getState(), imageId = await pictures.write(null, { width, height, bytes, cut: false });
+      if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
+      const it: ImageItem = { kind: "image", id: newId(), layerId: l?.id ?? ownImageLayer(), name: called, imageId, x: 0, y: 0, w: s.width ?? width * k, h: s.height ?? height * k, brightness: 0, contrast: 0, gamma: 1, invert: false };
+      const [dx, dy] = placeDelta(itemBox(it), to), there = translate(it, dx, dy);
+      addItems([there]);
+      return out(there);
+    },
+  },
   "design.update": {
     needs: "design.write", writes: true,
     f: async (_, [ids, v]) => {
@@ -351,7 +370,7 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       // with PiLight's usual speed and power: a plugin can't set those
       const o = object(v ?? {}, "The layer", ["name", "type"]);
       if (getState().doc.layers.length >= 300) throw new No("The design has too many layers.");
-      const r = (await designOp("add_layer", drop({ name: optional(o.name, name), type: optional(o.type, (x) => oneOf(x, "type", ["cut", "line", "engrave"])) }))) as { id: string };
+      const r = (await designOp("add_layer", drop({ name: optional(o.name, name), type: optional(o.type, (x) => oneOf(x, "type", ["cut", "line", "engrave", "image"])), ...(o.type === "image" ? { speed: 150, power_max: 50 } : {}) }))) as { id: string };
       return layerOut(getState().doc.layers.find((l) => l.id === r.id)!);
     },
   },

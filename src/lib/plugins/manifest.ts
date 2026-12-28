@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   "focus": t("Do its part when you measure the material or focus, or do it instead of PiLight, and suggest a height"),
   "laser.read": t("See which lasers you have, and when jobs start and end"),
   "network.local": t("Talk to devices on your network, such as a smart plug, after you allow each one"),
+  "maps": t("Look up places and download maps of them, from public map services on the internet"),
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
 

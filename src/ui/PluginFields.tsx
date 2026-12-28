@@ -1,8 +1,9 @@
 // The fields, pictures and results plugins ask for, drawn by PiLight from plain data (lib/plugins/form.ts): in a plugin's
 // window, its panels and a layer's settings.
 import { useState } from "react";
+import { usePrefs } from "../lib/prefs";
 import { useStore } from "../lib/store";
-import { BRUSH, type Field, type Picture, type Preview, type Stroke, type Value, type Values } from "../lib/plugins/form";
+import { BRUSH, showing, zoomed, type Field, type Picture, type Preview, type Stroke, type Value, type Values, type View, type Words } from "../lib/plugins/form";
 import { t } from "../lib/i18n";
 import { PluginPicture, type Brush } from "./PluginPicture";
 import { displayDigits, toDisplay, unitLabel } from "../lib/units";
@@ -12,12 +13,13 @@ interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) =
 
 export const PluginFields = ({ fields, values, set, typing, press, off, password, brush, setBrush }: Props) => (
   <div className="plugin-fields">
-    {fields.map((x, i) => (
+    {fields.map((x, i) => showing(x, values) && (
       <div key={i} className={x.type === "number" || x.type === "color" || x.type === "button" ? "half" : undefined}>
         {x.type === "note" ? <p className="muted-text">{x.text}</p>
           : x.type === "button" ? <button className="btn small" title={x.hint || undefined} disabled={off?.includes(x.id)} onClick={() => press?.(x.id, x.label)}>{x.label}</button>
           : x.type === "password" ? <Password f={x} there={values[x.id] === true} set={(v) => password?.(x.id, v)} />
           : x.type === "brush" ? <Paint f={x} strokes={values[x.id] as Stroke[]} set={(v) => set(x.id, v)} brush={brush!} setBrush={setBrush!} />
+          : x.type === "view" ? <Look f={x} v={values[x.id] as View} set={(v) => set(x.id, v)} />
           : <One f={x} value={values[x.id]} set={(v) => set(x.id, v)} typing={typing && ((v) => typing(x.id, v))} />}
       </div>
     ))}
@@ -58,7 +60,21 @@ function Paint({ f, strokes, set, brush, setBrush }: { f: Field & { type: "brush
   );
 }
 
-function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
+/** Buttons for what the mouse does on the picture: closer, further away, and back to how it began */
+function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: View) => void }) {
+  return (
+    <div className="field plugin-look" title={f.hint || undefined}>
+      <span className="field-label">{f.label}</span>
+      <div className="row">
+        <button className="btn small" aria-label={t("Closer")} title={t("Closer")} disabled={v.size <= f.min} onClick={() => set(zoomed(v, 1 / 1.4, f))}>+</button>
+        <button className="btn small" aria-label={t("Further away")} title={t("Further away")} disabled={v.size >= f.max} onClick={() => set(zoomed(v, 1.4, f))}>−</button>
+        <button className="btn small" disabled={!v.x && !v.y && v.size === 1} onClick={() => set({ x: 0, y: 0, size: 1 })}>{t("Start over")}</button>
+      </div>
+    </div>
+  );
+}
+
+function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
   const u = useStore((s) => s.units), hint = f.hint || undefined;
   if (f.type === "number") {
     const fit = (n: number) => (f.whole ? Math.round(n) : n);
@@ -84,11 +100,18 @@ function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "bu
   );
 }
 
-export const Pic = ({ p }: { p: Picture }) => {
+const ANCHOR = { left: "start", center: "middle", right: "end" } as const;
+/** Words on a picture, in the font new text gets */
+export const Said = ({ texts }: { texts: Words[] }) => {
+  const font = usePrefs().textFont;
+  return <>{texts.map((s, i) => <text key={i} x={s.x} y={s.y} fontSize={s.size} fontFamily={font} fontWeight={s.bold ? 700 : 400} textAnchor={ANCHOR[s.align]}>{s.text}</text>)}</>;
+};
+export const Pic = ({ p, texts = [] }: { p: Picture; texts?: Words[] }) => {
   const m = Math.max(p.width, p.height) * 0.02;
   return (
     <svg viewBox={`${-m} ${-m} ${p.width + 2 * m} ${p.height + 2 * m}`} aria-hidden>
       {p.shapes.map((s, i) => <path key={i} d={s.d} className={s.look} />)}
+      <Said texts={texts} />
     </svg>
   );
 };
@@ -96,8 +119,8 @@ export const Pic = ({ p }: { p: Picture }) => {
 /** What a plugin says of a panel's values: its picture, results and a line of text */
 export const PluginResult = ({ p }: { p: Preview }) => (
   <>
-    {p.image ? <div className="plugin-form-picture photo" style={{ aspectRatio: `${p.image.width} / ${p.image.height}` }}><PluginPicture p={p} painting={null} /></div>
-      : p.picture && <div className="plugin-form-picture"><Pic p={p.picture} /></div>}
+    {p.image ? <div className="plugin-form-picture photo" style={{ aspectRatio: `${p.image.width} / ${p.image.height}` }}><PluginPicture p={p} painting={null} viewing={null} /></div>
+      : p.picture && <div className="plugin-form-picture"><Pic p={p.picture} texts={p.texts} /></div>}
     {!!p.rows.length && <dl className="plugin-rows">{p.rows.map(([a, b], i) => <div key={i}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>}
     {(p.problem || p.note) && <div className={p.problem ? "plugin-warn" : "muted-text"}>{p.problem || p.note}</div>}
   </>

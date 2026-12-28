@@ -58,14 +58,14 @@ export const pictures = {
     if (!r || r.width !== c.width || r.height !== c.height) return null;
     return { width: r.width, height: r.height, mask: Uint8Array.from(atob(r.mask), (x) => x.charCodeAt(0)).buffer };
   },
-  /** Make the new picture and load it, cut out of `from` if that's given; gives its id. The old one stays, for Undo. */
-  async write(it: ImageItem, p: NewPicture, from?: string): Promise<string> {
+  /** Make the new picture and load it, cut out of `it` (or `from`, if that's given); gives its id. The old one stays, for Undo. */
+  async write(it: ImageItem | null, p: NewPicture, from?: string): Promise<string> {
     let done: HTMLCanvasElement;
     const small = canvas(p.width, p.height), data = small.g.createImageData(p.width, p.height);
     if (p.cut) for (let i = 0; i < p.bytes.length; i++) data.data[i * 4 + 3] = p.bytes[i];
     else data.data.set(p.bytes);
     small.g.putImageData(data, 0, 0);
-    if (p.cut) {
+    if (p.cut && it) {
       // the full picture, with the plugin's smaller copy only saying what stays
       const el = await loaded(it, from), { c, g } = canvas(el.naturalWidth, el.naturalHeight);
       g.drawImage(el, 0, 0);
