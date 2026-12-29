@@ -14,9 +14,11 @@ import { commit, commitWithPages, finishEdit, getState, inBurnOrder, layerFor, m
 import { freeLayerColor } from "../layerColors";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
-import type { BBox, Doc, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
+import { flattenNodes, nodesOf } from "../bezier";
+import type { BBox, CurveNode, Doc, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { autoGroupId, isIn, openAutoGroup, pathTo, pushGroup, putIn, takeOut, unitOf } from "../groups";
 import { ungroupSelection, withGroups } from "./arrange";
+import { removeOverlappingInDoc } from "../removeOverlaps";
 
 // ---------------------------------------------------------------- break apart / combine / convert
 
@@ -53,6 +55,63 @@ export function breakApart() {
   if (!split) return toast(t("Nothing to break apart — each selected object is a single outline."));
   commit({ ...st.doc, items }, { selection: made.map((m) => m.id) });
   toast(t("Broke {split} object{s} into {length} pieces.", { split: String(split), s: String(split === 1 ? "" : "s"), length: String(made.length) }));
+}
+
+/** Split one path into its individual segments between consecutive nodes (preserving Bézier curve handles). */
+export function explodePathToSegments(path: Path): Path[] {
+  const ns = nodesOf(path);
+  if (ns.length < 2) return [];
+  const count = path.closed ? ns.length : ns.length - 1;
+  const out: Path[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = ns[i];
+    const b = ns[(i + 1) % ns.length];
+    if (!a.out && !b.in) {
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) continue;
+      out.push({ pts: [{ x: a.x, y: a.y }, { x: b.x, y: b.y }], closed: false });
+    } else {
+      const pair: CurveNode[] = [
+        { x: a.x, y: a.y, ...(a.out ? { out: { x: a.out.x, y: a.out.y } } : {}) },
+        { x: b.x, y: b.y, ...(b.in ? { in: { x: b.in.x, y: b.in.y } } : {}) },
+      ];
+      const pts = flattenNodes(pair, false);
+      if (pts.length >= 2) out.push({ pts, nodes: pair, closed: false });
+    }
+  }
+  return out;
+}
+
+/** Break every selected vector shape completely into individual line/curve segments between nodes. */
+export function breakIntoSegments() {
+  const st = getState();
+  if (heldBack(st.selection)) return;
+  const sel = new Set(st.selection);
+  const chosen = st.doc.items.filter((i): i is VectorItem => sel.has(i.id) && i.kind === "vector");
+  if (!chosen.length) return toast(t("Select vector shapes to break into segments."));
+  const exploded = new Map<string, Path[]>();
+  for (const it of chosen) {
+    const segs = it.paths.flatMap(explodePathToSegments);
+    const alreadySingle = it.paths.length === 1 && !it.paths[0].closed && segs.length <= 1;
+    if (!alreadySingle && segs.length >= 1) exploded.set(it.id, segs);
+  }
+  if (!exploded.size) return toast(t("The selection is already single line segments."));
+  const made: VectorItem[] = [];
+  const items = st.doc.items.flatMap((it) => {
+    const segs = exploded.get(it.id);
+    if (!segs || it.kind !== "vector") return [it];
+    const parts: VectorItem[] = segs.map((seg, k) => ({
+      ...plain(it),
+      id: newId(),
+      name: `${it.name} ${k + 1}`,
+      paths: [seg],
+      groupId: undefined,
+      innerGroups: undefined,
+    }));
+    made.push(...parts);
+    return parts;
+  });
+  commit({ ...st.doc, items }, { selection: made.map((m) => m.id) });
+  toast(t("Broke into {n} line segments.", { n: String(made.length) }));
 }
 
 /** Ungroup: one level at a time. Artwork that came in as one object, with no group to undo, is broken apart instead, as
@@ -264,6 +323,30 @@ export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ?
   } else {
     toast(replace.size ? t("Removed {dups} duplicate path{s} and {overlap} of overlapping line.", { dups: String(dups), s: String(dups === 1 ? "" : "s"), overlap: String(fmtLen(overlap, getState().units)) }) : t("No duplicates or overlapping lines found."));
   }
+}
+
+let lastOverlapTol = 0.05;
+/**
+ * Remove Overlapping Lines (common-line cutting): trims full and partial collinear overlaps
+ * on Cut/Line layers while preserving each piece as its own object and leaving Fill layers closed.
+ */
+export function removeOverlaps(tolerance = lastOverlapTol) {
+  lastOverlapTol = tolerance;
+  const st = getState();
+  const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : [];
+  if (ids.length && heldBack(ids)) return;
+  const res = removeOverlappingInDoc(st.doc, ids, tolerance, st.inGroup);
+  if ("error" in res) return toast(res.error, "error");
+  const { report } = res;
+  if (!report.segmentsRemoved) {
+    return toast(t("No overlapping lines found within {tol}.", { tol: fmtLen(tolerance, st.units) }));
+  }
+  commit(res.doc, { selection: res.selection });
+  toast(t("Removed {n} overlapping segment{s} (saved {len} of cutting).", {
+    n: String(report.segmentsRemoved),
+    s: report.segmentsRemoved === 1 ? "" : "s",
+    len: fmtLen(report.overlapMm, st.units),
+  }));
 }
 
 // ---------------------------------------------------------------- nesting

@@ -1824,3 +1824,6 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .ruida-send-dialog h2 { margin: 0; font-size: 16px; }
 .ruida-send-dialog p { margin: 0; font-size: 12px; line-height: 1.4; }
 .ruida-send-dialog input { width: 100%; box-sizing: border-box; }
+.tb-pop-menu { display: flex; flex-direction: column; gap: 6px; min-width: 196px; }
+.tb-pop-menu > .btn { display: inline-flex; align-items: center; gap: 7px; justify-content: flex-start; }
+.tb-pop-sub { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }

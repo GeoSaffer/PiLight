@@ -2153,6 +2153,58 @@ function check(ok: unknown, what: string) {
     check(!sub.layers[0].tabs && !!sub.layers[0].subs![0].tabs, "on a Fill layer they're its Line sub-layer's");
   }
 
+  // ---- Cut Shapes, Remove Overlapping Lines, and Break into Segments
+  {
+    const { canCutShapes, cutOpenPaths, cutShapesInDoc } = await import("../src/lib/cutShapes");
+    const { removeOverlappingInDoc } = await import("../src/lib/removeOverlaps");
+    const { breakIntoSegments, explodePathToSegments } = await import("../src/lib/actions/shapes");
+    const { commandList } = await import("../src/lib/shortcuts");
+    const cutLayer = { ...layers[0], id: "LCUT", mode: "line" as const, cut: true };
+    const lineLayer = { ...layers[0], id: "LLINE", mode: "line" as const, cut: false };
+    const fillLayer = { ...layers[0], id: "LFILL", mode: "fill" as const };
+    const testLayers = [cutLayer, lineLayer, fillLayer];
+    const rectPts = (x0: number, y0: number, x1: number, y1: number) => [
+      { x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 },
+    ];
+    const mkVec = (id: string, layerId: string, pts: { x: number; y: number }[], closed = true) => ({
+      kind: "vector" as const, id, layerId, name: id, paths: [{ pts, closed }],
+    });
+
+    // Cut Shapes on Cut/Line target -> open halves, cutter removed
+    const targetCut = mkVec("t1", "LCUT", rectPts(0, 0, 100, 100), true);
+    const cutter = mkVec("c1", "LLINE", rectPts(50, -10, 120, 110), true);
+    const res1 = await cutShapesInDoc({ layers: testLayers, items: [targetCut, cutter] } as any, ["t1", "c1"]);
+    check(canCutShapes({ layers: testLayers, items: [targetCut, cutter] } as any, ["t1", "c1"]), "cutShapes: enabled for closed Line/Cut cutter");
+    check(!("error" in res1) && res1.pieces === 2 && !res1.doc.items.some((i: any) => i.id === "c1"), "cutShapes: splits Cut target into 2 open halves and removes cutter");
+    const openCut = cutOpenPaths([{ pts: [{ x: 0, y: 50 }, { x: 100, y: 50 }], closed: false }], [{ pts: rectPts(30, 0, 70, 100), closed: true }]);
+    check(openCut.crossed && openCut.inside.length === 1 && openCut.outside.length === 2, "cutShapes: splits open line crossing cutter");
+    const targetFill = mkVec("f1", "LFILL", rectPts(0, 0, 100, 100), true);
+    const mockBool = async (_items: any, op: "union" | "subtract" | "intersect" | "exclude") =>
+      op === "intersect" ? [{ pts: rectPts(50, 0, 100, 100), closed: true }] : op === "subtract" ? [{ pts: rectPts(0, 0, 50, 100), closed: true }] : [];
+    const resFill = await cutShapesInDoc({ layers: testLayers, items: [targetFill, cutter] } as any, ["f1", "c1"], mockBool);
+    check(!("error" in resFill) && resFill.pieces === 2 && resFill.doc.items.every((it: any) => it.paths.every((p: any) => p.closed)), "cutShapes: keeps Fill targets closed");
+
+    // Remove Overlapping Lines (partial & full overlaps + Fill protection)
+    const rAdj = removeOverlappingInDoc({ layers: testLayers, items: [mkVec("a", "LCUT", rectPts(0, 0, 50, 50)), mkVec("b", "LCUT", rectPts(50, 0, 100, 50))] } as any, ["a", "b"], 0.05);
+    check(!("error" in rAdj) && Math.abs(rAdj.report.overlapMm - 50) < 0.05 && rAdj.report.segmentsRemoved >= 1, "removeOverlaps: removes shared wall between adjacent boxes");
+    const rPart = removeOverlappingInDoc({ layers: testLayers, items: [mkVec("a", "LCUT", rectPts(0, 0, 50, 100)), mkVec("b", "LCUT", rectPts(50, 25, 100, 75))] } as any, ["a", "b"], 0.05);
+    check(!("error" in rPart) && Math.abs(rPart.report.overlapMm - 50) < 0.05, "removeOverlaps: trims partial collinear overlap");
+    check("error" in removeOverlappingInDoc({ layers: testLayers, items: [mkVec("f1", "LFILL", rectPts(0, 0, 50, 50)), mkVec("f2", "LFILL", rectPts(50, 0, 100, 50))] } as any, ["f1", "f2"], 0.05), "removeOverlaps: protects Fill layers");
+
+    // Break into Segments (rectangle -> 4 open segments; curves preserve handles)
+    setState({ doc: { ...getState().doc, layers, items: [mkVec("brk", "L1", rectPts(0, 0, 20, 10), true)] }, selection: ["brk"] });
+    breakIntoSegments();
+    check(getState().doc.items.length === 4 && getState().doc.items.every((it: any) => it.paths.length === 1 && !it.paths[0].closed && it.paths[0].pts.length === 2), "breakIntoSegments: explodes closed rectangle into 4 segments");
+    const curved = explodePathToSegments({
+      closed: false,
+      pts: [{ x: 0, y: 0 }, { x: 10, y: 5 }, { x: 20, y: 0 }],
+      nodes: [{ x: 0, y: 0, out: { x: 4, y: 6 } }, { x: 10, y: 5, in: { x: 6, y: 6 }, out: { x: 14, y: 4 } }, { x: 20, y: 0, in: { x: 16, y: -2 } }],
+    });
+    check(curved.length === 2 && curved[0].nodes?.length === 2 && !!curved[0].nodes[0].out && !!curved[0].nodes[1].in, "breakIntoSegments: preserves Bézier handles");
+    const cmds = commandList([]);
+    check(cmds.some((c) => c.id === "tools.cutShapes") && cmds.some((c) => c.id === "tools.removeOverlaps") && cmds.some((c) => c.id === "arrange.breakSegments"), "Cut Shapes, Remove Overlaps & Break into Segments listed in Customize Shortcuts");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

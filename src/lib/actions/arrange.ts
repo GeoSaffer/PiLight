@@ -14,6 +14,7 @@ import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { freeLayerColor, normColor } from "../layerColors";
 import { autoGroupId, freshGroups, isIn, noGroups, objectsOf, pathTo, popGroup, pushGroup, takeOut, unitOf } from "../groups";
+import { canCutShapes, cutShapesInDoc } from "../cutShapes";
 import { imageCache, pasteArt } from "./importing";
 
 // ---------------------------------------------------------------- arrange
@@ -321,6 +322,25 @@ export async function booleanSelection(op: keyof typeof OP_NAMES) {
       const doc = getState().doc;
       commit({ ...doc, items: [...doc.items.filter((i) => !remove.has(i.id)), it] }, { selection: [it.id] });
     });
+  } catch (e) {
+    toast(String(e), "error");
+  }
+}
+
+export { canCutShapes };
+
+export async function cutShapesSelection() {
+  clearBooleanPreview();
+  const s = getState();
+  const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
+  if (heldBack(s.selection)) return;
+  try {
+    const res = await cutShapesInDoc(s.doc, s.selection);
+    if ("error" in res) return toast(res.error, "error");
+    finishEdit(s, items, () => {
+      commit(res.doc, { selection: res.selection });
+    });
+    toast(tr("Cut into {n} pieces.", { n: String(res.pieces) }));
   } catch (e) {
     toast(String(e), "error");
   }
