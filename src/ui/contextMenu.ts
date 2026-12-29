@@ -8,7 +8,7 @@ import { Image } from "@tauri-apps/api/image";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import ICONS from "../lib/icons.json";
-import { commit, getState, selectedItems, setState, toast } from "../lib/store";
+import { allPages, commit, getState, selectedItems, setState, toast } from "../lib/store";
 import { guidesOf, placeGuide } from "../lib/guides";
 import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/layerSettings";
 import { findLayer } from "../lib/subLayers";
@@ -20,6 +20,7 @@ import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
 import { editKind } from "./EditItemDialog";
 import { buttonsFor, editMade, editorOf, getPlugins, rightClickItems } from "../lib/plugins/host";
+import { mainOf } from "../lib/plugins/made";
 import { fmtLen } from "../lib/units";
 import { t } from "../lib/i18n";
 
@@ -207,8 +208,8 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     const onPath = one?.kind === "vector" && !!one.text?.onPath;
     // no Shape Settings… here (the user, 2026-12-08)
     if (ek === "barcode" && one) items.push({ text: t("Edit Barcode…"), action: () => setState({ editItemId: one.id }) });
-    const editor = one && editorOf(getPlugins(), one);
-    if (editor) items.push({ text: t("Edit in {name}…", { name: editor.p.manifest.name }), action: () => editMade(one.id) });
+    const main = mainOf(st.doc.items, sel.map((i) => i.id), () => allPages().flatMap((p) => p.doc.items)), editor = main && editorOf(getPlugins(), main);
+    if (editor) items.push({ text: t("Edit in {name}…", { name: editor.p.manifest.name }), action: () => editMade(main) });
     if (onPath) items.push({ text: t("Edit Path"), action: () => editTextPath(one.id), ...ic("tools.textOnPath") }, { text: t("Remove Path"), action: () => takeTextOffPath(one.id) });
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });

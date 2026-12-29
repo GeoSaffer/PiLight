@@ -1,6 +1,6 @@
 // A shape a plugin made that can be edited: it carries the values it was made with, and the plugin's window opens with
 // them again (the user, 2026-12-25). It's one object, as a text is, and the plugin says whether it can be edited at all.
-import type { Pt } from "../types";
+import type { Item, Pt } from "../types";
 
 export interface Made {
   /** the plugin that made it, and the command of its that edits it */
@@ -42,6 +42,26 @@ export const moveMade = <T,>(m: T, f: (p: Pt) => Pt): T => {
   const ok = madeOf({ made: m });
   return ok ? { ...m, frame: ok.frame.map(f) } : m;
 };
+/** What a plugin made of several objects (a map in layers) is edited from any of them (the user, 2026-12-28): the one that
+ *  has the record, if all these belong to it, also when that's on another page (`everywhere`: the objects of all pages).
+ *  One object with a record of its own is that. */
+export function mainOf(items: Item[], ids: string[], everywhere: () => Item[] = () => []): Item | undefined {
+  if (!ids.length) return undefined;
+  const sel = new Set(ids);
+  let set: string | undefined, found = 0;
+  for (const it of items) {
+    if (!sel.has(it.id)) continue;
+    if (sel.size === 1 && (it.made || !it.partOf)) return it;
+    if (!it.partOf || (set && set !== it.partOf)) return undefined;
+    set = it.partOf;
+    found++;
+  }
+  const main = (i: Item) => i.partOf === set && !!i.made;
+  return set && found === sel.size ? items.find(main) ?? everywhere().find(main) : undefined;
+}
+/** The others that were made with it */
+export const partsOf = (items: Item[], it: Item): string[] => (it.partOf ? items.filter((i) => i.partOf === it.partOf && i.id !== it.id).map((i) => i.id) : []);
+
 /** How big its box is now, whichever way it's turned */
 export const madeSize = ({ frame: [a, b, c] }: Made) => ({ width: Math.hypot(b.x - a.x, b.y - a.y), height: Math.hypot(c.x - a.x, c.y - a.y) });
 

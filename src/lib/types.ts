@@ -219,6 +219,8 @@ export interface VectorItem {
   shape?: ShapeSpec;
   /** made by a plugin that can edit it (lib/plugins/made.ts) */
   made?: import("./plugins/made").Made;
+  /** one of several objects a plugin made together: they share this, and the one with `made` edits them all */
+  partOf?: string;
   /** outermost group (see lib/groups.ts) */
   groupId?: string;
   /** groups it was in before groupId, innermost first; Ungroup brings the last back */
@@ -255,6 +257,8 @@ export interface ImageItem {
   skew?: number;
   /** changed by a plugin that can change it again (lib/plugins/made.ts) */
   made?: import("./plugins/made").Changed;
+  /** as on a shape */
+  partOf?: string;
   /** mirrored in the image's own frame */
   flipX?: boolean;
   flipY?: boolean;

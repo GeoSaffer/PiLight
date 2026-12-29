@@ -626,7 +626,7 @@ export function undo() {
   redoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
   if (e.doc !== state.doc) {
     const sp = spreads.get(state.doc);
-    if (sp?.before === e.doc) takeSpread(sp);
+    if (sp?.before === e.doc) for (const step of [...sp.steps].reverse()) step.undo();
   }
   restoreEntry(e);
 }
@@ -637,7 +637,11 @@ export function joinUndo(first: Doc) {
   for (let i = undoStack.length - 1; i >= 0; i--) {
     if (undoStack[i].doc === first) { at = i; break; }
   }
-  if (at >= 0) undoStack.length = at + 1;
+  if (at < 0) return;
+  // with what they did to other pages
+  const steps = [...new Set([...undoStack.slice(at + 1).map((e) => e.doc), state.doc])].flatMap((d) => spreads.get(d)?.steps ?? []);
+  if (steps.length) spreads.set(state.doc, { before: first, steps });
+  undoStack.length = at + 1;
 }
 
 /** Undo until the design is this one again. False: that's no longer possible, and nothing was undone. */
@@ -663,10 +667,7 @@ export function redo() {
   keepStep({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
   if (e.doc !== state.doc) {
     const sp = spreads.get(e.doc);
-    if (sp?.before === state.doc && sp.taken.length) {
-      insertPages(sp.taken);
-      sp.taken = [];
-    }
+    if (sp?.before === state.doc) for (const step of sp.steps) step.redo();
   }
   restoreEntry(e);
 }
@@ -719,13 +720,10 @@ export function insertPages(added: Page[]) {
   setState({ pages, dirty: true });
 }
 
-/** A change to this page that also moved objects onto new pages (nesting), by the design it left here: undoing it takes
- *  those pages away again (their objects are back on this one), and redoing it brings them back as they were. */
-interface Spread {
-  before: Doc;
-  added: Page[];
-  taken: Page[];
-}
+/** A change to this page that also changed the others (nesting moves objects onto new pages, a plugin makes a map on
+ *  several), by the design it left here. Undoing it undoes those too, and redoing it does them again. */
+interface PageStep { undo(): void; redo(): void }
+interface Spread { before: Doc; steps: PageStep[] }
 const spreads = new WeakMap<Doc, Spread>();
 
 /** Replace this page's design and add pages after it, as one undo step. */
@@ -734,15 +732,60 @@ export function commitWithPages(doc: Doc, pages: { name: string; doc: Doc }[], e
   const added = pages.map((p) => ({ id: newPageId(), name: p.name, doc: withUniqueColors(p.doc) }));
   commit(doc, extra);
   insertPages(added);
-  spreads.set(state.doc, { before, added, taken: [] });
+  spreads.set(state.doc, { before, steps: [addedPages(added)] });
 }
 
-function takeSpread(sp: Spread) {
-  const mine = new Map(sp.added.map((p) => [p.id, p.doc]));
-  sp.taken = state.pages.filter((p) => mine.has(p.id));
-  if (!sp.taken.length) return;
-  setState({ pages: state.pages.filter((p) => !mine.has(p.id)), dirty: true });
-  if (sp.taken.some((p) => p.doc !== mine.get(p.id))) toast(t("Undo took away the pages nesting added, with your changes on them. Redo brings them back."));
+/** Undone, those pages go away again (their objects are back on this one); redone, they come back as they were. */
+function addedPages(added: Page[]): PageStep {
+  let taken: Page[] = [];
+  return {
+    undo() {
+      const mine = new Map(added.map((p) => [p.id, p.doc]));
+      taken = state.pages.filter((p) => mine.has(p.id));
+      if (!taken.length) return;
+      setState({ pages: state.pages.filter((p) => !mine.has(p.id)), dirty: true });
+      if (taken.some((p) => p.doc !== mine.get(p.id))) toast(t("Undo took away the pages nesting added, with your changes on them. Redo brings them back."));
+    },
+    redo() {
+      if (taken.length) insertPages(taken);
+      taken = [];
+    },
+  };
+}
+
+/** Replace this page's design and take objects off the other pages, as one undo step. A page left empty by it goes too. */
+export function commitTakingOff(doc: Doc, off: (it: Item) => boolean, extra: Partial<AppState> = {}) {
+  const before = state.doc;
+  commit(doc, extra);
+  let gone: { page: Page; at: number }[] = [], left = new Map<string, { it: Item; at: number }[]>();
+  const step: PageStep = {
+    redo() {
+      gone = [];
+      left = new Map();
+      const pages = state.pages.flatMap((page, at) => {
+        const took = page.id === state.pageId ? [] : page.doc.items.flatMap((it, k) => (off(it) ? [{ it, at: k }] : []));
+        if (!took.length) return [page];
+        if (took.length === page.doc.items.length) { gone.push({ page, at }); return []; }
+        left.set(page.id, took);
+        return [{ ...page, doc: { ...page.doc, items: page.doc.items.filter((it) => !off(it)) } }];
+      });
+      if (gone.length || left.size) setState({ pages, dirty: true });
+    },
+    undo() {
+      if (!gone.length && !left.size) return;
+      const pages = state.pages.map((page) => {
+        const back = left.get(page.id);
+        if (!back) return page;
+        const items = [...page.doc.items];
+        for (const { it, at } of back) if (!items.some((i) => i.id === it.id)) items.splice(Math.min(at, items.length), 0, it);
+        return { ...page, doc: { ...page.doc, items } };
+      });
+      for (const { page, at } of gone) if (!pages.some((p) => p.id === page.id)) pages.splice(Math.min(at, pages.length), 0, page);
+      setState({ pages, dirty: true });
+    },
+  };
+  step.redo();
+  spreads.set(state.doc, { before, steps: [step] });
 }
 
 /** Names for `n` more pages: "Page 3", "Page 4"…, none taken yet. */

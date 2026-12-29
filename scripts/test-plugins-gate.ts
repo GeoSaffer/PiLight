@@ -260,6 +260,66 @@ export default async function (check: Check) {
   check(await why(() => ask("design.redraw", two[0].id, { d: "M0 0h5", values: {} })), "nor can a plugin redraw a plain shape");
 
   {
+  // several objects made together: edited from any of them
+  const { mainOf, partsOf } = await import("../src/lib/plugins/made");
+  const { freshGroups } = await import("../src/lib/groups");
+  const [m, p1, p2, p3] = await ask("design.add", [{ type: "path", d: row(1), edit: { command: "make", values: {} } }, { type: "path", d: row(2) }, { type: "rect", width: 5, height: 5 }, { type: "rect", width: 6, height: 6 }]);
+  const main = (...ids: string[]) => mainOf(items(), ids)?.id, d = row(1), values = {};
+  check(main(m.id) === m.id && !main(m.id, p1.id) && !editable(main(p1.id)), "without parts only the object itself is edited");
+  const steps = S.getState().past?.length ?? 0;
+  await ask("design.redraw", m.id, { d, values, parts: [p1.id, p2.id] });
+  check((S.getState().past?.length ?? 1) - steps === 1, "giving it parts is one step for Undo");
+  check([[m.id], [p1.id], [p2.id], [p1.id, p2.id], [p1.id, m.id]].every((l) => main(...l) === m.id), "any of its parts, and several, lead to it");
+  check(!main() && !main(p1.id, p3.id) && !main(p1.id, "gone") && !editable(main(p3.id)), "but not with something else selected too");
+  check(partsOf(items(), it(m.id)).join() === [p1.id, p2.id].join(), "it knows its parts");
+  await ask("design.redraw", m.id, { d, values });
+  check(main(p2.id) === m.id, "drawn again it keeps them");
+  // a copy of it all is edited on its own, and a copy of a part alone belongs to nothing
+  const all = freshGroups([m, p1, p2].map((x) => ({ ...it(x.id), id: `${x.id}c` }))), lone = freshGroups([{ ...it(p1.id), id: "lone" }]);
+  S.setState({ doc: { ...doc(), items: [...items(), ...all, ...lone] } as never });
+  check(main(`${p1.id}c`) === `${m.id}c` && partsOf(items(), it(`${m.id}c`)).join() === [`${p1.id}c`, `${p2.id}c`].join() && partsOf(items(), it(m.id)).length === 2, "a copy has parts of its own");
+  check(!editable(main("lone")) && !main("lone", p1.id), "a copy of one part isn't part of it");
+  await ask("design.redraw", m.id, { d, values, parts: [p3.id] });
+  check(main(p3.id) === m.id && !editable(main(p1.id)) && main(`${p1.id}c`) === `${m.id}c`, "new parts take the place of the old");
+  await ask("design.redraw", m.id, { d, values, parts: [] });
+  check(main(m.id) === m.id && !editable(main(p3.id)) && !partsOf(items(), it(m.id)).length, "and it can do without");
+  check(await why(() => ask("design.redraw", m.id, { d, values, parts: ["nothing"] })), "parts have to be there");
+  {
+    // over several pages, all one step for Undo
+    const all = () => S.allPages().flatMap((p) => p.doc.items), names = () => S.allPages().map((p) => p.doc.items.length).join(), start = doc(), was = names(), pages = S.getState().pages.length;
+    const here = (id: string) => items().some((i) => i.id === id), there = (id: string) => all().some((i) => i.id === id) && !here(id);
+    const [a, b, c, e] = await ask("design.add", [{ type: "path", d, edit: { command: "make", values: {} } }, ...[4, 5, 6].map((width) => ({ type: "rect", width, height: 5 }))]);
+    await ask("design.redraw", a.id, { d, values, parts: [b.id, c.id, e.id] });
+    const made = await ask("design.toPages", [[b.id], [c.id, e.id]]);
+    S.joinUndo(start);
+    check(made.length === 2 && S.getState().pages.length === pages + 2 && here(a.id) && [b, c, e].every((x) => there(x.id)), "parts go to new pages");
+    check(S.allPages().find((p) => p.name === made[0])!.doc.layers.length === start.layers.length, "with this page's layers");
+    const on = names();
+    S.undo(); check(names() === was, "undone at once, pages and all"); S.redo(); check(names() === on, "and done again");
+    const home = S.getState().pageId, second = S.allPages().find((p) => p.name === made[1])!.id;
+    S.switchPage(second);
+    check(!mainOf(items(), [c.id]) && mainOf(items(), [c.id], all)?.id === a.id && partsOf(all(), all().find((i) => i.id === a.id)!).length === 3, "it's edited from another page");
+    // the user's own thing there stays, and so does the page then
+    S.commit({ ...doc(), items: [...items(), { ...items()[0], id: "own", partOf: undefined } as never] });
+    S.switchPage(home);
+    check(await why(() => ask("design.remove", ["own"])), "a plugin can't reach what isn't its own on another page");
+    check(await why(() => ask("design.remove", [a.id, "own"])) && here(a.id), "nor along with what is");
+    const full = doc(), before = names();
+    check((await ask("design.remove", [a.id, b.id, c.id, e.id])) === 4 && ![a, b, c, e].some((x) => all().some((i) => i.id === x.id)), "taken off every page");
+    check(S.getState().pages.length === pages + 1 && S.allPages().find((p) => p.id === second)!.doc.items.map((i) => i.id).join() === "own", "an emptied page goes, one with something else stays");
+    const [n, q] = await ask("design.add", [{ type: "path", d, edit: { command: "make", values: {} } }, { type: "rect", width: 7, height: 5 }]);
+    await ask("design.redraw", n.id, { d, values, parts: [q.id] });
+    await ask("design.toPages", [[q.id]]);
+    S.joinUndo(full);
+    const after = names();
+    S.undo(); check(names() === before && doc() === full && [b, c, e].every((x) => there(x.id)), "a change over pages is undone at once"); S.redo(); check(names() === after && there(q.id), "and redone");
+    check(await why(() => ask("design.toPages", [])) && await why(() => ask("design.toPages", [[]])) && await why(() => ask("design.toPages", [[n.id], [n.id]])) && await why(() => ask("design.toPages", ["x"])), "pages need objects, each on one");
+    S.undo(); S.undo();
+  }
+  function editable(id?: string) { return !!id && !!madeOf(it(id)); }
+  }
+
+  {
   // reading a shape's own curves, and giving shapes new outlines
   const round = "M0 0C0 5 5 10 10 10L20 10L20 0Z", bent = (await ask("design.add", { type: "path", d: round, name: "Bent", x: 7, y: 9 }))[0];
   const curved = (await ask("design.get", bent.id, { curves: true })).path, open = (await ask("design.add", { type: "path", d: "M0 0L5 5C6 6 7 6 8 5" }))[0];

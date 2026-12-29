@@ -100,11 +100,22 @@ export function openAutoGroup<T extends Item>(it: T): T {
   return it;
 }
 
-/** Copies get their own group ids at every level, so they never join the originals' groups. */
+/** Copies of what a plugin made of several objects belong together, and not to the originals. */
+export function freshParts<T extends Item>(items: T[]): T[] {
+  const sets = new Map<string, string>();
+  return items.map((it) => {
+    if (!it.partOf) return it;
+    if (!sets.has(it.partOf)) sets.set(it.partOf, newId("s"));
+    return { ...it, partOf: sets.get(it.partOf) };
+  });
+}
+
+/** Copies get their own group ids at every level, so they never join the originals' groups; nor are they part of what a
+ *  plugin made with the originals: a copy of that is edited on its own. */
 export function freshGroups<T extends Item>(items: T[]): T[] {
   const remap = new Map<string, string>();
   const re = (g: string) => { if (!remap.has(g)) remap.set(g, g.startsWith(AUTO_GROUP) ? autoGroupId() : newId("g")); return remap.get(g)!; };
-  return items.map((it) => {
+  return freshParts(items).map((it) => {
     const c = { ...it };
     if (it.groupId) c.groupId = re(it.groupId);
     if (it.innerGroups?.length) c.innerGroups = it.innerGroups.map(re);

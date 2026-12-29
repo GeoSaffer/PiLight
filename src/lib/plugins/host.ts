@@ -7,14 +7,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import wasmUrl from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import nodeOptimizer from "./included/node-optimizer.piplugin?url";
-import { getState, joinUndo, setState, subscribeStore, toast, type Tool } from "../store";
+import { allPages, getState, joinUndo, setState, subscribeStore, switchPage, toast, type Tool } from "../store";
 import { getPrefs } from "../prefs";
 import { dropPluginPanes, setPluginPanes, showPane, type PaneId } from "../dock";
 import { pluginMenu } from "../actions/menu";
 import { language, t } from "../i18n";
 import { LIMITS } from "./engine";
 import { watch } from "./events";
-import { changedOf, madeOf, madeSize, type Made } from "./made";
+import { changedOf, madeOf, madeSize, partsOf, type Made } from "./made";
 import type { Doc, Item } from "../types";
 import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Preview, type ToolView, type Values } from "./form";
 import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
@@ -804,11 +804,19 @@ export function editorOf(s: State, it: Item | undefined) {
   return made && p && command && (!("from" in made) || pictures.has(made.from)) ? { made, p, command } : null;
 }
 /** Edit was pressed on something a plugin made: its command runs again, told what it's to change. */
-export function editMade(id: string) {
-  const it = getState().doc.items.find((i) => i.id === id), e = editorOf(state, it);
+export function editMade(it: Item) {
+  const e = editorOf(state, it), id = it.id, has = (p: { doc: { items: Item[] } }) => p.doc.items.some((i) => i.id === id && i.partOf === it.partOf);
   if (!e) return;
-  const { width, height } = it!.kind === "image" ? { width: it!.w, height: it!.h } : madeSize(e.made as Made), n = (v: number) => +v.toFixed(3);
-  run(e.p).command(e.command, JSON.stringify({ id, name: it!.name, layer: it!.layerId, width: n(width), height: n(height), values: e.made.values }));
+  // it may be on another page than the part that was clicked
+  if (!has(getState())) {
+    const page = allPages().find(has);
+    if (!page) return;
+    switchPage(page.id);
+    setState({ selection: [id] });
+  }
+  const items = allPages().flatMap((p) => p.doc.items);
+  const { width, height } = it.kind === "image" ? { width: it.w, height: it.h } : madeSize(e.made as Made), n = (v: number) => +v.toFixed(3);
+  run(e.p).command(e.command, JSON.stringify({ id, name: it.name, layer: it.layerId, width: n(width), height: n(height), values: e.made.values, ...(it.partOf ? { parts: partsOf(items, it) } : {}) }));
 }
 
 // ---------------------------------------------------------------- panels and layers

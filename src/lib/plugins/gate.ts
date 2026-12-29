@@ -3,7 +3,7 @@
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, commit, getState, holdTab, newId, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
+import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, newId, nextPageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
@@ -241,13 +241,24 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.redraw": {
     needs: "design.write", writes: true,
     f: (who, [id, v]) => {
-      const o = object(v, "The changes", ["d", "values", "box", "name"]), [was] = objects([id], true), made = was.kind === "vector" ? madeOf(was) : null;
+      const o = object(v, "The changes", ["d", "values", "box", "name", "parts"]), [was] = objects([id], true), made = was.kind === "vector" ? madeOf(was) : null;
       if (!made || made.plugin !== who.id) throw new No("That object isn't one this plugin can edit.");
       const { kind, layerId, groupId, innerGroups, anchor } = was as VectorItem;
       const fresh: VectorItem = { kind, id: was.id, layerId, name: o.name === undefined ? was.name : name(o.name), paths: drawPath(o.d), ...(groupId ? { groupId } : {}), ...(innerGroups ? { innerGroups } : {}), ...(anchor ? { anchor } : {}) };
       const box = drawnBox(o.box, fresh), it = mapItem({ ...fresh, made: { ...made, values: keep(o.values), frame: frameOf(box) } }, intoPlace(made, box));
       const { doc } = getState();
-      commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }, { selection: [it.id] }); // one step for Undo
+      // what's made with it, instead of what was before
+      const parts = o.parts == null ? null : new Set(Array.isArray(o.parts) && !o.parts.length ? [] : objects(o.parts, true).map((i) => i.id));
+      const set = parts ? (parts.size ? was.partOf ?? newId("s") : undefined) : was.partOf;
+      if (set) it.partOf = set;
+      const belongs = (i: Item): Item => {
+        if (!parts) return i;
+        if (parts.has(i.id)) return { ...i, partOf: set };
+        if (!was.partOf || i.partOf !== was.partOf) return i;
+        const { partOf: _, ...rest } = i;
+        return rest as Item;
+      };
+      commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : belongs(i))) }, { selection: [it.id] }); // one step for Undo
       return out(it);
     },
   },
@@ -346,7 +357,38 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       return objects(ids, false).map(out);
     },
   },
-  "design.remove": { needs: "design.write", writes: true, f: async (_, [ids]) => { const items = objects(ids, true); await designOp("delete_items", { ids: items.map((i) => i.id) }); return items.length; } },
+  "design.remove": {
+    needs: "design.write", writes: true,
+    f: async (who, [ids]) => {
+      // what the plugin made may go on over other pages (`toPages`): the parts there go too
+      const s = getState(), others = allPages().filter((p) => p.id !== s.pageId).flatMap((p) => p.doc.items), here = new Set(s.doc.items.map((i) => i.id));
+      const want = new Set(Array.isArray(ids) && ids.length <= 5000 ? ids.filter((id) => !here.has(id)) : []);
+      const sets = new Set(want.size ? [...s.doc.items, ...others].filter((i) => i.partOf && (i.kind === "vector" ? madeOf(i) : changedOf(i))?.plugin === who.id).map((i) => i.partOf) : []);
+      const shut = allPages().flatMap((p) => p.doc.layers.filter((l) => (l.locked || l.hidden) && p.id !== s.pageId && p.doc.items.some((i) => i.layerId === l.id && want.has(i.id))));
+      if (shut.length) throw new No(`The layer ${shut[0].name} is hidden or locked.`);
+      const off = (i: Item) => want.has(i.id) && !!i.partOf && sets.has(i.partOf), there = new Set(others.filter(off).map((i) => i.id));
+      const items = there.size && there.size === (ids as string[]).length ? [] : objects((ids as string[]).filter?.((id) => !there.has(id)) ?? ids, true);
+      if (!there.size) await designOp("delete_items", { ids: items.map((i) => i.id) });
+      else {
+        const gone = new Set(items.map((i) => i.id));
+        commitTakingOff({ ...s.doc, items: s.doc.items.filter((i) => !gone.has(i.id)) }, off, { selection: s.selection.filter((id) => !gone.has(id)) });
+      }
+      return items.length + there.size;
+    },
+  },
+  "design.toPages": {
+    needs: "design.write", writes: true,
+    f: (_, [v]) => {
+      if (!Array.isArray(v) || !v.length || v.length > 100) throw new No("Give a list of 1 to 100 pages, each a list of object ids.");
+      const sets = v.map((ids) => new Set(objects(ids, true).map((i) => i.id))), all = new Set(sets.flatMap((x) => [...x]));
+      if (all.size !== sets.reduce((n, x) => n + x.size, 0)) throw new No("Each object can go to one page only.");
+      const { doc, selection } = getState(), names = nextPageNames(sets.length);
+      // as nesting does: each has this one's layers and settings
+      const pages = sets.map((x, i) => ({ name: names[i], doc: { ...doc, layers: structuredClone(doc.layers), items: doc.items.filter((it) => x.has(it.id)) } }));
+      commitWithPages({ ...doc, items: doc.items.filter((i) => !all.has(i.id)) }, pages, { selection: selection.filter((id) => !all.has(id)) });
+      return names;
+    },
+  },
   "design.select": {
     needs: "design.write", writes: true,
     f: (_, [ids]) => { const l = Array.isArray(ids) && !ids.length ? [] : objects(ids, true).map((i) => i.id); setState({ selection: l }); return l.length; },

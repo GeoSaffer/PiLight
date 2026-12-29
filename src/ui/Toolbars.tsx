@@ -7,6 +7,7 @@ import { objectsOf } from "../lib/groups";
 import { anchorOf, DEFAULT_ANCHOR, loadSizeLock, saveSizeLock, type Anchor } from "../lib/anchor";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu } from "@tauri-apps/api/menu";
+import { freshParts } from "../lib/groups";
 import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
@@ -230,7 +231,7 @@ export function PagesBar() {
     if (!name) return;
     const doc = getState().doc;
     if (naming.mode === "add") addPage(name, { layers: structuredClone(doc.layers), items: [] }); // same layer settings, empty page
-    else if (naming.mode === "duplicate") addPage(name, structuredClone(doc));
+    else if (naming.mode === "duplicate") addPage(name, { ...structuredClone(doc), items: freshParts(structuredClone(doc.items)) });
     else renamePage(naming.id, name);
     setNaming(null);
   };
