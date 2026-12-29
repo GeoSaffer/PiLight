@@ -42,7 +42,8 @@ core in a native desktop app (Tauri 2).
   in-app updates.
 - **Linux too.** PiLight runs on macOS, Windows and Linux.
 - **Plugins.** Add features from **Tools ▸ Plugins…**. Each plugin in PiLight's registry is checked before it's listed, says what it can
-  see and change, and can't start your laser.
+  see and change, and can't start your laser. To write your own, get the
+  [PiLight plugin kit](https://github.com/stevemakeseverything/PiLight-plugin-kit).
 - **Free and open source.**
 
 ## How can I help?

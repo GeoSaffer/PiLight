@@ -48,6 +48,9 @@ after its plugins start, it leaves them off the next time. **Turn Them On** in *
 This is for people who write plugins, and those who test for them. It shows this computer's ID and lets you load a plugin file
 that names it. Nobody has checked a plugin you load this way, so install it only if you trust the person who made it.
 
+To write a plugin of your own, get the free [PiLight plugin kit](https://github.com/stevemakeseverything/PiLight-plugin-kit). It has
+a guide that starts with a first plugin, samples to copy from, and definitions for your code editor.
+
 ## See also
 
 - [Designing](04-designing.md)
