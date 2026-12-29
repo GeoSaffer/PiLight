@@ -13,6 +13,7 @@ export interface AiService { id: string; name: string; url: string; /** picked w
 export const AI_SERVICES: AiService[] = [
   { id: "claude", name: "Claude", url: "https://api.anthropic.com/v1", model: "claude-opus-5-6", keys: "https://platform.claude.com/keys/api-keys" },
   { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys" },
+  { id: "gemini", name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey" },
   { id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com", keys: "https://platform.deepseek.com/api_keys" },
   { id: "ollama", name: "Ollama", url: "http://localhost:11434/v1", keys: "", own: true },
   { id: "lmstudio", name: "LM Studio", url: "http://localhost:1234/v1", keys: "", own: true },
