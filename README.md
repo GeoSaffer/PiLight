@@ -61,6 +61,18 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.4.1
+
+- **Focus on BSL galvo lasers** (ComMarker COX, Omni X and Omni XE): when the head is too low, PiLight now sends a different command to
+  raise it, because the old one moved it down. This hasn't been tried on a real laser yet, so the first move is 1 mm and is checked with
+  the height sensor. Starting with the head a little too high is the sure way, and the **Focus** button and its messages now say so.
+- **UV lasers can frame with the beam itself:** the ComMarker Omni 1 and Omni X trace the frame with the laser at low power, not a red
+  light. **Frame** now reminds you to wear safety glasses, UV galvo lasers no longer have the **Red Dot** button, and AI assistants
+  can't start a frame on them.
+- **Right-click a picture** to use **Mask Image to Shape** and **Remove Mask**. **Apply Mask** is the new name for **Keep Crop**, and the
+  trace commands are together under **Trace**.
+- **Map Maker** is in the plugin registry: turn a place on the map into a layered design. Find it under **Tools ▸ Plugins…**.
+
 ### 1.4.0
 
 - **Parameters:** give a size a name, such as **Length = 80**, and drag it onto the sides and circles that should have it. Change the
