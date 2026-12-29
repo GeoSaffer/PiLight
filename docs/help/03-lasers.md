@@ -570,7 +570,8 @@ To put it back, drop the file on the PiLight window, or press **Restore a laser 
 
 Material settings already in your Material Library stay as they are. xTool pairing isn't in the file, so on another
 computer an xTool may ask to be paired again. Macros are saved exactly as you wrote them, so keep the file private if
-one holds a Wi-Fi password. To give a laser to someone else, share it instead.
+one holds a Wi-Fi password. To give a laser to someone else, share it instead. To move everything in PiLight, see
+[Moving all your settings to another computer](02-interface.md#moving-all-your-settings-to-another-computer).
 
 ## Sharing a laser
 

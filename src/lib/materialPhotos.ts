@@ -100,8 +100,9 @@ export async function packPhotos(entries: MaterialEntry[]): Promise<MaterialEntr
   }));
 }
 
-/** Settings read from a file: their pictures are stored under new ids, whatever the file calls them. */
-export function unpackPhotos(entries: MaterialEntry[], onError: (e: string) => void): MaterialEntry[] {
+/** Settings read from a file: their pictures are stored under new ids, whatever the file calls them. `saves`: filled with
+ *  the pictures being stored, for a caller that has to wait for them (one that fails is an error there). */
+export function unpackPhotos(entries: MaterialEntry[], onError: (e: string) => void, saves?: Promise<unknown>[]): MaterialEntry[] {
   return entries.map(({ photos, ...e }) => {
     if (!Array.isArray(photos)) return e;
     const kept: MaterialPhoto[] = [];
@@ -110,7 +111,9 @@ export function unpackPhotos(entries: MaterialEntry[], onError: (e: string) => v
       if (typeof p?.data !== "string" || !p.data.startsWith("/9j/")) continue;
       const id = photoId();
       urls.set(id, Promise.resolve(asUrl(p.data)));
-      invoke("material_photo_save", { id, b64: p.data }).catch((x) => onError(String(x)));
+      const saving = invoke("material_photo_save", { id, b64: p.data });
+      saves?.push(saving);
+      saving.catch((x) => onError(String(x)));
       kept.push({ id, note: typeof p.note === "string" ? p.note : "", taken: typeof p.taken === "string" ? p.taken : "", ...(p.shows && typeof p.shows === "object" ? { shows: p.shows } : {}) });
     }
     return kept.length ? { ...e, photos: kept } : e;

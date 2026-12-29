@@ -200,6 +200,8 @@ export interface AppState {
   deviceOnline: boolean;
   /** a laser backup just opened: asks how to put it back (RestoreLaser.tsx) */
   restoreLaser: import("./laserBackup").LaserBackup | null;
+  /** a settings file just opened: asks what to import (ImportSettings.tsx) */
+  importSettings: import("./configFile").ConfigFile | null;
   library: import("./library").Library;
   libraryOpen: boolean;
   /** camera calibrations, keyed by machine id */
@@ -435,6 +437,7 @@ let state: AppState = {
   deviceList: false,
   deviceOnline: false,
   restoreLaser: null,
+  importSettings: null,
   library: { version: 1, entries: [] },
   libraryOpen: false,
   cameraCalibs: {},

@@ -335,6 +335,9 @@ It happens straight away, without waiting for **OK**.
   off. See [Autosave and recovering unsaved work](#autosave-and-recovering-unsaved-work).
 - **When PiLight opens:** **Check for updates** looks for a newer PiLight each time it opens, and
   **Show Getting Started** shows the Welcome window every time.
+- **All settings:** puts everything you've set up in one file, or takes it from one. See
+  [Moving all your settings to another computer](#moving-all-your-settings-to-another-computer).
+
 ### Workspace
 
 - **Grid & snapping:** **Show the grid**, **Show crosshair** (thin dashed lines that follow the mouse pointer across
@@ -367,6 +370,37 @@ It happens straight away, without waiting for **OK**.
   anyone might have their hands in the machine.
 
 None of them can ever start the laser: only you can, with **Start**. See [Using an AI assistant](11-ai-assistant.md).
+
+## Moving all your settings to another computer
+
+Set up PiLight once, then use the same settings on your other computers. It works between Mac, Windows and Linux.
+
+1. Open **Preferences ▸ General** and, under **All settings**, press **Export…**. Save the file (a **.piconfig**)
+   somewhere the other computers can reach, such as a network folder or a USB stick.
+2. On the other computer, drop the file on the PiLight window, or press **Import…** in the same place.
+3. Pick what to import, then press **Import and Restart**. If a job is running or a design isn't saved, PiLight asks first.
+
+The file holds:
+
+- your preferences, keyboard shortcuts, toolbars and panels, and your own themes and icons
+- your devices, with their connection, calibration, macros, rotary settings and camera alignment
+- the Material Library with its photos, and your own simulator materials
+- the Art Library
+
+Each part you import **replaces** what's on that computer; it isn't added to it. (Your own themes and icon sets there stay.) PiLight
+keeps the settings it replaces: **Undo Last Import…** in the same place brings them back.
+
+Some things aren't in the file:
+
+- **Plugins.** The import window names the ones you had, so you can install them from **Tools ▸ Plugins…**.
+- **Keys, sign-ins and pairing.** Enter an AI service's key again on each computer; an xTool may ask to be paired again.
+  Whether AI assistants may work in PiLight also stays as it is on each computer.
+- **Unsaved designs, recent files and job history.**
+
+A sound file of your own or a font has to be on the other computer too. Macros are exported exactly as you wrote them, so keep the file private if
+one holds a Wi-Fi password, and only import a file from someone you trust: it brings their laser settings and macros.
+
+To move a single laser, use [Back Up This Laser…](03-lasers.md#backing-up-a-laser) instead.
 
 ## Saving and opening projects
 

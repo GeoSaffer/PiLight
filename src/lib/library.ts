@@ -202,6 +202,9 @@ export async function loadLibrary(): Promise<Library> {
   return { version: 1, entries: v.entries.map((e) => normalizeEntry({ ...e, settings: { ...DEFAULT_SETTINGS, ...e.settings } })) };
 }
 
+/** The library as materials.json has it. */
+export const libraryJson = (l: Library) => JSON.stringify({ ...l, entries: l.entries.map(legacy) }, null, 1);
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pending: Library | null = null;
 /** Debounced save; resolves to the file path. */
@@ -211,7 +214,7 @@ export function saveLibrary(lib: Library, onError: (e: string) => void) {
   saveTimer = setTimeout(() => {
     const l = pending!;
     pending = null;
-    invoke<string>("library_save", { json: JSON.stringify({ ...l, entries: l.entries.map(legacy) }, null, 1) }).catch((e) => onError(String(e)));
+    invoke<string>("library_save", { json: libraryJson(l) }).catch((e) => onError(String(e)));
   }, 300);
 }
 

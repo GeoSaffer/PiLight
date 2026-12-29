@@ -16,3 +16,4 @@ export * from "./arrange";
 export * from "./nodes";
 export * from "./help";
 export * from "./backup";
+export * from "./config";

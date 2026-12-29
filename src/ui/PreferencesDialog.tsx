@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { getState, setState, useStore } from "../lib/store";
 import { DEFAULT_PREFS, getPrefs, nudgeSteps, setPrefs, type Prefs } from "../lib/prefs";
-import { setUnits } from "../lib/actions";
+import { canUndoImport, exportSettings, openSettingsFile, setUnits, undoImport } from "../lib/actions";
 import { speedUnitFor, type SpeedUnit, type Units } from "../lib/units";
 import { Num, Segmented, Toggle, PopSelect } from "./fields";
 import { AskPrefs } from "./AskPrefs";
@@ -17,6 +17,7 @@ import { api, inTauri, type McpInfo } from "../lib/api";
 import { applyIcons, iconSetNames, loadIconSetNames, useIconState } from "../lib/iconSets";
 import { t, t as tr } from "../lib/i18n";
 import type { WheelMode } from "../lib/wheel";
+import { getPlugins } from "../lib/plugins/host";
 import { isMac } from "../lib/shortcuts";
 import { playSound, SOUND_EVENTS, SOUND_FILE_TYPES, type SoundEvent } from "../lib/sounds";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -38,11 +39,12 @@ export function PreferencesDialog() {
   const pickTab = (t: PrefTab) => setTab(t);
   const [p, setP] = useState<Prefs>(getPrefs());
   const [units, setU] = useState<Units>(getState().units);
+  const [canUndo, setCanUndo] = useState(false);
   const [storeApp, setStoreApp] = useState(false); // the Microsoft Store updates its own version
   useEffect(() => { if (inTauri) api.storeApp().then(setStoreApp).catch(() => {}); }, []);
   // start from the saved values each time it opens
   useEffect(() => {
-    if (open) { setP(getPrefs()); setU(getState().units); setTab("general"); }
+    if (open) { setP(getPrefs()); setU(getState().units); setTab("general"); if (inTauri) void canUndoImport().then(setCanUndo); }
   }, [open]);
   if (!open) return null;
   const up = (patch: Partial<Prefs>) => setP((now) => ({ ...now, ...patch }));
@@ -161,6 +163,15 @@ export function PreferencesDialog() {
                     {storeApp && <Toggle label={t("Check for plugin updates")} value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint={t("If you've installed plugins, PiLight looks for newer versions when it starts.")} />}
                     {!storeApp && <Toggle label={t("Check for updates")} value={p.checkUpdatesOnStart} onChange={(checkUpdatesOnStart) => up({ checkUpdatesOnStart })} hint={t("If a newer PiLight is out, it says so and asks before installing. Help ▸ Check for Updates any time.")} />}
                     <Toggle label={t("Show Getting Started")} value={p.welcomeEveryLaunch} onChange={(welcomeEveryLaunch) => up({ welcomeEveryLaunch })} hint={t("It's always in Help ▸ Getting Started")} />
+                  </section>
+                  <section>
+                    <h3>{t("All settings")}</h3>
+                    <div className="muted-text">{t("Your preferences, devices, Material Library and Art Library in one file, to back up or use on another computer.")}</div>
+                    <div className="row">
+                      <button className="btn small" onClick={() => void exportSettings({ prefs: p, units, plugins: getPlugins().plugins.filter((x) => !x.included).map((x) => ({ id: x.manifest.id, name: x.manifest.name })) })}>{t("Export…")}</button>
+                      <button className="btn small" onClick={() => void openSettingsFile()}>{t("Import…")}</button>
+                      {canUndo && <button className="btn small" onClick={() => void undoImport()}>{t("Undo Last Import…")}</button>}
+                    </div>
                   </section>
                 </div>
               </>

@@ -13,6 +13,7 @@ import { addItems, getState, layerFor, makeLayer, newId, ownImageLayer, setState
 import type { ImageItem, Item, Pt, VectorItem } from "../types";
 import { importLightBurn } from "./lightburn";
 import { openLaserBackup } from "./backup";
+import { openSettingsFile } from "./config";
 
 // ---------------------------------------------------------------- images
 
@@ -82,6 +83,8 @@ export async function importFile(path: string) {
     if (ext === "pidev") return await import("../pidev/installed").then((d) => d.importLaserDevice(path));
     // a laser backup: shows what's in it and asks before changing anything
     if (ext === "pilaser") return await openLaserBackup(path);
+    // every setting, from another computer: the same
+    if (ext === "piconfig") return await openSettingsFile(path);
     if (ext === "svg") {
       const text = await api.readText(path);
       const r = parseSvg(text);
