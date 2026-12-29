@@ -4,6 +4,7 @@
 // are remembered in vendors.json and join the wizard's manufacturer list.
 import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
+import { inflateRaw } from "./inflate";
 import { parseLbdev, type LbDevice } from "./lbdev";
 import { knownFacts } from "./knownLasers";
 
@@ -59,6 +60,12 @@ export async function unzip(bytes: Uint8Array, most = Infinity): Promise<Map<str
 }
 
 async function inflate(data: Uint8Array, most: number): Promise<Uint8Array> {
+  // an older system's webview can't (a plugin couldn't be installed there in 1.3.0)
+  if (typeof DecompressionStream === "undefined") {
+    const out = inflateRaw(data, most);
+    if (!out) throw new Error(t("it unpacks to too much"));
+    return out;
+  }
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   if (most === Infinity) return new Uint8Array(await new Response(stream).arrayBuffer());
   // piece by piece, so a small file that unpacks to gigabytes is given up early

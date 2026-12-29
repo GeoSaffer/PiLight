@@ -271,6 +271,7 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     check(readFields([{ type: "button", id: "up", label: "Up" }, { type: "button", id: "stop", label: "Stop", whileRunning: true }], true).map((f) => f.type === "button" && f.whileRunning).join() === "false,true", "a panel's button is off during a job unless it says so");
     check(readPreview({ off: ["up"] }).off.join() === "up" && readPreview(null).off.length === 0 && (() => { try { readPreview({ off: "up" }); return false; } catch { return true; } })(), "a panel says which of its buttons are off");
   }
+  await (await import("./test-inflate")).default(check);
   await (await import("./test-plugins-gate")).default(check);
   await (await import("./test-plugins-wasm")).default(check, wasm);
   if (failed) { console.error(`${failed} of ${checks} checks failed`); process.exit(1); }

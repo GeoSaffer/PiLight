@@ -5,6 +5,7 @@ import { canCalibrate } from "../caps";
 import type { Machine } from "../types";
 import { DRIVERS, driverById, driverOf, driverOptions, type DriverDescriptor } from "./drivers";
 import { linksFor, savesOnly } from "../connKinds";
+import { storeRaw } from "../inflate";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = any;
@@ -177,6 +178,7 @@ function crc32(b: Uint8Array): number {
 }
 
 async function deflate(b: Uint8Array): Promise<Uint8Array> {
+  if (typeof CompressionStream === "undefined") return storeRaw(b);
   const stream = new Blob([b as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
