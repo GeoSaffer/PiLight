@@ -21,6 +21,7 @@ import { ScanOffsetFields } from "./ScanOffsetTab";
 import { driverOf, driverOptions } from "../lib/pidev/drivers";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
+import { hasRearZero } from "../lib/coords";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
 import { editDeviceOf, saveToDevice } from "./LaserDeviceEditor";
@@ -326,6 +327,9 @@ function MotionPage({ m, up }: DeviceTabProps) {
             <span className="field-label">{t("Origin (where X0 Y0 is)")}</span>
             <Segmented<Machine["origin"]> value={m.origin} onChange={(origin) => up({ origin })} options={[["rearLeft", t("Rear left")], ["rearRight", t("Rear right")], ["frontLeft", t("Front left")], ["center", t("Center")]]} />
           </div>
+          {hasRearZero(m) && (
+            <Toggle label={t("Count X and Y from the laser's own zero")} value={!!m.ownZero} onChange={(on) => up({ ownZero: on || undefined })} hint={t("The rulers, the pointer's position and the X and Y you type then count from the rear corner where the laser has its zero, as on its own panel. Off: from the front left. Your design and jobs stay where they are")} />
+          )}
           {m.motion === "gantry" && (
             <div className="grid2">
               <Num label={t("Scale X")} unit="%" value={m.scaleXPct ?? 0} step={0.1} min={-50} max={50} onChange={(scaleXPct) => up({ scaleXPct })} hint={t("If sizes come out wrong, stretch everything the device does: a 100 mm line that comes out 98 mm long needs +2.04 %. 0 = as drawn")} />

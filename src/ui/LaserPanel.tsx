@@ -8,10 +8,10 @@ import { clearConsole, getState, setSelectedOnly, setState, toast, useStore, typ
 import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser, storeRuidaJob } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
-import { bedUpY } from "../lib/coords";
+import { bedUpX, bedUpY } from "../lib/coords";
 
 // design points shown with 0,0 at the lower left
-const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? t("{v}, {v2} in", { v: String((x / 25.4).toFixed(2)), v2: String((bedUpY(y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(x.toFixed(1)), v2: String(bedUpY(y).toFixed(1)) }));
+const fmtPt = (x: number, y: number, u: Units) => (u === "in" ? t("{v}, {v2} in", { v: String((bedUpX(x) / 25.4).toFixed(2)), v2: String((bedUpY(y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(bedUpX(x).toFixed(1)), v2: String(bedUpY(y).toFixed(1)) }));
 import { CameraRow } from "./CameraRow";
 import { RuidaSendDialog } from "./RuidaFilesDialog";
 import { defaultRuidaSendName, loadLastRuidaSendName } from "../lib/ruidaSendName";
@@ -327,8 +327,8 @@ export function MovePane() {
   const jogFeed = Math.min(machine?.maxRate ?? 3000, 3000);
   const hasPos = connected && status?.hasPos;
   const fmtPos = (v: number) => (units === "in" ? `${(v / 25.4).toFixed(3)} in` : `${v.toFixed(2)} mm`);
-  // up from the front edge, as the rulers and a shape's Y have it (a rotary's surface has no front edge)
-  const posY = (y: number) => (machine && !machine.rotary?.enabled ? machine.bedH - y : y);
+  // up from the front edge (or from its own zero: lib/coords), as the rulers and a shape's Y have it (a rotary's surface has no front edge)
+  const posY = (y: number) => (machine && !machine.rotary?.enabled ? bedUpY(y) : y);
   // a galvo steers the beam with mirrors: there's no head to jog or home, but some raise and lower it
   const galvo = machine?.motion === "galvo";
   const onlyZ = galvo && canJogZ(machine);
@@ -363,7 +363,7 @@ export function MovePane() {
         <span className="field-label">{t("Head Position")}</span>
         <div className="pos-current">
           <div className="pos-xy">
-            <span title={t("The head's current position on the bed")}><em>X</em>{hasPos ? fmtPos(status!.x) : "—"}</span>
+            <span title={t("The head's current position on the bed")}><em>X</em>{hasPos ? fmtPos(machine && !rotary ? bedUpX(status!.x) : status!.x) : "—"}</span>
             <span title={t("The head's current position on the bed")}><em>Y</em>{hasPos ? fmtPos(posY(status!.y)) : "—"}</span>
           </div>
           <button

@@ -13,6 +13,7 @@ import type { Layer, LayerMode } from "../lib/types";
 import { Num, PopSelect, Segmented, Select, Toggle, useLengthUnit, useSpeedUnit } from "./fields";
 import { fmtLen, fmtLenU, fmtSizeU, fmtSpeed } from "../lib/units";
 import { workArea } from "../lib/workArea";
+import { fromRear, upX, upY } from "../lib/coords";
 import { laserSources, layerFieldsFor } from "../lib/pidev/layerFields";
 
 // where the last test went (while PiLight is open)
@@ -318,11 +319,11 @@ export function MaterialTestDialog() {
           />
           {place.at === "position" && (
             <div className="grid2">
-              <Num label="X" unit="mm" pick="test.place" value={place.x} min={0} max={area.w} step={1} onChange={(x) => setPlace({ ...place, x: Math.min(area.w, Math.max(0, x)) })} />
-              <Num label="Y" unit="mm" pick="test.place" value={place.y} min={0} max={area.h} step={1} onChange={(y) => setPlace({ ...place, y: Math.min(area.h, Math.max(0, y)) })} />
+              <Num label="X" unit="mm" pick="test.place" value={upX(place.x)} min={0} max={area.w} step={1} onChange={(x) => setPlace({ ...place, x: Math.min(area.w, Math.max(0, upX(x))) })} />
+              <Num label="Y" unit="mm" pick="test.place" value={upY(area.h - place.y)} min={0} max={area.h} step={1} onChange={(y) => setPlace({ ...place, y: Math.min(area.h, Math.max(0, area.h - upY(y))) })} />
             </div>
           )}
-          {place.at === "position" && <div className="muted-text test-note">{t("The test's lower-left corner, from the lower-left corner of the work area, as on the rulers.")}</div>}
+          {place.at === "position" && <div className="muted-text test-note">{fromRear(machine) ? t("The test's lower-left corner, counted from the laser's own zero, as on the rulers.") : t("The test's lower-left corner, from the lower-left corner of the work area, as on the rulers.")}</div>}
         </div>
         <div className="test-body">
           <div className="test-name-row">
@@ -399,7 +400,7 @@ export function MaterialTestDialog() {
               : spec.labels
               ? <>{t("Test")}{" "}{fmtSizeU(plan.fullWidth, plan.fullHeight, units, units === "in" ? 2 : 0)}{" "}{t("with labels (squares")}{" "}{fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)})</>
               : <>{t("Test")}{" "}{fmtSizeU(plan.width, plan.height, units, units === "in" ? 2 : 0)}</>}
-            {fits ? (place.at === "position" ? t(", its lower-left corner at X {x}, Y {y}", { x: String(fmtLenU(place.x, units, units === "in" ? 2 : 0)), y: String(fmtLenU(place.y, units, units === "in" ? 2 : 0)) }) : t(", in the middle of the work area")) : runsOff ? (" " + t("— at this position it runs off the work area ({w}); move it down or left", { w: String(fmtSizeU(area.w, area.h, units, units === "in" ? 2 : 0)) })) : machine ? (" " + t("— bigger than the work area ({w}); use fewer or smaller squares{v}", { w: String(fmtSizeU(area.w, area.h, units, units === "in" ? 2 : 0)), v: String(spec.labels ? (" " + t("or smaller labels")) : "") })) : ""}.
+            {fits ? (place.at === "position" ? t(", its lower-left corner at X {x}, Y {y}", { x: String(fmtLenU(upX(place.x), units, units === "in" ? 2 : 0)), y: String(fmtLenU(upY(area.h - place.y), units, units === "in" ? 2 : 0)) }) : t(", in the middle of the work area")) : runsOff ? (" " + t("— at this position it runs off the work area ({w}); move it down or left", { w: String(fmtSizeU(area.w, area.h, units, units === "in" ? 2 : 0)) })) : machine ? (" " + t("— bigger than the work area ({w}); use fewer or smaller squares{v}", { w: String(fmtSizeU(area.w, area.h, units, units === "in" ? 2 : 0)), v: String(spec.labels ? (" " + t("or smaller labels")) : "") })) : ""}.
           </div>
         </div>
         </div>

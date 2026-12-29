@@ -236,6 +236,17 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
     check(JSON.parse(file).custom.find((x: any) => x.id === "keep")?.bedW === 160, "and the same settings are saved the next time");
   }
 
+  // positions counted from the laser's own zero (PiLight#256)
+  {
+    const C = await import("../src/lib/coords");
+    const seen = (more: any) => { setState({ machine: base("z", { bedW: 700, bedH: 500, motion: "gantry", ...more }) } as any); return [C.upX(100), C.upY(120), C.bedUpX(100), C.bedUpY(120)].join(); };
+    check(["frontLeft", "rearLeft", "rearRight", "center"].every((origin) => seen({ origin }) === "100,380,100,380"), "off, every laser counts from the front left");
+    check(seen({ origin: "rearLeft", ownZero: true }) === "100,120,100,120" && seen({ origin: "rearRight", ownZero: true }) === "600,120,600,120", "on, from the rear corner it's zeroed in");
+    check(C.upX(C.upX(33)) === 33 && C.upY(C.upY(44)) === 44, "what's typed lands where it's shown");
+    check(["frontLeft", "center"].every((origin) => seen({ origin, ownZero: true }) === "100,380,100,380"), "a zero at the front or in the middle changes nothing");
+    check(seen({ origin: "rearRight", ownZero: true, rotary: { enabled: true, objectDiameter: 50, frontToBack: false } }).startsWith("100,"), "nor on a rotary");
+  }
+
   console.log(failed ? `${failed} of ${checks} checks failed` : `${checks} checks passed`);
   process.exit(failed ? 1 : 0);
 })();

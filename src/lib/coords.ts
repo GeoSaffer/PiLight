@@ -1,11 +1,24 @@
 // Designs are stored with y running down from the top of the work area (like
 // the screen). People see coordinates the laser way: 0,0 at the lower-left
-// corner, y going up. `upY` converts either way (it is its own inverse).
+// corner, y going up; or, if they chose that for a laser with its zero at the
+// rear, from that corner, as its own panel shows them (`ownZero`, PiLight#256).
+// `upX` and `upY` convert either way (each is its own inverse).
 import { getState } from "./store";
+import type { Machine } from "./types";
 import { workArea } from "./workArea";
 
-/** the design's work area height (on a rotary, once round the object: lib/workArea) */
-export const bedHeight = () => (getState().machine ? workArea(getState().machine).h : 0);
-export const upY = (y: number) => bedHeight() - y;
+type Placed = Pick<Machine, "origin" | "ownZero" | "rotary"> | null | undefined;
+const rear = (m: Placed) => m?.origin === "rearLeft" || m?.origin === "rearRight";
+/** Whether a laser can count from a zero of its own: one with it at the front left does already. */
+export const hasRearZero = (m: Machine) => m.motion === "gantry" && rear(m);
+/** Counted from the rear edge / from the right edge (not on a rotary, whose surface has no edges). */
+export const fromRear = (m: Placed) => !!m?.ownZero && !m.rotary?.enabled && rear(m);
+export const fromRight = (m: Placed) => fromRear(m) && m!.origin === "rearRight";
+
+/** the design's work area (on a rotary, once round the object: lib/workArea) */
+const area = () => { const m = getState().machine; return m ? workArea(m) : { w: 0, h: 0 }; };
+export const upX = (x: number) => (fromRight(getState().machine) ? area().w - x : x);
+export const upY = (y: number) => (fromRear(getState().machine) ? y : area().h - y);
 /** the same for positions on the bed itself (the laser head's) */
-export const bedUpY = (y: number) => (getState().machine?.bedH ?? 0) - y;
+export const bedUpX = (x: number) => { const m = getState().machine; return fromRight(m) ? m!.bedW - x : x; };
+export const bedUpY = (y: number) => { const m = getState().machine; return fromRear(m) ? y : (m?.bedH ?? 0) - y; };

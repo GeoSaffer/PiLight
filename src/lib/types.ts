@@ -458,6 +458,8 @@ export interface Machine {
   bedW: number;
   bedH: number;
   origin: "frontLeft" | "rearLeft" | "rearRight" | "center";
+  /** positions are shown and typed from a rear zero, as on the laser's own panel, not from the front left (lib/coords.ts) */
+  ownZero?: boolean;
   /** scale compensation, % (Rust `scale_x_pct`): jobs, frames and positions on a gantry are stretched by it */
   scaleXPct?: number;
   scaleYPct?: number;

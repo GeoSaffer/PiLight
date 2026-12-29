@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { breakAtNode, deleteNodes, deleteSegments, joinEnds, moveNodeTo, parseKey, segmentsSelected, setNodeKind, setSegmentKind } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
-import { upY } from "../lib/coords";
+import { upX, upY } from "../lib/coords";
 import { unitOf } from "../lib/groups";
 import { t } from "../lib/i18n";
 import { tipKey, toolKeyLabel } from "../lib/shortcuts";
@@ -106,7 +106,7 @@ function NodeActions() {
       </div>
       {one && (
         <div className="grid2">
-          <Num label="X" unit="mm" pick="position" value={one.x} step={1} onChange={(x) => moveNodeTo(at[0][0], at[0][1], x, one.y)} />
+          <Num label="X" unit="mm" pick="position" value={upX(one.x)} step={1} onChange={(x) => moveNodeTo(at[0][0], at[0][1], upX(x), one.y)} />
           <Num label="Y" unit="mm" pick="position" value={upY(one.y)} step={1} onChange={(y) => moveNodeTo(at[0][0], at[0][1], one.x, upY(y))} />
         </div>
       )}

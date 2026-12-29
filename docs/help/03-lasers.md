@@ -353,6 +353,10 @@ shows the manufacturer's value; press it to go back to that. When a newer device
   laser reports when it connects, until you type your own here. **Read from controller ($$)** goes back to the laser's.
 - **Origin (where X0 Y0 is)**: the corner the controller counts from: **Rear left**, **Rear right**, **Front left**
   or **Center**. If designs burn mirrored or in the wrong place, check this first.
+- **Count X and Y from the laser's own zero** (gantry lasers with their origin at the rear): PiLight counts from the front
+  left corner, so a laser at home in a rear corner shows a Y as big as the work area while its own panel shows 0. Turn
+  this on and the rulers, the pointer's position, the head's position and the X and Y you type count from the laser's
+  corner instead, as on its panel. Your design and jobs don't move. It's off until you turn it on.
 - **Scale X** and **Scale Y** (gantry lasers): if the laser burns sizes wrong, this stretches everything it does. A
   100 mm line that burns 98 mm long needs +2.04 %. 0 means as drawn.
 - **Offset X** and **Offset Y** (gantry lasers): if the laser burns to one side of where you placed the design, this

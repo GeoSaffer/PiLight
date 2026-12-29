@@ -30,7 +30,7 @@ import { AskBar } from "./AskBar";
 import { aiReady } from "../lib/ask";
 import { PluginIcon } from "./PluginsDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
-import { upY } from "../lib/coords";
+import { fromRear, upX, upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
 import { OffsetForm } from "./OffsetDialog";
 import { nothingToCalibrate } from "./CalibrateDialog";
@@ -393,6 +393,7 @@ function PropsBar() {
   const pctH = hasH ? (h / baseSize.current.h) * 100 : 100;
   // the anchor is what X / Y report, and what stays put when resizing
   const ax = b ? b.minX + w * anchor[0] + (dragOff?.dx ?? 0) : 0, ay = b ? b.minY + h * anchor[1] + (dragOff?.dy ?? 0) : 0;
+  const own = useStore((s) => fromRear(s.machine));
   const rotRef = useRef<HTMLInputElement>(null);
   const rotJustFocused = useRef(false);
   const rotWheelHold = useRef<{ timer: number; release: () => void } | null>(null);
@@ -432,8 +433,8 @@ function PropsBar() {
   return (
     <div className={`tb-fields ${none ? "off" : ""}`}>
       <div className="tb-col">
-        <Num label="X" unit="mm" pick="position" value={ax} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, x - ax, 0))} hint={t("Distance of the anchor point from the left edge (see the 3 × 3 grid)")} />
-        <Num label="Y" unit="mm" pick="position" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint={t("Height of the anchor point above the lower-left corner (see the 3 × 3 grid)")} />
+        <Num label="X" unit="mm" pick="position" value={upX(ax)} step={1} onChange={(x) => updateItems(ids, (it) => translate(it, upX(x) - ax, 0))} hint={own ? t("Distance of the anchor point from the laser's own zero (see the 3 × 3 grid)") : t("Distance of the anchor point from the left edge (see the 3 × 3 grid)")} />
+        <Num label="Y" unit="mm" pick="position" value={upY(ay)} step={1} onChange={(y) => updateItems(ids, (it) => translate(it, 0, upY(y) - ay))} hint={own ? t("Distance of the anchor point from the laser's own zero (see the 3 × 3 grid)") : t("Height of the anchor point above the lower-left corner (see the 3 × 3 grid)")} />
       </div>
       <button className={`tb-lock ${lock ? "on" : ""}`} title={lock ? t("Proportions locked — width and height change together") : t("Proportions unlocked")} onClick={() => { saveSizeLock(!lock); setLock(!lock); }}>
         <MenuIcon id={lock ? "size.lock" : "size.unlock"} />

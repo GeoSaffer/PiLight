@@ -6,7 +6,7 @@ import { getState, setState, useStore } from "../lib/store";
 import { unionBox } from "../lib/geom";
 import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, improveNest, stopImproving, type NestFit, type NestGain, defaultRingCentre, gridCopies, nestSelection, nestSettings, pathGuide, previewNest, saveNestSettings, type NestSettings } from "../lib/actions";
 import { fmtLenU } from "../lib/units";
-import { upY } from "../lib/coords";
+import { upX, upY } from "../lib/coords";
 import { Num, Select, Toggle, useLengthUnit } from "./fields";
 import { MenuIcon } from "./MenuIcon";
 import { t } from "../lib/i18n";
@@ -160,7 +160,7 @@ export function ArrayButton() {
             <Num label={t("Angle to fill")} unit="°" value={span} min={1} max={360} step={15} onChange={setSpan} hint={t("360 = evenly round the full circle; less = an arc that includes both ends")} />
             {custom ? (
               <>
-                <Num label={t("Center X")} unit="mm" pick="array.ring" value={center.cx} onChange={(cx) => setCentre({ ...center, cx })} />
+                <Num label={t("Center X")} unit="mm" pick="array.ring" value={upX(center.cx)} onChange={(cx) => setCentre({ ...center, cx: upX(cx) })} />
                 <Num label={t("Center Y")} unit="mm" pick="array.ring" value={upY(center.cy)} onChange={(cy) => setCentre({ ...center, cy: upY(cy) })} />
               </>
             ) : (

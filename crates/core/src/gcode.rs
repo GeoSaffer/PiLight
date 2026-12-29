@@ -105,6 +105,10 @@ impl RotaryMap {
     }
 }
 
+/// mm: a cut this short is less than half a motor step on common lasers. It's left out, as some controllers stop at a
+/// move that goes nowhere (PiLight#259); what follows starts from where the head is, so nothing shifts.
+const NO_MOVE: f64 = 0.005;
+
 pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usize) -> String {
     // a torch is never left to S0 between cuts, whatever the board
     if crate::plasma::is_plasma(m) {
@@ -212,12 +216,18 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
         let moves = &*sec.moves.list();
         if let Some(r) = &rotary {
             // rotary: straight segments only (arcs would be distorted), surface-speed feeds
+            let mut at = String::new();
             for mv in moves {
                 let (x, y, a) = r.map(m, mv.x, mv.y);
                 let axes = match a {
                     Some(a) => format!("X{}A{}", num(x), num(a)),
                     None => format!("X{}Y{}", num(x), num(y)),
                 };
+                if !mv.rapid && axes == at {
+                    prev_design = (mv.x, mv.y);
+                    continue; // goes nowhere: see NO_MOVE
+                }
+                at.clone_from(&axes);
                 if mv.rapid {
                     if last_g != 0 {
                         out.push_str("G0");
@@ -283,9 +293,12 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             pts.push(cur);
             for q in &moves[i..j] {
                 let (x, y) = m.to_machine(q.x, q.y);
-                pts.push([x, y]);
+                let last = pts[pts.len() - 1];
+                if (x - last[0]).hypot(y - last[1]) >= NO_MOVE {
+                    pts.push([x, y]);
+                }
             }
-            let segs = if m.arc_fitting && j - i >= 3 {
+            let segs = if m.arc_fitting && pts.len() > 3 {
                 arcs::fit_arcs(&pts, ARC_TOL)
             } else {
                 pts[1..].iter().map(|p| arcs::Seg::Line(*p)).collect()
@@ -764,6 +777,29 @@ mod timing_tests {
         let t = estimate(&job, &m).time_s;
         assert!((t - move_time(10.0, 18000.0, 3000.0)).abs() < 1e-9, "{t}");
         assert!((move_times(&job, &m).iter().sum::<f64>() - t).abs() < 1e-9);
+    }
+
+    /// PiLight#259: a cut that goes nowhere isn't sent, and what follows still ends where it was drawn.
+    #[test]
+    fn cuts_too_short_to_move_are_left_out() {
+        use crate::plan::{Job, Mv, Section};
+        let mv = |x: f64, y: f64, rapid: bool| Mv { x, y, power: if rapid { 0.0 } else { 0.5 }, feed: 1200.0, rapid };
+        // a line, a step of 0.001 mm, half a circle, the same point again, and on; then many tiny steps that add up
+        let mut moves = vec![mv(30.0, 30.0, true), mv(40.0, 30.0, false), mv(40.0, 30.001, false)];
+        moves.extend((1..=60).map(|i| (i as f64 / 60.0 * std::f64::consts::PI).sin_cos()).map(|(s, c)| mv(40.0 + 8.0 * s, 38.0 - 8.0 * c, false)));
+        moves.extend([mv(40.0, 46.0, false), mv(30.0, 46.0, false)]);
+        moves.extend((1..=1000).map(|i| mv(30.0, 46.0 + i as f64 * 0.002, false)));
+        let job = Job { sections: vec![Section { layer: Default::default(), moves: moves.into(), depth: 0.0, repeat: 1 }], ..Default::default() };
+        for arc_fitting in [true, false] {
+            let m = Machine { origin: crate::machine::Origin::RearLeft, arc_fitting, ..Default::default() };
+            let g = emit_grbl(&job, &m);
+            let at = |l: &str, k: char| -> Option<f64> { l.split_once(k)?.1.split(|c: char| c.is_ascii_uppercase()).next()?.parse().ok() };
+            let ends: Vec<(f64, f64)> = g.lines().filter(|l| !l.starts_with(';')).filter_map(|l| Some((at(l, 'X')?, at(l, 'Y')?))).collect();
+            assert!(ends.windows(2).all(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) >= 0.004), "{g}");
+            assert!(ends.iter().any(|&(x, y)| (x - 40.0).abs() < 0.006 && (y - 46.0).abs() < 0.006), "{g}");
+            let far = ends.iter().filter(|e| e.0 == 30.0).map(|e| e.1).fold(0.0, f64::max);
+            assert!((far - 48.0).abs() < 0.006, "{far}");
+        }
     }
 
     fn timed(pts: &[(f64, f64)], speed: f64, m: &Machine) -> f64 {

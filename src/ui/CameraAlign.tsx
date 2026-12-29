@@ -15,7 +15,7 @@ import { commit, getState, setState, toast, useStore } from "../lib/store";
 import type { Layer, Pt } from "../lib/types";
 import { BurnFields } from "./CalibrateDialog";
 import { Toggle } from "./fields";
-import { bedUpY } from "../lib/coords";
+import { bedUpX, bedUpY } from "../lib/coords";
 import { fmtLenU } from "../lib/units";
 
 type Step = "source" | "marks" | "click" | "result";
@@ -532,7 +532,7 @@ export function CameraAlign() {
             <div className="click-wrap">
               <div className="click-guide">
                 {nextMark ? (
-                  <>{t("Click the centre of square")}{" "}<b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? t("{v}, {v2} in", { v: String((nextMark.x / 25.4).toFixed(2)), v2: String((bedUpY(nextMark.y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(nextMark.x.toFixed(0)), v2: String(bedUpY(nextMark.y).toFixed(0)) })}{" "}{t("on the bed)")}</span></>
+                  <>{t("Click the centre of square")}{" "}<b>{clicks.length + 1}</b> <span className="muted-text">({getState().units === "in" ? t("{v}, {v2} in", { v: String((bedUpX(nextMark.x) / 25.4).toFixed(2)), v2: String((bedUpY(nextMark.y) / 25.4).toFixed(2)) }) : t("{v}, {v2} mm", { v: String(bedUpX(nextMark.x).toFixed(0)), v2: String(bedUpY(nextMark.y).toFixed(0)) })}{" "}{t("on the bed)")}</span></>
                 ) : (
                   <>{t("All")}{" "}{N}{" "}{t("squares placed — click near one to move it, or continue.")}</>
                 )}

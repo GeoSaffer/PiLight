@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { onPanelsPage, panelsWin } from "../lib/panelsWindow";
 import { fmtLen, fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
-import { upY } from "../lib/coords";
+import { fromRear, fromRight, upX, upY } from "../lib/coords";
 import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, DEFAULT_ANCHOR, keepsShape, loadSizeLock, resizeBy, sideWay, skewBy } from "../lib/anchor";
 import { getPrefs, nudgeDistance, usePrefs } from "../lib/prefs";
@@ -444,6 +444,13 @@ export function DesignCanvas() {
     // turns the bed gray (the user, 2026-12-21). Only the part on screen is drawn.
     const fine = units === "in" ? 25.4 / 16 : 1;
     const finePx = fine * s;
+    // counted from the 0,0 corner: the lower left, or a rear one if the laser counts from there
+    const right = fromRight(machine), back = fromRear(machine);
+    const gx = (mm: number) => view.ox + (right ? bedW - mm : mm) * s, gy = (mm: number) => view.oy + (back ? mm : bedH - mm) * s;
+    const seen = (from: number, to: number, bed: number, flip: boolean) => { // the lines of the fine grid on screen
+      const [a, b] = flip ? [bed - to, bed - from] : [from, to];
+      return [Math.max(0, Math.floor(a / fine)), Math.min(Math.floor(bed / fine), Math.ceil(b / fine))];
+    };
     if (getPrefs().showGrid && finePx >= 5) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, (finePx - 5) / 7) * 0.7;
@@ -451,17 +458,16 @@ export function DesignCanvas() {
       ctx.lineWidth = 1;
       ctx.beginPath();
       const W = size.w, H = size.h;
-      const x0 = Math.max(0, Math.floor(-view.ox / s / fine)), x1 = Math.min(Math.floor(bedW / fine), Math.ceil((W - view.ox) / s / fine));
+      const [x0, x1] = seen(-view.ox / s, (W - view.ox) / s, bedW, right);
       for (let i = x0; i <= x1; i++) {
         if (Math.abs((i * fine) / minor - Math.round((i * fine) / minor)) < 1e-6) continue; // a grid line is drawn there
-        const x = Math.round(view.ox + i * fine * s) + 0.5;
+        const x = Math.round(gx(i * fine)) + 0.5;
         ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + bedH * s);
       }
-      // measured up from the lower-left origin, as the grid is
-      const y0 = Math.max(0, Math.floor((bedH * s + view.oy - H) / s / fine)), y1 = Math.min(Math.floor(bedH / fine), Math.ceil((bedH * s + view.oy) / s / fine));
+      const [y0, y1] = seen(-view.oy / s, (H - view.oy) / s, bedH, !back);
       for (let i = y0; i <= y1; i++) {
         if (Math.abs((i * fine) / minor - Math.round((i * fine) / minor)) < 1e-6) continue;
-        const y = Math.round(view.oy + (bedH - i * fine) * s) + 0.5;
+        const y = Math.round(gy(i * fine)) + 0.5;
         ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + bedW * s, y);
       }
       ctx.stroke();
@@ -472,12 +478,11 @@ export function DesignCanvas() {
       ctx.strokeStyle = major ? col("--grid-major") : col("--grid");
       ctx.lineWidth = 1;
       if (mm <= bedW) {
-        const x = Math.round(view.ox + mm * s) + 0.5;
+        const x = Math.round(gx(mm)) + 0.5;
         ctx.beginPath(); ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + bedH * s); ctx.stroke();
       }
       if (mm <= bedH) {
-        // measured up from the lower-left origin
-        const y = Math.round(view.oy + (bedH - mm) * s) + 0.5;
+        const y = Math.round(gy(mm)) + 0.5;
         ctx.beginPath(); ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + bedW * s, y); ctx.stroke();
       }
     }
@@ -486,9 +491,9 @@ export function DesignCanvas() {
     ctx.font = "10px ui-sans-serif, system-ui";
     const step = Math.max(rs.label, units === "in" ? 25.4 : 50);
     const lab = (mm: number) => String(Math.round(mm * rs.scale * 1000) / 1000) + (units === "in" && mm === 0 ? '"' : "");
-    // X along the bottom edge, from the 0,0 corner at the lower left
-    for (let i = 0, mm = 0; mm <= bedW + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox + mm * s + 2, view.oy + bedH * s + 13);
-    for (let i = 1, mm = step; mm <= bedH + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox - 26, view.oy + (bedH - mm) * s + 3);
+    // X along the bottom edge, Y up the left one (its 0 is X's too when both start at the lower left)
+    for (let i = 0, mm = 0; mm <= bedW + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), gx(mm) + 2, view.oy + bedH * s + 13);
+    for (let i = back ? 0 : 1, mm = i * step; mm <= bedH + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox - 26, gy(mm) + 3);
     ctx.strokeStyle = col("--grid-major");
     ctx.strokeRect(view.ox + 0.5, view.oy + 0.5, bedW * s, bedH * s);
 
@@ -981,7 +986,7 @@ export function DesignCanvas() {
     if (dg?.at != null && dg.moved && cursor) {
       const p = toPx(cursor);
       ctx.font = "600 12px ui-sans-serif, system-ui";
-      ctx.fillText(`${dg.axis.toUpperCase()} ${fmtLen(dg.axis === "x" ? dg.at : upY(dg.at), units)}`, p.x + 12, p.y - 10);
+      ctx.fillText(`${dg.axis.toUpperCase()} ${fmtLen(dg.axis === "x" ? upX(dg.at) : upY(dg.at), units)}`, p.x + 12, p.y - 10);
     }
 
     // smart guides
@@ -2239,7 +2244,7 @@ export function DesignCanvas() {
       <PagesBar />
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
-        <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((at.x / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(at.x.toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>
+        <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((upX(at.x) / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(upX(at.x).toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>
 
         {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}
