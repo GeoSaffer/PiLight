@@ -84,7 +84,7 @@ export function PluginsDialog() {
   const old = pick && st.plugins.find((p) => p.manifest.id === pick.manifest.id);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
-      <div className="modal plugins-dialog" role="dialog" aria-label={t("Plugins")}>
+      <div className="modal plugins-dialog custom-scrollbars" role="dialog" aria-label={t("Plugins")}>
         <header>
           <h2>{t("Plugins")}</h2>
           <button className="icon-btn" onClick={close} autoFocus>✕</button>
@@ -110,12 +110,17 @@ export function PluginsDialog() {
             {pick.signed !== null ? <p className="plugin-good">✓ {t("Checked by PiLight")}</p> : <p className="plugin-warn">{t("Nobody has checked this plugin. Install it only if you trust where it came from.")}</p>}
           </div>
         ) : browse && st.hasList ? (
+          <>
+          {st.list && (
+            <div className="plugins-find">
+              <input type="search" placeholder={t("Search plugins")} aria-label={t("Search plugins")} value={find} onChange={(e) => setFind(e.target.value)} />
+            </div>
+          )}
           <div className="plugins-body">
             {trouble && <p className="plugin-warn">{trouble} <button className="btn small" onClick={look}>{t("Try Again")}</button></p>}
             {!st.list && !trouble && <p className="muted-text">{t("Reading the list…")}</p>}
             {st.list && (
               <>
-                <input type="search" placeholder={t("Search plugins")} aria-label={t("Search plugins")} value={find} onChange={(e) => setFind(e.target.value)} />
                 {!listed.length && <p className="muted-text">{find ? t("No plugin matches.") : t("The list is empty.")}</p>}
                 {listed.map((e) => {
                   const had = st.plugins.find((p) => p.manifest.id === e.id), 
@@ -138,6 +143,7 @@ export function PluginsDialog() {
               </>
             )}
           </div>
+          </>
         ) : (
           <div className="plugins-body">
             {st.paused && (

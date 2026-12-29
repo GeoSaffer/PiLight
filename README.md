@@ -71,7 +71,10 @@ core in a native desktop app (Tauri 2).
   can't start a frame on them.
 - **Right-click a picture** to use **Mask Image to Shape** and **Remove Mask**. **Apply Mask** is the new name for **Keep Crop**, and the
   trace commands are together under **Trace**.
-- **Map Maker** is in the plugin registry: turn a place on the map into a layered design. Find it under **Tools ▸ Plugins…**.
+- **Five new plugins**, all free, under **Tools ▸ Plugins…**: **Map Maker** turns a place on the map into a layered design, **More
+  Boxes** adds seven kinds of box, **Color Split** puts each color of a picture on its own layer, **Photo on White Tile** prepares
+  photos for painted tiles, and **Open Shape Finder** finds and closes gaps. The boxes haven't been cut yet, so try one on scrap first.
+- **The plugin list** always shows its scroll bar, and the search box stays in place.
 
 ### 1.4.0
 
