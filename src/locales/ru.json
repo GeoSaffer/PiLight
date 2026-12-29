@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "Запустить автофокус самого лазера (отправляет макрос «{name}»)",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "Запустить автофокус самого лазера: сначала положите материал под сопло (лазер выключен)",
  "Start the test": "Начать тест",
+ "Start with the head a little too high, not too low.": "Начинайте, когда головка чуть выше нужного, а не ниже.",
  "Start Without Plugins": "Запуск без плагинов",
  "Start Without Plugins…": "Запуск без плагинов…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "Старт, рамка и предпросмотр используют только выбранные фигуры. Они располагаются там, где их разместил бы весь дизайн.",

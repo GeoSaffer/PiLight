@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "Spustit vlastní automatické ostření laseru (pošle makro „{name}“)",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "Spustit vlastní automatické ostření laseru: nejprve položte materiál pod trysku (laser vypnutý)",
  "Start the test": "Spustit test",
+ "Start with the head a little too high, not too low.": "Začněte s hlavou o něco výš, ne níž.",
  "Start Without Plugins": "Spustit bez pluginů",
  "Start Without Plugins…": "Spustit bez pluginů…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "Start, Rámeček a náhled používají jen tvary, které jste vybrali. Jdou tam, kam by je umístil celý návrh.",

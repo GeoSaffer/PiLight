@@ -273,7 +273,7 @@ fn focus_never_goes_on_the_wrong_way() {
     }
     let focus = || Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0) } };
     r.tx.send(focus()).unwrap();
-    r.wait("instead of up");
+    r.wait("start with the head above");
     r.tx.send(focus()).unwrap();
     r.wait("can't raise");
     assert_eq!(r.did(), [Did::Up(800)]);

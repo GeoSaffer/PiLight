@@ -562,7 +562,7 @@ export function JobPane() {
             focus={(autoFocus || redDot || byPlugin) && (
               <>
                 {byPlugin ? <PluginFocus /> : autoFocus && (
-                  <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={focusBy ? t("Start the laser's own auto focus (sends the macro “{name}”)", { name: focusBy }) : ownFocus ? t("Start the laser's own auto focus: put the material under the nozzle first (laser off)") : t("Set the head to the best height for the material under the left red dot (laser off)")}>
+                  <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={focusBy ? t("Start the laser's own auto focus (sends the macro “{name}”)", { name: focusBy }) : ownFocus ? t("Start the laser's own auto focus: put the material under the nozzle first (laser off)") : t("Set the head to the best height for the material under the left red dot (laser off)") + "\n" + t("Start with the head a little too high, not too low.")}>
                     {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
                   </button>
                 )}

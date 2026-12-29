@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "Start laserens egen autofokus (sender makroen ”{name}”)",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "Start laserens egen autofokus: læg materialet under dysen først (laseren er slukket)",
  "Start the test": "Start testen",
+ "Start with the head a little too high, not too low.": "Start med hovedet lidt for højt, ikke for lavt.",
  "Start Without Plugins": "Start uden plugins",
  "Start Without Plugins…": "Start uden plugins…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "Start, Vis ramme og forhåndsvisningen bruger kun de former, du har markeret. De kommer dér, hvor hele designet ville placere dem.",

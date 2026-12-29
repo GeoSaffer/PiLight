@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "启动激光自带的自动对焦（发送宏“{name}”）",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "启动激光自带的自动对焦：先将材料放在喷嘴下方（激光关闭）",
  "Start the test": "开始测试",
+ "Start with the head a little too high, not too low.": "开始时让激光头稍微偏高，不要偏低。",
  "Start Without Plugins": "不启用插件启动",
  "Start Without Plugins…": "不启用插件启动…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "开始、走边框和预览只使用你选中的图形。它们的位置与整个设计中的位置相同。",

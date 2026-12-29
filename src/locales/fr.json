@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "Lancer la mise au point automatique du laser (envoie la macro « {name} »)",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "Lancer la mise au point automatique du laser : placez d'abord le matériau sous la buse (laser éteint)",
  "Start the test": "Démarrer le test",
+ "Start with the head a little too high, not too low.": "Commencez avec la tête un peu trop haute, pas trop basse.",
  "Start Without Plugins": "Démarrer sans plugins",
  "Start Without Plugins…": "Démarrer sans plugins…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "Démarrer, Contour et l'aperçu n'utilisent que les formes sélectionnées. Elles vont là où le dessin entier les placerait.",

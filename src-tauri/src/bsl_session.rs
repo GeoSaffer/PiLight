@@ -729,6 +729,9 @@ fn read_height(link: &mut BslLink, n: &mut u8) -> Result<f64, String> {
     Err(format!("The sensor read {d:.1} mm, which can't be right. Is the material under the left red dot? (Clear material: lay paper on it.)"))
 }
 
+/// Added to why the head couldn't be raised: moving down is what Focus surely does (the user, 2026-12-29).
+const FROM_ABOVE: &str = "Focus needs to start with the head above the focus height: raise it until it's too high, then press Focus again.";
+
 /// One move up while focusing goes no further than this before the sensor is read again, mm.
 const UP_MM: f64 = 10.0;
 
@@ -761,7 +764,7 @@ impl Bsl {
             let Some(closer) = focus_step(d, target, tried)? else { return Ok((d, i > 0)) };
             if closer < 0.0 {
                 // (the first way up on a connection is a short one, checked there)
-                self.move_z(h, -closer, bsl::Z_STEPS_PER_MM)?;
+                self.move_z(h, -closer, bsl::Z_STEPS_PER_MM).map_err(|e| format!("{e} {FROM_ABOVE}"))?;
             } else {
                 self.step_z(-closer, bsl::Z_STEPS_PER_MM)?;
                 tried = true;

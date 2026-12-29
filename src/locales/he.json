@@ -3297,6 +3297,7 @@
  "Start the laser's own auto focus (sends the macro “{name}”)": "הפעל את המיקוד האוטומטי של הלייזר (שולח את המאקרו “{name}”)",
  "Start the laser's own auto focus: put the material under the nozzle first (laser off)": "הפעל את המיקוד האוטומטי של הלייזר: הנח קודם את החומר מתחת לפיה (הלייזר כבוי)",
  "Start the test": "התחל את הבדיקה",
+ "Start with the head a little too high, not too low.": "התחל כשהראש מעט גבוה מדי, לא נמוך מדי.",
  "Start Without Plugins": "הפעל בלי תוספים",
  "Start Without Plugins…": "הפעל בלי תוספים…",
  "Start, Frame and the preview use only the shapes you've selected. They go where the whole design would put them.": "“התחל”, “מסגר” והתצוגה המקדימה משתמשים רק בצורות שבחרת. הן ימוקמו במקום שבו העיצוב כולו היה ממקם אותן.",
