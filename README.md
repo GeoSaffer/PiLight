@@ -61,6 +61,44 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.4.0
+
+- **Parameters:** give a size a name, such as **Length = 80**, and drag it onto the sides and circles that should have it. Change the
+  value and they all follow. Rules such as **Equal**, **Right angle** and **Center** keep a shape together. Press **D** to start.
+- **Holding tabs where you want them:** click a cut line to place a tab, drag it along, or point at it and press **Delete**.
+- **Better scissors:** a click cuts a line out from one crossing to the next, and turns it red first so you see what goes.
+- **Paste from other drawing apps:** copy shapes in Illustrator or Inkscape and paste them into your design.
+- **Crop a picture with a shape:** move or change the shape and the crop follows. **Keep Crop** makes it permanent.
+- **Scanning offset:** straightens the ragged edges of fast back-and-forth engraving. A test you engrave finds the values for you.
+- **Closer camera alignment:** the mouse pointer is now a magnifier, and full 16-megapixel pictures work.
+- **A Macros toolbar:** a button with its own icon for each of your macros. Right-click the toolbar area to show it.
+- **Ruida files:** a **Files** panel shows the jobs in the laser's memory, to start or delete them, and **Send** stores a job
+  without starting it.
+- **Easier number boxes:** type sums such as `30+12.5`, use the mouse wheel, or resize by percentage.
+- **Smoother with big designs:** dragging heavy artwork no longer stutters, windows can be moved and resized, and Undo brings back a
+  lost selection.
+- **Safer tabs:** closing a tab asks before it stops a running job, then frees the laser for another tab.
+- **Faster pictures on some lasers:** PiLight sends up to 16 pixels at once to G-code lasers that say they can take it.
+- **More for galvo and DSP lasers:** **Focus** moves BSL lasers both up and down, they work again after **Stop**, and TopWisdom lasers
+  have **Stop** and **Home** over USB.
+- **More lasers:** the WeCreat Lumos 10 W diode head is new. The Lumos Fiber, OMTech Pronto 35, 40, 45, 60 and U1, Monport Reno45 Pro,
+  Comgrow Z1 and a K40 with Smoothieware are marked as working.
+- **More for plugins:** plugins can now make maps, add pictures and split a design over pages. If you'd like to write one, there's a
+  [plugin kit](https://github.com/stevemakeseverything/PiLight-plugin-kit).
+- **Dansk:** Danish makes thirteen languages.
+- **Also:** pairing an xTool laser leaves you time to walk over to it, plugins install on older systems, and Device Settings asks before
+  it drops your changes. A laser at home in a rear corner can count X and Y from its own zero. Cuts too short to move are left out,
+  and G-code cuts are rounded to 0.01 mm. Dragging a corner dot with **Shift** now rounds all corners together; for a cove, hold
+  **Ctrl** or **⌘**.
+
+Many of these improvements to the canvas, windows, number boxes, nesting, Ruida files and Linux cameras were made by
+[Improntus25](https://github.com/Improntus25). Thank you!
+
+Not tried on a real machine yet: scanning offset, holding tabs placed by hand, faster pictures, the rounded cuts, counting from the
+laser's own zero, Focus moving up on BSL lasers, and Stop and Home on TopWisdom lasers. First-time pairing was only checked on
+one xTool laser that was already paired. Pasting from Illustrator hasn't been tried on Windows or Linux. Stay at the machine, and start with
+a small job at low power.
+
 ### 1.3.0
 
 - **Plugins are here:** add new tools from **Tools ▸ Plugins…**. The first three are free: **Jigsaw Maker**, **Voronoi Panel** and, on a Mac,

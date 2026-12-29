@@ -237,7 +237,7 @@ Rulers, other fields and readouts all follow your choice. Your designs themselve
 
 ## Language
 
-PiLight speaks English, Čeština, Deutsch, Español, Français, Italiano, Suomi, Svenska, Русский, Українська, עברית and 简体中文. To choose, use the **🌐** menu at the right end of
+PiLight speaks English, Čeština, Dansk, Deutsch, Español, Français, Italiano, Suomi, Svenska, Русский, Українська, עברית and 简体中文. To choose, use the **🌐** menu at the right end of
 the menu bar. It's a globe, so you can find it even if you can't read the menus yet.
 
 - **Match the system** (the first choice) uses your computer's language when PiLight has it, and English when it
