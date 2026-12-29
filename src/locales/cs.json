@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Používá se USB port {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Obvyklé: vnějšek po směru hodinových ručiček, otvory proti směru",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "UV lasery mohou rámovat samotným laserovým paprskem při nízkém výkonu, ne červeným světlem. Během rámování noste správné ochranné brýle.",
  "V N B R E… pick the tools": "V N B R E… vybírají nástroje",
  "Value: a number, or a sum with other parameters": "Hodnota: číslo nebo výpočet s jinými parametry",
  "value=Label, value=Label": "hodnota=Popisek, hodnota=Popisek",

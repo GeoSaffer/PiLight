@@ -54,6 +54,12 @@ pub enum Controller {
     Trocen,
 }
 
+/// Whether a laser may frame with its beam at low power, not a red light: a UV source on a galvo card, as the ComMarker
+/// Omni 1 and Omni X do (the user, 2026-12-29). `framesWithBeam` in caps.ts is the same.
+pub fn frames_with_beam(m: &Machine) -> bool {
+    m.kind == LaserKind::Uv && matches!(m.controller, Controller::Bjjcz | Controller::Bsl)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Machine {

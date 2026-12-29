@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "正在使用 USB 端口 {name}{v}。",
  "Usual: outside clockwise, holes counterclockwise": "常规：外轮廓顺时针，孔逆时针",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "UV 激光器可能会用低功率的激光束本身走边框，而不是红光。走边框时请佩戴合适的防护眼镜。",
  "V N B R E… pick the tools": "V N B R E… 选择工具",
  "Value: a number, or a sum with other parameters": "数值：一个数字，或包含其他参数的算式",
  "value=Label, value=Label": "value=Label, value=Label",

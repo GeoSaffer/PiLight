@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Використовується порт USB {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Звичайно: зовнішні контури за годинниковою стрілкою, отвори проти неї",
  "UV": "УФ",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "УФ-лазери можуть обводити рамку самим лазерним променем на малій потужності, а не червоним світлом. Під час обведення носіть відповідні захисні окуляри.",
  "V N B R E… pick the tools": "V N B R E… вибирають інструменти",
  "Value: a number, or a sum with other parameters": "Значення: число або вираз з іншими параметрами",
  "value=Label, value=Label": "value=Label, value=Label",

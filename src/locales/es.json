@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Usando el puerto USB {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Habitual: exterior en sentido horario, agujeros en sentido antihorario",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "Los láseres UV pueden encuadrar con el propio haz láser a baja potencia, no con una luz roja. Usa las gafas de seguridad adecuadas mientras encuadra.",
  "V N B R E… pick the tools": "V N B R E… eligen las herramientas",
  "Value: a number, or a sum with other parameters": "Valor: un número o una operación con otros parámetros",
  "value=Label, value=Label": "value=Label, value=Label",

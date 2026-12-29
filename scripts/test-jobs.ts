@@ -407,7 +407,7 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
     // the red dot held at the center: a frame too small to see as one (the user, 2026-12-23)
     const { holdsRedDot } = await import("../src/lib/caps");
     const uv = { ...g, kind: "uv" } as never;
-    check(holdsRedDot(g as never) && holdsRedDot({ ...g, controller: "bsl", kind: "uv" } as never) && !holdsRedDot(uv) && !holdsRedDot({ ...g, controller: "grbl" } as never) && !holdsRedDot({ ...m, motion: "gantry" } as never), "red dot: galvo cards only, not where the frame light may be the beam");
+    check(holdsRedDot(g as never) && !holdsRedDot({ ...g, controller: "bsl", kind: "uv" } as never) && !holdsRedDot(uv) && !holdsRedDot({ ...g, controller: "grbl" } as never) && !holdsRedDot({ ...m, motion: "gantry" } as never), "red dot: galvo cards only, not where the frame light may be the beam");
     const dot = async (machine: object, connKind = "usb-galvo") => { reset({ machine, frameMode: "box" }); setState({ connKind: connKind as never, framing: false }); calls.length = 0; await L.showRedDot(); };
     await dot({ ...g, galvo: { frameSpeed: 3000 }, rotary: { ...m.rotary, enabled: true } });
     const one = sent("frame_xtool_v2")[0]?.[1];
@@ -422,6 +422,8 @@ const order = () => calls.map((x) => x[0]).filter((x) => /^(start_job|stop_job|f
     check(!getState().framing, "Stop turns the red dot off");
     await dot(uv);
     check(!sent("frame_xtool_v2").length && !getState().framing, "red dot: nothing sent to a UV laser on a JCZ card");
+    await dot({ ...g, controller: "bsl", kind: "uv" });
+    check(!sent("frame_xtool_v2").length && !getState().framing, "nor to one on a BSL card");
     await dot(g);
     prog({ running: true }); setState({ framing: false }); calls.length = 0;
     await L.showRedDot();

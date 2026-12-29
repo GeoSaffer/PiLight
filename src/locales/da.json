@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Bruger USB-port {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Normal: udvendigt med uret, huller mod uret",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "UV-lasere kan ramme ind med selve laserstrålen ved lav effekt og ikke et rødt lys. Bær de rigtige sikkerhedsbriller, mens der rammes ind.",
  "V N B R E… pick the tools": "V N B R E… vælger værktøjerne",
  "Value: a number, or a sum with other parameters": "Værdi: et tal eller et regnestykke med andre parametre",
  "value=Label, value=Label": "værdi=Etiket, værdi=Etiket",

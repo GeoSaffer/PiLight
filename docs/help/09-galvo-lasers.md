@@ -106,8 +106,12 @@ round or odd-shaped job as it is, and text letter by letter. On most lasers the 
 shape to the next, so you may see faint lines between them.
 
 **Red Dot**, under **Start**, holds the red dot still at the center of the field, so you can line up the material with it.
-Press it again, or **Stop**, to turn it off; **Frame** and **Start** turn it off by themselves. UV lasers on a JCZ (EZCAD)
-card don't have the button, because on some of them the light that frames is the laser itself.
+Press it again, or **Stop**, to turn it off; **Frame** and **Start** turn it off by themselves. UV lasers don't have
+the button, because the light that frames can be the laser beam itself.
+
+> **Warning:** Some UV lasers, such as the ComMarker Omni 1 and Omni X, have no red pointer for framing: they trace the frame
+> with the laser beam at low power. Wear the right safety glasses, keep your hands out, and stop the frame when the material
+> is in place.
 
 If the red frame and the burn don't line up, align them in **Tools ▸ Calibrate Laser… ▸ Red dot** (see
 [Red dot](10-calibration.md#red-dot)).

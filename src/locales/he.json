@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "משתמש ביציאת USB {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "רגיל: קווי חוץ עם כיוון השעון, חורים נגד כיוון השעון",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "לייזרי UV יכולים למסגר בקרן הלייזר עצמה בהספק נמוך, ולא באור אדום. הרכב משקפי מגן מתאימים בזמן המסגור.",
  "V N B R E… pick the tools": "V N B R E… לבחירת הכלים",
  "Value: a number, or a sum with other parameters": "ערך: מספר, או חישוב עם פרמטרים אחרים",
  "value=Label, value=Label": "value=Label, value=Label",

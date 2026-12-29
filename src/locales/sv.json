@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Använder USB-porten {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Vanlig: ytterkanter medurs, hål moturs",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "UV-lasrar kan rama in med själva laserstrålen på låg effekt, inte med ett rött ljus. Bär rätt skyddsglasögon under inramningen.",
  "V N B R E… pick the tools": "V N B R E… väljer verktyg",
  "Value: a number, or a sum with other parameters": "Värde: ett tal, eller en uträkning med andra parametrar",
  "value=Label, value=Label": "värde=Etikett, värde=Etikett",

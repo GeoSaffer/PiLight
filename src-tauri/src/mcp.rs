@@ -52,6 +52,8 @@ fn pending() -> &'static Mutex<HashMap<u64, Sender<R<Value>>>> {
 
 const NO_FIRE: &str = "Starting the laser is blocked while an AI assistant is working in PiLight: only you can start a job. \
 If you pressed Start yourself, press it again in a moment.";
+const NO_BEAM_FRAME: &str = "This UV laser may frame with its beam at low power, not a red light, so an AI assistant can't start the frame: \
+press Frame in PiLight yourself.";
 const NO_MOTION: &str = "Moving the laser is switched off for assistants (PiLight ▸ Preferences ▸ AI Assistant).";
 
 /// Every laser command passes here (main.rs `send`). While an assistant's tool is running,
@@ -88,6 +90,7 @@ pub fn guard(cmd: &Cmd) -> R<()> {
                 move_ok()
             }
         }
+        Cmd::FrameV2(_, m, _) | Cmd::FrameShapes(_, m, _) if pilight_core::machine::frames_with_beam(m) => Err(NO_BEAM_FRAME.to_string()),
         Cmd::FrameV2(..) | Cmd::FrameShapes(..) | Cmd::Measure { .. } | Cmd::LookAt { .. } | Cmd::CameraSnap(..) | Cmd::RotaryTurn(..) => move_ok(),
         // jobs, the laser's own prompts (which can lead to a job starting), red-dot surveys
         _ => Err(NO_FIRE.to_string()),
@@ -455,6 +458,7 @@ pub fn stdio_bridge() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pilight_core::machine::{Controller, LaserKind, Machine};
 
     #[test]
     fn fire_codes() {
@@ -485,6 +489,11 @@ mod tests {
         assert!(guard(&Cmd::Realtime(b'?')).is_ok());
         assert!(guard(&Cmd::Frame(vec!["G90".into(), "M5".into(), "G1 X10 F3000".into()])).is_ok());
         assert!(guard(&Cmd::Frame(vec!["M4 S10".into(), "G1 X10".into()])).is_err());
+        // a UV galvo frames with its beam: not for assistants
+        let frame = |kind, controller| guard(&Cmd::FrameV2(vec![], Box::new(Machine { kind, controller, ..Default::default() }), 0.0));
+        assert!(frame(LaserKind::Fiber, Controller::Bsl).is_ok());
+        assert!(frame(LaserKind::Uv, Controller::Bsl).is_err());
+        assert!(frame(LaserKind::Uv, Controller::Bjjcz).is_err());
         assert!(guard(&Cmd::PromptOk).is_err());
         ALLOW_MOTION.store(false, Ordering::SeqCst);
     }

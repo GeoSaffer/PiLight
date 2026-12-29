@@ -5,7 +5,7 @@ import { MacroButton } from "./Macros";
 import { focusMacro, takesGcode } from "../lib/macros";
 import { runKey } from "../lib/runOnly";
 import { clearConsole, getState, setSelectedOnly, setState, toast, useStore, type ConnKind } from "../lib/store";
-import { canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser, storeRuidaJob } from "../lib/actions";
+import { beamFrameNote, canAutoFocus, canJogZ, connectLaser, disconnectLaser, exportMachineFile, focusLaser, openLaserTest, connectOrOffer, frameJob, goToOrigin, overrideJob, jogZ, pauseResume, rotaryJog, showRedDot, startJob, stopLaser, storeRuidaJob } from "../lib/actions";
 import { Num, Section, Segmented, Select, Toggle, PopSelect } from "./fields";
 import { fmtLen, fmtSizeU, type Units } from "../lib/units";
 import { bedUpX, bedUpY } from "../lib/coords";
@@ -28,7 +28,7 @@ import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
 import { measureMaterial, setsOwnFocus, startHeightPick } from "../lib/actions";
-import { capsFor, linkCaps, rotaryRefused, holdsRedDot } from "../lib/caps";
+import { capsFor, framesWithBeam, linkCaps, rotaryRefused, holdsRedDot } from "../lib/caps";
 import { ownDriver } from "../lib/pidev/drivers";
 import { cancelSeries, hasVariableText } from "../lib/actions";
 import { FocusWith, MaterialHeightBox, PluginFocus } from "./HeightBox";
@@ -512,7 +512,7 @@ export function JobPane() {
               className={`btn${framing ? " on" : ""}`}
               disabled={!connected || noFrame || (running && !looping)}
               onClick={framing ? stopLaser : () => frameJob()}
-              title={noFrame ? t("PiLight can't frame on this laser yet. Take a photo to see where the job goes.") : framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outer edge of each shape that burns") : frameMode === "band" ? t("Trace a rubber band stretched round everything that burns") : t("Trace the job's bounding box")}
+              title={(noFrame ? t("PiLight can't frame on this laser yet. Take a photo to see where the job goes.") : framing ? t("Stop framing") : frameMode === "outline" ? t("Trace the outer edge of each shape that burns") : frameMode === "band" ? t("Trace a rubber band stretched round everything that burns") : t("Trace the job's bounding box")) + (!noFrame && machine && framesWithBeam(machine) ? `\n${beamFrameNote()}` : "")}
             >
               {framing ? t("Framing…") : t("Frame")}
             </button>

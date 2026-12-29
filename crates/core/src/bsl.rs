@@ -673,15 +673,16 @@ pub fn z_down(steps: u16) -> Vec<u8> {
 }
 
 /// The same move the other way, away from the material. **Not recorded, and not tried on a laser yet**: byte 0 of the
-/// motor record is the rotary's direction and byte 1 does nothing to the rotary (see `rotary_turn`), so byte 1 should be
-/// Z's. The session checks the first one with the height sensor before it trusts it.
+/// motor record is the rotary's direction (see `rotary_turn`), so it should turn Z round too. Byte 1 doesn't: with it at
+/// 1 an Omni XE's head still went down, by the 1.0 mm asked (issue 265). The session checks the first move up with the
+/// height sensor before it trusts it.
 pub fn z_up(steps: u16) -> Vec<u8> {
     z_move(steps, true)
 }
 
 fn z_move(steps: u16, away: bool) -> Vec<u8> {
     let mut d = vec![0u8; 24];
-    d[1] = away as u8;
+    d[0] = away as u8;
     d[8..10].copy_from_slice(&steps.to_be_bytes());
     // the rest as recorded: 07 d0, 27 10, ff 00 00 19 00 ff, 12 c0, 14 00
     d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);

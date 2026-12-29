@@ -190,9 +190,13 @@ export function rotaryRefused(s: { connKind?: string | null; machine?: Machine |
 /** Lasers with a galvo card (JCZ, BSL…; not G-code galvos): their setup tools are in Device Settings ▸ Advanced. */
 export const galvoCard = (m: Machine) => m.motion === "galvo" && capsFor(m).galvoCard;
 
-/** Lasers PiLight can hold the red dot still on: a galvo card's, lit as it frames. Not a UV laser on a JCZ card: on some of
- *  those the frame light is the beam itself at low power, which could mark one spot. */
-export const holdsRedDot = (m: Machine) => galvoCard(m) && !(m.controller === "bjjcz" && m.kind === "uv");
+/** Lasers that may frame with their beam at low power, not a red light: a UV source on a galvo card, as the ComMarker Omni 1
+ *  and Omni X do (the user, 2026-12-29). Rust's `frames_with_beam` is the same. */
+export const framesWithBeam = (m: Machine) => galvoCard(m) && m.kind === "uv";
+
+/** Lasers PiLight can hold the red dot still on: a galvo card's, lit as it frames. Not one that may frame with its beam,
+ *  which could mark one spot. */
+export const holdsRedDot = (m: Machine) => galvoCard(m) && !framesWithBeam(m);
 
 /** Whether PiLight can calibrate the laser itself (lens, size, position): what its profile says (`features.calibration`),
  *  else its driver. A camera to line up and the rotary are apart from this (the user, 2026-12-22). */

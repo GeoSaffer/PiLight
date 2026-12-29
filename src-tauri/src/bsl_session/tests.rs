@@ -73,7 +73,7 @@ impl Pipe for Wire {
                 (3, 0xa0) => {
                     let steps = u16::from_be_bytes([d[8], d[9]]);
                     let was = c.busy_until.is_some_and(|t| t > now);
-                    let up = d[1] == 1;
+                    let up = d[0] == 1;
                     c.did.push(if up { Did::Up(steps) } else { Did::Down(steps, was) });
                     let um = steps as i64 * 1000 / 800;
                     c.height += if c.height == 0 || c.stuck { 0 } else if up != c.wrong_way { um } else { -um };

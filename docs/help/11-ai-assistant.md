@@ -149,7 +149,7 @@ With **AI assistants can move laser (laser will not fire)** turned on, and the l
 - **Frame** the job (trace round its outline so you can see where it will burn), with the laser off or with the red dot.
 - **Turn the rotary**, or run its one-turn test, when the rotary is on.
 
-All of these run with the laser off. Galvo lasers (scan-head lasers with no moving head) can't be homed or jogged.
+All of these run with the laser off. UV galvo lasers can frame with the beam itself, so there you press **Frame** yourself. Galvo lasers (scan-head lasers with no moving head) can't be homed or jogged.
 
 > **Warning:** A moving head can trap fingers. Leave this switch off whenever someone might have their hands in the
 > machine.

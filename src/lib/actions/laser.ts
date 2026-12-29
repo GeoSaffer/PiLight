@@ -6,7 +6,7 @@ import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen } from "../units";
 import { designName } from "../projectName";
-import { capsFor, holdsRedDot, leftoverOffset, linkCaps, measureHow, NO_OFFSET, offsetKey, rotaryRefused } from "../caps";
+import { capsFor, framesWithBeam, holdsRedDot, leftoverOffset, linkCaps, measureHow, NO_OFFSET, offsetKey, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
 import { testTurn } from "../rotarySim";
 import { connectionsEnded, takeLaser } from "../takeLaser";
@@ -773,6 +773,9 @@ export const showRedDot = () => holdTab(async () => {
     .catch((e) => toast(String(e), "error"));
 });
 
+/** Said on the Frame button and in the Console, where the frame may be the beam. */
+export const beamFrameNote = () => t("UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.");
+
 /** What Frame traces: the job, plus tool layers (never burned, but framed: guides and jigs show where the
  * work goes). With output-on tool layers the frame is planned from a copy where they're plain line layers, marked as
  * guides so the job is still placed by what burns. */
@@ -888,7 +891,10 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
       ? api.frameShapes(s.session, galvoRotaryShapes(shapes, m).map((sh) => sh.map(shiftPt)), placedMachine(m), s.materialHeight)
       : api.frameXtoolV2(s.session, [...loop, loop[0]].map(shiftPt), placedMachine(m), s.materialHeight);
     return sent
-      .then(() => { if (loops) setState({ framing: true, dotOn: false }); })
+      .then(() => {
+        if (loops) setState({ framing: true, dotOn: false });
+        if (framesWithBeam(m)) log({ dir: "info", text: beamFrameNote() });
+      })
       .catch((e) => toast(String(e), "error"));
   }
   const tm = (x: number, y: number) => {

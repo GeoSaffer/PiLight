@@ -3914,6 +3914,7 @@
  "Using USB port {name}{v}.": "Käytössä USB-portti {name}{v}.",
  "Usual: outside clockwise, holes counterclockwise": "Tavallinen: ulkoreunat myötäpäivään, reiät vastapäivään",
  "UV": "UV",
+ "UV lasers can frame with the laser beam itself at low power, not a red light. Wear the right safety glasses while it frames.": "UV-laserit voivat kehystää itse lasersäteellä pienellä teholla eivätkä punaisella valolla. Käytä oikeita suojalaseja kehystyksen aikana.",
  "V N B R E… pick the tools": "V N B R E… valitsevat työkalut",
  "Value: a number, or a sum with other parameters": "Arvo: luku tai lasku muilla parametreilla",
  "value=Label, value=Label": "arvo=Nimi, arvo=Nimi",
