@@ -8,7 +8,7 @@ export interface Stroke { kind: string; size: number; points: number[] }
 /** Which part of a picture shows, beside the part it began with: how far its middle has moved, in widths and heights of that
  *  part, and how much wider it is (0.5: half as wide, so everything looks twice as big) */
 export interface View { x: number; y: number; size: number }
-export type Value = number | string | boolean | Stroke[] | View;
+export type Value = number | string | boolean | Stroke[] | View | string[];
 export type Values = Record<string, Value>;
 /** Shown only while the choice (or check box) `field` has one of these values */
 export interface When { field: string; is: string[] }
@@ -21,6 +21,8 @@ export type Field =
   | (Base & { type: "color"; value: string })
   /** windows only: the user paints on the picture beside the fields, with one of these kinds of stroke */
   | (Base & { type: "brush"; value: Stroke[]; size: number; options: { value: string; label: string }[] })
+  /** windows only: colors to pick from, each on or off; the value is a list of those the user turned off */
+  | (Base & { type: "colors"; value: string[]; options: Swatch[] })
   /** windows only: the user moves the picture beside the fields about and makes it bigger, as with a map */
   | (Base & { type: "view"; value: View; min: number; max: number })
   | { type: "note"; text: string; when?: When[] }
@@ -38,9 +40,11 @@ export interface Words { text: string; x: number; y: number; size: number; align
 /** A picture made of pixels, under the shapes */
 export interface Pixels { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> }
 /** What the plugin says of the values as they are: a picture, a line under it, or why they can't be used */
-export interface Preview { picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices, by field */ options: Record<string, Option[]> }
+export interface Preview { picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices and colors, by field */ options: Record<string, Option[]> }
 
-export interface Option { value: string; label: string }
+export interface Option { value: string; label: string; /** `colors`: #rrggbb */ color?: string }
+export type Swatch = Option & { color: string };
+const HEX = /^#[0-9a-fA-F]{6}$/;
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/;
 const UNITS = ["mm", "%", "°", "×", "s"];
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d.,+\-\seE]*$/;
@@ -76,13 +80,20 @@ export const zoomed = (v: View, k: number, f: { min: number; max: number }, x = 
 
 const readOptions = (v: unknown, what: string): Option[] => {
   const options = list(v, `${what}options`, 300).map((x) => {
-    const c = typeof x === "string" ? { value: x, label: x } : object(x, `${what}an option`, ["value", "label"]);
+    const c = typeof x === "string" ? { value: x, label: x } : object(x, `${what}an option`, ["value", "label", "color"]);
     if (typeof c.value !== "string" || c.value.length > 200) throw new No(`${what}an option's value must be a text.`);
-    return { value: c.value, label: plain(c.label, 80) || plain(c.value, 80) };
+    if (c.color !== undefined && !(typeof c.color === "string" && HEX.test(c.color))) throw new No(`${what}a color is #rrggbb.`);
+    return { value: c.value, label: plain(c.label, 80) || plain(c.value, 80), ...(c.color ? { color: c.color as string } : {}) };
   });
   if (!options.length || new Set(options.map((x) => x.value)).size !== options.length) throw new No(`${what}give each option its own value.`);
   return options;
 };
+
+const swatches = (l: Option[], what: string): Swatch[] => l.map((o) => { if (!o.color) throw new No(`${what}each of its options needs a color.`); return o as Swatch; });
+/** A window's field with the options the plugin gave anew */
+export const withOptions = (f: Field, now?: Option[]): Field =>
+  !now ? f : f.type === "choice" ? { ...f, options: now } : f.type === "colors" ? { ...f, options: now.filter((o): o is Swatch => !!o.color) } : f;
+const readOff = (v: unknown) => list(v, "value", 300).map((x) => { if (typeof x !== "string" || x.length > 200) throw new No("value is a list of the options that are off."); return x; });
 
 const readWhen = (v: unknown): { when?: When[] } => {
   if (v === undefined) return {};
@@ -93,9 +104,9 @@ const readWhen = (v: unknown): { when?: When[] } => {
 export const showing = (f: Field, values: Values) => (f.when ?? []).every((w) => w.is.includes(String(values[w.field])));
 
 function field(v: unknown, buttons: boolean, brush: boolean): Field {
-  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const] : [])]);
+  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const] : [])]);
   if (type === "note") { const o = object(v, "A note", ["type", "text", "when"]); return { type, text: plain(o.text, 300), ...readWhen(o.when) }; }
-  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"] }[type];
+  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"] }[type];
   const o = object(v, "A field", ["type", "id", "label", "hint", "value", "when", ...more]);
   if (typeof o.id !== "string" || !FIELD.test(o.id)) throw new No("A field's id is letters and numbers, starting with a letter.");
   const base = { id: o.id, label: plain(o.label, 60) || o.id, hint: plain(o.hint, 200), ...readWhen(o.when) }, what = `${o.id}: `;
@@ -113,8 +124,9 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
     const min = num(o.min ?? 0.01, `${what}min`, 1e-6, 1), max = num(o.max ?? 100, `${what}max`, 1, 1e6);
     return { ...base, type, min, max, value: o.value === undefined ? { ...START } : readView(o.value, min, max) };
   }
-  if (type === "choice" || type === "brush") {
+  if (type === "choice" || type === "brush" || type === "colors") {
     const options = readOptions(o.options, what);
+    if (type === "colors") return { ...base, type, options: swatches(options, what), value: readOff(o.value ?? []) };
     if (type === "brush") return { ...base, type, options, size: num(o.size ?? 40, `${what}size`, BRUSH.min, BRUSH.max), value: readStrokes(o.value ?? [], options.map((x) => x.value)) };
     return { ...base, type, options, value: options.find((x) => x.value === o.value)?.value ?? options[0].value };
   }
@@ -140,7 +152,7 @@ export function readForm(v: unknown, last?: Values): Form {
   const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember"]);
   let fields = readFields(o.fields, false, true);
   const remember = o.remember == null ? [] : list(o.remember, "remember", 40).map((id) => {
-    if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush or view.");
+    if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.type !== "colors" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush or view.");
     return id as string;
   });
   const before = Object.fromEntries(Object.entries(last ?? {}).filter(([id]) => remember.includes(id)));
@@ -161,6 +173,7 @@ export const valuesOf = (fields: Field[], saved?: unknown): Values => {
     const v = Object.prototype.hasOwnProperty.call(from, f.id) ? from[f.id] : undefined;
     if (f.type === "brush") { try { return [[f.id, readStrokes(v, f.options.map((o) => o.value))]]; } catch { return [[f.id, f.value]]; } }
     if (f.type === "view") { try { return [[f.id, readView(v, f.min, f.max)]]; } catch { return [[f.id, f.value]]; } }
+    if (f.type === "colors") { try { return [[f.id, readOff(v)]]; } catch { return [[f.id, f.value]]; } }
     if (typeof v !== typeof f.value) return [[f.id, f.value]];
     if (f.type === "number" || f.type === "slider") {
       const n = Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v as number)) : f.value;

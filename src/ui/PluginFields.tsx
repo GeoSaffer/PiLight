@@ -20,6 +20,7 @@ export const PluginFields = ({ fields, values, set, typing, press, off, password
           : x.type === "password" ? <Password f={x} there={values[x.id] === true} set={(v) => password?.(x.id, v)} />
           : x.type === "brush" ? <Paint f={x} strokes={values[x.id] as Stroke[]} set={(v) => set(x.id, v)} brush={brush!} setBrush={setBrush!} />
           : x.type === "view" ? <Look f={x} v={values[x.id] as View} set={(v) => set(x.id, v)} />
+          : x.type === "colors" ? <Swatches f={x} off={values[x.id] as string[]} set={(v) => set(x.id, v)} />
           : <One f={x} value={values[x.id]} set={(v) => set(x.id, v)} typing={typing && ((v) => typing(x.id, v))} />}
       </div>
     ))}
@@ -60,6 +61,26 @@ function Paint({ f, strokes, set, brush, setBrush }: { f: Field & { type: "brush
   );
 }
 
+/** Colors to click on and off */
+function Swatches({ f, off, set }: { f: Field & { type: "colors" }; off: string[]; set: (v: string[]) => void }) {
+  return (
+    <div className="field" title={f.hint || undefined}>
+      <span className="field-label">{f.label}</span>
+      <div className="plugin-swatches" role="group" aria-label={f.label}>
+        {f.options.map((o) => {
+          const on = !off.includes(o.value);
+          return (
+            <button key={o.value} className={`plugin-swatch ${on ? "" : "off"}`} role="checkbox" aria-checked={on} title={o.label} onClick={() => set(on ? [...off, o.value] : off.filter((x) => x !== o.value))}>
+              <span className="plugin-swatch-color" style={{ background: o.color }} aria-hidden />
+              <span>{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Buttons for what the mouse does on the picture: closer, further away, and back to how it began */
 function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: View) => void }) {
   return (
@@ -74,7 +95,7 @@ function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: Vi
   );
 }
 
-function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
+function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "colors" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
   const u = useStore((s) => s.units), hint = f.hint || undefined;
   if (f.type === "number") {
     const fit = (n: number) => (f.whole ? Math.round(n) : n);

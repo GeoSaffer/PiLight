@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getState, useStore } from "../lib/store";
 import { t } from "../lib/i18n";
 import { usePlugins, type OpenForm } from "../lib/plugins/host";
-import { valuesOf, type Stroke, type Value, type View } from "../lib/plugins/form";
+import { valuesOf, withOptions, type Stroke, type Value, type View } from "../lib/plugins/form";
 import { PluginFields, PluginResult } from "./PluginFields";
 import { PluginPicture } from "./PluginPicture";
 import { PluginIcon } from "./PluginsDialog";
@@ -18,8 +18,8 @@ export function PluginForm() {
 
 function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[0]["icon"] }) {
   const { preview } = f;
-  // choices whose options the plugin gave anew, such as the places it found
-  const fields = f.form.fields.map((x) => (x.type === "choice" && preview?.options[x.id] ? { ...x, options: preview.options[x.id] } : x)), form = { ...f.form, fields };
+  // choices and colors whose options the plugin gave anew, such as the places it found
+  const fields = f.form.fields.map((x) => withOptions(x, "id" in x ? preview?.options[x.id] : undefined)), form = { ...f.form, fields };
   const [v, setV] = useState(() => valuesOf(form.fields));
   const set = (id: string, x: Value) => { const n = { ...v, [id]: x }; setV(n); f.change(n); };
   // it never stays in front of a working laser or another design

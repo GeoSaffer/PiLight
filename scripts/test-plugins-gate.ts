@@ -212,6 +212,11 @@ export default async function (check: Check) {
   const made = await ask("design.addLayer", { name: "Puzzle", type: "cut" });
   check(made.type === "cut" && doc().layers.some((l) => l.id === made.id && l.name === "Puzzle") && !("speed" in made) && !("powerMax" in made), "a layer is added");
   const photo = await ask("design.addLayer", { name: "Photos", type: "image" }), kept = doc().layers.find((l) => l.id === photo.id);
+  {
+    const of = async (color: string) => { const l = await ask("design.addLayer", { name: "C", type: "engrave", color }); return doc().layers.find((x) => x.id === l.id)!.color; };
+    check((await of("#12A45B")) === "#12a45b" && (await of("#12a45b")) !== "#12a45b" && (await of("#fefefe")) !== "#fefefe", "a layer gets the color it asks for, unless one has it or it can't be seen");
+    check(/#rrggbb/.test((await why(() => of("green"))) ?? ""), "a color is #rrggbb");
+  }
   check(photo.type === "image" && kept?.mode === "image" && kept.speed === 150 && kept.powerMax === 50, "and one for pictures, with the speed and power PiLight gives those");
 
   const laser = { id: "m1", name: "Shop", maker: "Acme", model: "One", kind: "diode", motion: "gantry", watts: 10, workW: 400, workH: 300, host: "192.0.2.7", port: "/dev/x", serial: "SN-1", token: "secret" } as unknown as Machine;
@@ -402,6 +407,13 @@ export default async function (check: Check) {
     for (const [v, what] of [[{ field: "z", is: ["a"] }, "a field that isn't there"], [{ field: "a", is: ["1"] }, "a number"], [{ field: "k" }, "no values"], [{ field: "k", is: ["a"], not: 1 }, "other settings"], [[{ field: "k", is: ["a"] }, { field: "z", is: ["a"] }], "one of two that isn't there"]] as [unknown, string][]) check(await why(() => win([pick, n1, { type: "text", id: "t", when: v }])), `it can't go by ${what}`);
     const v = win([view]).fields;
     check(JSON.stringify(F.valuesOf(v)) === '{"v":{"x":0,"y":0,"size":1}}' && JSON.stringify(F.valuesOf(v, { v: { x: 2, y: -1, size: 99 } })) === '{"v":{"x":2,"y":-1,"size":4}}' && JSON.stringify(F.valuesOf(v, { v: { x: "2" } })) === '{"v":{"x":0,"y":0,"size":1}}', "a view is read, within its limits");
+    {
+      const o = [{ value: "1", label: "Red", color: "#ff0000" }, { value: "2", label: "Blue", color: "#0000FF" }], c = { type: "colors", id: "off", options: o }, f = win([c, { ...c, id: "b", value: ["2"] }]).fields;
+      check(JSON.stringify(F.valuesOf(f)) === '{"off":[],"b":["2"]}' && JSON.stringify(F.valuesOf(f, { off: ["1", "9"], b: "2" })) === '{"off":["1","9"],"b":["2"]}', "colors to turn off, as a list of those that are off");
+      const now = F.withOptions(f[0], F.readPreview({ options: { off: [{ value: "3", label: "Green", color: "#00ff00" }] } }).options.off);
+      check(now.type === "colors" && now.options.length === 1 && now.options[0].color === "#00ff00", "a preview gives it new ones");
+      for (const [v, w, what] of [[{ ...c, options: ["a"] }, {}, "one without a color"], [{ ...c, options: [{ ...o[0], color: "red" }] }, {}, "a color's name"], [{ ...c, value: "1" }, {}, "a value that's no list"], [c, { remember: ["off"] }, "to remember them"]] as [unknown, object, string][]) check(await why(() => win([v], w)), `it refuses ${what}`);
+    }
     const z = F.zoomed({ x: 1, y: 0, size: 1 }, 0.5, { min: 0.1, max: 4 }, 0.5, -0.5);
     check(z.size === 0.5 && z.x === 1.25 && z.y === -0.25 && F.zoomed(z, 0.001, { min: 0.1, max: 4 }).size === 0.1, "zooming keeps the spot under the mouse, and stops at the limits");
     for (const [l, o, what] of [[[view, { ...view, id: "w" }], {}, "two views"], [[view, { type: "brush", id: "b", options: ["a"] }], {}, "a view and a brush"], [[view], { remember: ["v"] }, "to remember a view"], [[{ ...view, min: 2 }], {}, "one that can't show the start"]] as [unknown, object, string][]) check(await why(() => win(l, o)), `a window refuses ${what}`);
@@ -451,6 +463,24 @@ export default async function (check: Check) {
       has = false;
       check(s instanceof Pi.WithPixels && s.value.width === 4 && s.pixels.byteLength === 4 && (await go(all, "design.subject", ["pic"])) === null, "what a picture shows, or null where the computer can't tell");
       check(await why(() => go(none, "design.subject", ["pic"])) && await why(() => go(all, "design.subject", ["vec"])) && await why(() => go(all, "design.subject", ["pic", { size: 5000 }])), "only of a picture, with the permission, at a size there is");
+      from = [];
+    }
+    {
+      // a picture 4 × 2 pixels, 40 × 20 mm, cropped to its left half and turned a quarter round its middle
+      const read = Pi.pictures.read, set = (over: object) => S.setState({ doc: { ...doc(), items: doc().items.map((i) => (i.id === "pic" ? ({ ...i, x: 10, y: 10, w: 40, h: 20, ...over } as never) : i)) } }), before = doc();
+      Pi.pictures.read = async () => ({ width: 4, height: 2, fullWidth: 4, fullHeight: 2, pixels: new Uint8ClampedArray(32).fill(255).buffer });
+      const ask2 = async (o: object) => { const r = (await go(all, "design.picture", ["pic", o])) as any; return { at: r.value.corners.map((c: { x: number; y: number }) => `${Math.round(c.x)},${Math.round(c.y)}`).join(" "), see: [...new Uint8Array(r.pixels)].filter((_, i) => i % 4 === 3).join() }; };
+      const half = [{ closed: true, pts: [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 30 }, { x: 10, y: 30 }] }];
+      set({ mask: half });
+      const a = await ask2({ cropped: true }), b = await ask2({});
+      check(a.at === "10,10 50,10 50,30 10,30" && a.see === "255,255,0,0,255,255,0,0" && b.see === Array(8).fill(255).join(), `a picture's corners, and its crop see-through if it asks (${JSON.stringify(a)})`);
+      set({ mask: undefined, flipX: true });
+      check((await ask2({})).at === "50,10 10,10 10,30 50,30", "mirrored, its left is on the right");
+      set({ flipX: false, rotation: 90, mask: [{ closed: true, pts: [{ x: 20, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 20 }, { x: 20, y: 20 }] }] });
+      const t = await ask2({ cropped: true });
+      check(t.at === "40,0 40,40 20,40 20,0" && t.see === "255,255,0,0,255,255,0,0", `turned, the crop is still where it's seen (${JSON.stringify(t)})`);
+      S.setState({ doc: before });
+      Pi.pictures.read = read;
       from = [];
     }
     for (const [a, what] of [[["vec"], "a shape"], [["gone"], "one that isn't there"], [["pic", { size: 5000 }], "one too big"], [["pic", { size: 1.5 }], "half pixels"], [["pic", { x: 1 }], "other settings"]] as [unknown[], string][]) check(await why(() => go(all, "design.picture", a)), `it refuses ${what}`);

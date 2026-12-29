@@ -5,8 +5,10 @@
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
 import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, newId, nextPageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
-import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
+import { imageCorners, itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
+import { nearWhite } from "../importColors";
+import { layerWithColor, normColor } from "../layerColors";
 import { libInfo } from "../shapeLibrary";
 import { parsePathNodes } from "../svg";
 import { workArea } from "../workArea";
@@ -45,6 +47,20 @@ function picture(id: unknown, change: boolean): ImageItem {
   const [it] = objects([id], change);
   if (it.kind !== "image") throw new No(`${it.name} isn't a picture.`);
   return it;
+}
+/** Makes what the picture's crop leaves out see-through (even-odd, as it's engraved) */
+function crop(px: Uint8ClampedArray, w: number, h: number, it: ImageItem) {
+  const [a, b, , d] = imageCorners(it), ux = b.x - a.x, uy = b.y - a.y, vx = d.x - a.x, vy = d.y - a.y, k = ux * vy - uy * vx;
+  if (!k) return;
+  // the crop's outlines, in the picture's pixels
+  const lines = it.mask!.map((p) => p.pts.map((q) => ({ x: (((q.x - a.x) * vy - (q.y - a.y) * vx) / k) * w, y: ((ux * (q.y - a.y) - uy * (q.x - a.x)) / k) * h })));
+  for (let y = 0; y < h; y++) {
+    const at = y + 0.5, xs: number[] = [];
+    for (const l of lines) for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; if (p.y > at !== q.y > at) xs.push(p.x + ((at - p.y) / (q.y - p.y)) * (q.x - p.x)); }
+    xs.sort((m, n) => m - n);
+    let i = 0;
+    for (let x = 0; x < w; x++) { while (i < xs.length && xs[i] <= x + 0.5) i++; if (!(i & 1)) px[(y * w + x) * 4 + 3] = 0; }
+  }
 }
 const side = (v: unknown, what: string) => { const n = num(v, what, 1, MOST_SIDE); if (!Number.isInteger(n)) throw new No(`${what} must be a whole number.`); return n; };
 
@@ -301,9 +317,10 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.picture": {
     needs: "design.read",
     f: async (who, [id, v]) => {
-      const o = object(v ?? {}, "The settings", ["size", "original"]), it = picture(id, false), was = o.original === true ? mine(who, it) : null;
+      const o = object(v ?? {}, "The settings", ["size", "original", "cropped"]), it = picture(id, false), was = o.original === true ? mine(who, it) : null;
       const { pixels, ...r } = await pictures.read(it, optional(o.size, (n) => side(n, "size")) ?? 1024, was?.from);
-      return new WithPixels({ ...r, negative: it.invert, ...(was ? { values: was.values } : {}) }, pixels);
+      if (o.cropped === true && it.mask?.length) crop(new Uint8ClampedArray(pixels), r.width, r.height, it);
+      return new WithPixels({ ...r, negative: it.invert, corners: imageCorners(it), ...(was ? { values: was.values } : {}) }, pixels);
     },
   },
   // what the picture shows, found by the computer itself; null where it can't
@@ -422,9 +439,12 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
     needs: "design.write", writes: true,
     f: async (_, [v]) => {
       // with PiLight's usual speed and power: a plugin can't set those
-      const o = object(v ?? {}, "The layer", ["name", "type"]);
+      const o = object(v ?? {}, "The layer", ["name", "type", "color"]);
       if (getState().doc.layers.length >= 300) throw new No("The design has too many layers.");
+      const color = optional(o.color, (c) => { if (typeof c !== "string" || !/^#[0-9a-fA-F]{6}$/.test(c)) throw new No("color is #rrggbb."); return normColor(c); });
       const r = (await designOp("add_layer", drop({ name: optional(o.name, name), type: optional(o.type, (x) => oneOf(x, "type", ["cut", "line", "engrave", "image"])), ...(o.type === "image" ? { speed: 150, power_max: 50 } : {}) }))) as { id: string };
+      // the color it asks for, if no layer has it yet and it shows on the work area
+      if (color && !nearWhite(color) && !layerWithColor(getState().doc.layers, color, r.id)) { const { doc } = getState(); commit({ ...doc, layers: doc.layers.map((l) => (l.id === r.id ? { ...l, color } : l)) }); }
       return layerOut(getState().doc.layers.find((l) => l.id === r.id)!);
     },
   },
