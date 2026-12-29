@@ -50,6 +50,8 @@ export const api = {
   /** Curves round the letters in a picture of a text, within `tolerance` mm. */
   tracePng: (data: string, x: number, y: number, w: number, h: number, tolerance: number, threshold = 0.5) =>
     invoke<Path[]>("trace_png", { data, x, y, w, h, threshold, tolerance }),
+  /** Sizes and rules on shapes: where they have to be so every rule is met */
+  sketch: (ask: import("./sketch").SketchAsk) => invoke<import("./sketch").SketchAnswer>("sketch", { ask }),
   /** The eraser: null for an object it doesn't touch, else what's left: `rest` is still that object, and each of
    *  `pieces` came apart from it. `width` in mm. */
   eraseShapes: (items: { paths: Path[]; filled: boolean; layer: string }[], line: Pt[], width: number) => invoke<({ rest: Path[]; pieces: Path[][] } | null)[]>("erase_shapes", { items, line, width }),

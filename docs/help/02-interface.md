@@ -75,7 +75,7 @@ The column down the left side holds the drawing tools. Click one, or press its k
 | {{tools.text}} Text | **T** | Click on the design and type |
 | {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves | **F**, **L**, **B** | Freehand pen: press and draw. Line: click to add points. Curves: click for corners, drag for curves. One button: it shows the one you used last, click it again for the others |
 | {{tools.node}} Edit nodes (flyout: add, delete) | **N** | Change a shape's points and curves (or double-click the shape) |
-| {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser | **M**, **X** (Eraser) | Drag between two points to measure them; click a line to cut it out of a shape; or swipe over shapes to erase them. One button: it shows the one you used last, click it again for the others |
+| {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser | **D**, **M**, **X** (Eraser) | Drag named sizes onto a side or a circle, or click one and type its size; drag between two points to measure them; click a line to cut it out of a shape; or swipe over shapes to erase them. One button: it shows the one you used last, click it again for the others |
 
 Below them are {{tools.array}} **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
 onto the bed) and {{tools.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's sides,

@@ -158,6 +158,7 @@ Press a single key on the canvas to pick a tool. These keys don't work while you
 | L | {{tools.line}} Line / polyline |
 | T | {{tools.text}} Text |
 | H | {{tools.pan}} Pan |
+| D | {{tools.size}} Parameters |
 | M | {{tools.measure}} Measure |
 
 ## Canvas

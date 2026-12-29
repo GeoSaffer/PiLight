@@ -45,6 +45,11 @@ import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
+import { heldBack } from "../lib/settle";
+import { setByParam, tiedOut } from "../lib/sketch";
+import { clearSizes, deleteSize, hoverSize, pickSize } from "../lib/sizes";
+import { ParamsPopup } from "./ParamsPanel";
+import { SizeBar, SizeLayer } from "./SizeTool";
 import { asStyle, cornersOf, handleOf, inSync, radiusAt, roundAll, roundCorner, type Corner } from "../lib/corners";
 import { attach, attachDrawn, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
 import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
@@ -57,7 +62,7 @@ import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeTy
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
   /** `pick`: what a click, not a drag, selects: the object clicked out of several selected */
-  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[]; snap?: { xs: SnapLines["x"]; ys: SnapLines["y"] } }
+  | { kind: "move"; start: Pt; before: Doc; ids: string[]; box: BBox | null; dx: number; dy: number; moved: boolean; pick?: string[]; /** rules tie them to shapes that aren't moved with them */ tied?: boolean; snap?: { xs: SnapLines["x"]; ys: SnapLines["y"] } }
   | { kind: "scale"; handle: number; start: Pt; before: Doc; box: { minX: number; minY: number; maxX: number; maxY: number }; ids: string[]; anchor: [number, number]; way?: "size" | "skew" | null; skew?: number }
   | { kind: "marquee"; start: Pt; cur: Pt; add: boolean; beforeSel: string[] }
   | { kind: "create"; start: Pt; cur: Pt; square: boolean }
@@ -214,6 +219,8 @@ export function DesignCanvas() {
   const nodeTool = isNodeTool(tool);
   const editItem = nodeTool ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !unitOf(i, inGroup)) as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
+  // a shape a parameter holds has no nodes to edit (the user, 2026-12-29)
+  useEffect(() => { if (editItem?.geo && heldBack([editItem.id])) setState({ tool: "select" }); }, [editItem?.id, nodeTool]);
   /** Handles are shown for selected nodes and their neighbors; for all of a text's path, unless that's a crowd. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
     const out: { pi: number; ki: number; which: "in" | "out"; at: Pt }[] = [];
@@ -552,7 +559,7 @@ export function DesignCanvas() {
     // items (the ones a Weld / Subtract / … preview replaces fade back)
     const bp = boolPreview && boolPreview.ids.every((id) => sel.includes(id)) ? boolPreview : null;
     const fading = new Set(bp && !bp.keep ? bp.ids : []);
-    const moving = drag.current?.kind === "move" && drag.current.moved ? drag.current : null;
+    const moving = drag.current?.kind === "move" && drag.current.moved && !drag.current.tied ? drag.current : null;
     const movingIds = moving ? new Set(moving.ids) : null;
     const shiftOf = (id: string): [number, number] => (movingIds?.has(id) ? [moving!.dx, moving!.dy] : [0, 0]);
     const dragging = drag.current?.kind === "move" || drag.current?.kind === "pan";
@@ -1277,7 +1284,7 @@ export function DesignCanvas() {
     const roomy = (c: Corner) => (c.max / c.tanHalf) * view.scale >= 24;
     // being moved: the corners it had before, shifted, instead of finding them again at every step
     const d = drag.current;
-    if (d?.kind === "move" && d.moved && d.ids.includes(it.id)) {
+    if (d?.kind === "move" && d.moved && !d.tied && d.ids.includes(it.id)) {
       return cornersOf(it).filter(roomy).map((c) => ({ ...c, at: { x: c.at.x + d.dx, y: c.at.y + d.dy } }));
     }
     return cornersOf(it).filter(roomy);
@@ -1528,6 +1535,7 @@ export function DesignCanvas() {
       force((n) => n + 1);
       return;
     }
+    if (tool === "size") { pickSize(p, 7 / view.scale, e.shiftKey || e.metaKey || e.ctrlKey); return; }
     if (tool === "measure") {
       const a = snapPt(p, e.altKey);
       measure.current = { a, b: a };
@@ -1666,7 +1674,12 @@ export function DesignCanvas() {
           pendingMove.current = null;
           if (pm) setCursor(pm.cursor);
           const cur = drag.current;
-          if (cur?.kind === "move" && cur.moved) setDragOffset({ dx: cur.dx, dy: cur.dy });
+          // shapes that rules tie to others outside the selection: those come along, as the engine says
+          if (cur?.kind === "move" && cur.moved) {
+            cur.tied ??= tiedOut(cur.before.items, cur.ids);
+            if (cur.tied) preview(movedBy(cur.before, new Set(cur.ids), cur.dx, cur.dy));
+            else setDragOffset({ dx: cur.dx, dy: cur.dy });
+          }
           force((n) => n + 1);
         });
       }
@@ -1689,6 +1702,7 @@ export function DesignCanvas() {
     if (ownFocus && getState().heightPicking) {
       setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
     }
+    if (!d && tool === "size") hoverSize(p, 7 / view.scale);
     if (!d) return;
     if (d.kind === "guide") {
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
@@ -1811,13 +1825,7 @@ export function DesignCanvas() {
     guides.current = [];
     if (!d) return;
     if (d.kind === "move" && d.moved) {
-      const ids = new Set(d.ids);
-      preview({ ...d.before, items: d.before.items.map((it) => {
-        if (!ids.has(it.id)) return it;
-        const to = translate(it, d.dx, d.dy);
-        if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, d.dx, d.dy);
-        return to;
-      }) });
+      preview(movedBy(d.before, new Set(d.ids), d.dx, d.dy));
       setDragOffset(null);
       pushHistory(d.before);
     } else {
@@ -1911,7 +1919,8 @@ export function DesignCanvas() {
     const now = getState().doc;
     if (!now.layers.some((l) => l.mode !== "image")) return []; // (its layer isn't made until there's a stroke)
     const layerId = layerFor("line");
-    return freeEnds(now.items.filter((i) => pickable(i, now)), layerId);
+    const held = setByParam(now.items);
+    return freeEnds(now.items.filter((i) => pickable(i, now) && !held.has(i.id)), layerId);
   };
 
   /** A freehand stroke → a smooth outline with few nodes. */
@@ -2041,15 +2050,19 @@ export function DesignCanvas() {
       const nodeMode = isNodeTool(getState().tool);
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
+        // a size on the design goes first; while the parameters are open the shapes are never deleted
+        if (deleteSize() || getState().tool === "size") return;
         if (nodeMode) { if (getState().nodeSel.length) deleteNodes(); }
         else deleteSelection();
       }
       if (e.key === "Escape") {
+        if (clearSizes()) return;
+        if (getState().tool === "size") { setState({ tool: "select" }); return; }
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
         if (drag.current?.kind === "plugin") { cancelDragRaf(); cancelTool(drag.current.tool); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
-        if (drag.current?.kind === "move") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); setDragOffset(null); guides.current = []; force((n) => n + 1); return; }
+        if (drag.current?.kind === "move") { cancelDragRaf(); if (drag.current.tied) preview(drag.current.before); drag.current = null; setCanvasInteracting(false); setDragOffset(null); guides.current = []; force((n) => n + 1); return; }
         // a guideline goes back where it was
         if (drag.current?.kind === "guide") { cancelDragRaf(); drag.current = null; setCanvasInteracting(false); guides.current = []; force((n) => n + 1); return; }
         // nothing is erased until the mouse is let go
@@ -2127,12 +2140,12 @@ export function DesignCanvas() {
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
-        onPointerLeave={() => { mouse.current = null; setCursor(null); }}
+        onPointerLeave={() => { mouse.current = null; setCursor(null); hoverSize(null, 0); }}
         onDoubleClick={(e) => {
           if (tool === "line") return finishLine(false);
           if (tool === "pen") return finishPen(false);
           const p = toMm(e);
-          if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut") return;
+          if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut" || tool === "size") return;
           if (tool === "node") {
             if (nodeAt(p)) return;
             const sg = segmentAt(p);
@@ -2159,6 +2172,9 @@ export function DesignCanvas() {
         onWheel={onWheel}
       />
       {packing && <div className="canvas-busy" role="status"><span className="spinner" />{typeof packing === "number" ? t("Packing page {n}…", { n: packing }) : t("Packing the parts…")}</div>}
+      <SizeLayer view={view} moving={!!drag.current && drag.current.kind !== "pan" && !(drag.current.kind === "move" && !drag.current.moved)} />
+      <SizeBar />
+      <ParamsPopup />
       <TextInPlace view={view} />
       {!packed && <TextBadge view={view} />}
       {!packed && <PathBadge view={view} />}
@@ -2213,6 +2229,16 @@ function rotHandle(a: Pt, z: Pt): Pt {
 }
 
 /** Shift-drag makes squares / circles / regular shapes. */
+/** The design with these shapes moved. */
+function movedBy(doc: Doc, ids: Set<string>, dx: number, dy: number): Doc {
+  return { ...doc, items: doc.items.map((it) => {
+    if (!ids.has(it.id)) return it;
+    const to = translate(it, dx, dy);
+    if (it.kind === "vector" && to.kind === "vector") movedFrom(to.paths, it.paths, dx, dy);
+    return to;
+  }) };
+}
+
 function specFor(tool: string, a: Pt, b: Pt, sides: number, square = false): ShapeSpec | null {
   if (tool === "shape") {
     const lib = libInfo(getState().libShape)!;

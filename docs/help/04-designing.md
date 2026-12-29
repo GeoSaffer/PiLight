@@ -67,7 +67,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
 | {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
 | {{tools.node}} Edit nodes / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete (flyout) | **N** | Change a shape's outline point by point |
-| {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser (flyout) | **M**, **X** (Eraser) | Measure the distance between two points; cut a line out of a shape; or swipe over shapes to erase them |
+| {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser (flyout) | **D**, **M**, **X** (Eraser) | Give a side, a circle or a corner a parameter or an exact size; measure the distance between two points; cut a line out of a shape; or swipe over shapes to erase them |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 
@@ -191,6 +191,11 @@ to replace it. See [Text and fonts](#text-and-fonts).
 across (Δx) and down (Δy), and the angle. It snaps to objects and the grid (Alt skips that); Shift keeps the line
 straight or at 45°. **Esc** clears it. Measuring changes nothing in the design.
 
+### Parameters
+
+{{tools.size}} **Parameters** (**D**), the first tool of the flyout it shares with Measure: give a side, a circle or a corner an exact size, or a parameter. See
+[Sizes and parameters](#sizes-and-parameters).
+
 ### Pan
 
 {{tools.pan}} **Pan** (**H**): drag to move the view. It shares the top button of the tool rail with **Select & move**: click that
@@ -240,6 +245,50 @@ Number boxes, here and in the rest of PiLight, take a little arithmetic too:
 
 > **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Workspace ▸ Imported
 > images ▸ Anchor new images from their center**.
+
+## Sizes and parameters
+
+A parameter is a name for a size, such as **Length = 80**. Give it to the sides that should have that size, and they all
+follow when you change it.
+
+1. Pick {{tools.size}} **Parameters** (**D**) on the left toolbar. In the box that opens, type a name and a value, and press
+   **Add**. Drag the box by its title to move it out of the way.
+2. Drag the {{tools.size}} tag in front of the parameter's name onto a side or a circle in the design. What will take it lights up.
+   Dropped on a size that's there already, it replaces that size.
+
+For several sides at once, click a side and Shift-click the others, also of other shapes. Then press **Apply** beside the
+parameter, or drag it onto one of them.
+
+You can also start with the side: pick it, type a new name in the bar and press Enter. PiLight adds that parameter with the
+length the side has now. **Length = 80** adds it with that value.
+
+**What you can type.** A number, a parameter's name, or a sum: `width / 2 + 3`, `2 * (hole + 5 mm)`, `max(a; 20)`. A plain
+number is in the units shown; you can also write mm, cm or in after it. A parameter's own value can use other parameters.
+
+**What can have a size:**
+
+| Pick | Size |
+|---|---|
+| A side | Its length |
+| A circle | Its diameter, or its radius |
+| One corner, or several of a shape | How round they are |
+| Two corners or circles | The distance between them: straight, across or up |
+| Two sides | Their length, the distance between them, or their angle |
+| A corner or circle, and a side | The distance to that side |
+
+The design shows only the value of each size. One that comes from a parameter is bold and in the accent color; point at it to
+see the parameter's name. Double-click a size on
+the design to change it, and drag it to put its number somewhere else.
+
+To remove a size, point at it and press **Delete**, or click it and then the small × beside it.
+
+**Rules.** With two or more things picked, the bar also offers what fits them: **Equal**, **Parallel**, **Right angle**,
+**Level**, **Upright**, **Center**, **Mirror**, **Touching** and **Join**. For a hole in the middle of a plate, click the
+circle, Shift-click inside the plate and choose **Center**. The hole stays there when the plate changes.
+
+**What a parameter holds stays.** Scaling a shape leaves the sides with a parameter alone. Weld, Subtract, Break Apart, node
+editing and the eraser don't work on such a shape: choose **Convert to Path** first, which removes its sizes. Moving, turning,
+mirroring, copying and rounding its corners always work. A size that's only a number doesn't hold a shape in a scale.
 
 ## Text and fonts
 
@@ -341,7 +390,7 @@ Click the node button again, or its corner triangle, to open the flyout. The top
   stays the same until you move the node, which you can do with this tool too.
 - {{tools.nodeDelete}} **Delete nodes**: click a node to delete it. Its neighbors are joined.
 
-The {{tools.nodeCut}} **Scissors** are in the flyout of the {{tools.measure}} Measure button. Click a shape to show its nodes, then
+The {{tools.nodeCut}} **Scissors** are in the flyout of the {{tools.size}} Parameters button. Click a shape to show its nodes, then
 click a line to cut it out of the shape, from one node to the next. It turns red before you click. To cut out a shorter
 piece, add a node at each end of it first.
 
@@ -477,7 +526,7 @@ fewer nodes and smoother curves. Click **Smooth**.
 
 ### Eraser
 
-The {{tools.eraser}} **Eraser** (**X**) is in the flyout of the {{tools.measure}} Measure button on the tool rail. A ring at the mouse shows how much it
+The {{tools.eraser}} **Eraser** (**X**) is in the flyout of the {{tools.size}} Parameters button on the tool rail. A ring at the mouse shows how much it
 covers.
 
 - **To make it bigger or smaller**, hold **⌘** (Ctrl on Windows and Linux) and scroll, or press **]** and **[**. PiLight remembers
@@ -911,6 +960,7 @@ your own.
 | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star |
 | **T** | Text |
 | **M** | Measure |
+| **D** | Parameters |
 | **H** | Pan |
 | **P** or **C** | Center the selection on the work area |
 | Shift while drawing | Square, circle, regular shape, straight lines |

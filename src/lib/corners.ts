@@ -4,7 +4,8 @@ import { cornerArc, cornerCuts, coveArc, nodesOf, pathHasCurves, segment, type C
 import { covesOf, radiusCapable, shapePaths } from "./geom";
 import { fromNodes } from "./actions/nodes";
 import { libInfo } from "./shapeLibrary";
-import type { CurveNode, Path, Pt, ShapeSpec, VectorItem } from "./types";
+import { inMm, newRuleId, withGeo } from "./sketch";
+import type { CurveNode, Geo, Path, Pt, ShapeSpec, SizeOn, SizeRule, VectorItem } from "./types";
 
 export interface Corner extends Pick<CornerCut, "ux" | "uy" | "vx" | "vy" | "tanHalf"> {
   /** the outline, and the point in it (in a path: its first node, and how many nodes make the corner now) */
@@ -29,6 +30,24 @@ const holds = (it: VectorItem) => !!it.shape && radiusCapable(it.shape.type);
 function find(it: VectorItem): Corner[] {
   if (it.text || it.barcode || it.made) return [];
   const out: Corner[] = [];
+  const g = ruledGeo(it);
+  if (g) {
+    // corners a parameter sets the radius of can't be dragged
+    let from = 0;
+    for (const [pi, p] of g.parts.entries()) {
+      const own: Record<number, number> = {}, coves: Record<number, boolean> = {}, fixed = new Set<number>(), n = p.pts.length;
+      for (const r of g.rules) if (r.kind === "round") for (const o of r.on) { const i = o[2] - from; if (i >= 0 && i < n) { own[i] = r.v ?? 0; coves[i] = !!r.cove; if (r.by) fixed.add(i); } }
+      from += n;
+      if (p.r !== undefined) continue;
+      const cuts = cornerCuts(p.pts, p.closed, 0, own, false, coves);
+      cuts.forEach((c, i) => {
+        if (!c || !turns(c.tanHalf) || fixed.has(i)) return;
+        const room = Math.min(c.la - (cuts[(i + n - 1) % n]?.t ?? 0), c.lb - (cuts[(i + 1) % n]?.t ?? 0)), k = coves[i] ? 1 : c.tanHalf;
+        out.push({ ...c, pi, i, nodes: 1, at: p.pts[i], r: c.t * k, max: room * k, ...(coves[i] ? { cove: true } : {}) });
+      });
+    }
+    return out;
+  }
   if (holds(it)) {
     const s = it.shape!;
     shapePaths({ ...s, radius: 0, radii: undefined }).forEach((p, pi) => {
@@ -116,9 +135,23 @@ export function asStyle(c: Corner, cove: boolean): Corner {
   return { ...c, cove: cove || undefined, max: room * k };
 }
 
+/** The points and rules of a shape that has them, unless its outline is its own (letters, curves). */
+const ruledGeo = (it: VectorItem) => (it.geo && !it.geo.curvy ? it.geo : null);
+/** A shape with rules with these corners rounded: their radius is a size of its own. */
+function setRound(it: VectorItem, g: Geo, l: Corner[], r: number, cove: boolean): VectorItem {
+  const at = new Set(l.map((c) => g.parts.slice(0, c.pi).reduce((n, p) => n + p.pts.length, 0) + c.i));
+  const size = inMm(r), like = (o: SizeRule) => o.kind === "round" && !o.by && o.size === size && !!o.cove === cove;
+  let rules = g.rules.map((o) => (o.kind === "round" && o.on.some((x) => at.has(x[2])) ? { ...o, on: o.on.filter((x) => !at.has(x[2])) } : o)).filter((o) => o.kind !== "round" || o.on.length);
+  const on = [...at].map((n): SizeOn => ["", "p", n]);
+  if (r >= 0.01) rules = rules.some(like) ? rules.map((o) => (like(o) ? { ...o, on: [...o.on, ...on] } : o)) : [...rules, { id: newRuleId(), kind: "round", on, size, v: r, ...(cove ? { cove } : {}) }];
+  return withGeo(it, { ...g, rules });
+}
+
 /** The shape with this one corner rounded, or coved (0: sharp again). */
 export function roundCorner(it: VectorItem, c: Corner, radius: number): VectorItem {
   const r = Math.max(0, Math.min(radius, c.max));
+  const g = ruledGeo(it);
+  if (g) return setRound(it, g, [c], r, !!c.cove);
   if (holds(it)) {
     const key = `${c.pi}:${c.i}`, s = it.shape!;
     const coves = { ...s.coves };
@@ -139,7 +172,7 @@ export function roundCorner(it: VectorItem, c: Corner, radius: number): VectorIt
 const LEFT = 0.002;
 
 /** An outline with all its corners sharp again: its points, and the corner each one is. */
-function sharpened(p: Path, corners: Corner[]): { node: CurveNode; c?: Corner }[] {
+export function sharpened(p: Path, corners: Corner[]): { node: CurveNode; c?: Corner }[] {
   const ns = nodesOf(p), n = ns.length, at = new Map(corners.map((c) => [c.i, c]));
   const row: { node: CurveNode; c?: Corner }[] = [];
   for (let i = corners.some((c) => c.nodes === 2 && c.i === n - 1) ? 1 : 0; i < n; i++) {
@@ -160,8 +193,9 @@ function reach(row: { node: CurveNode; c?: Corner }[], i: number): number {
 /** The corner as it is when all of the shape's corners move with it (Shift-drag): with the room they leave each other. */
 export function inSync(it: VectorItem, c: Corner): Corner {
   const k = c.cove ? 1 : c.tanHalf;
-  if (holds(it)) {
-    const { pts } = shapePaths({ ...it.shape!, radius: 0, radii: undefined })[c.pi], n = pts.length;
+  const g = ruledGeo(it);
+  if (g || holds(it)) {
+    const { pts } = g ? g.parts[c.pi] : shapePaths({ ...it.shape!, radius: 0, radii: undefined })[c.pi], n = pts.length;
     const len = (j: number) => Math.hypot(pts[(j + n) % n].x - pts[c.i].x, pts[(j + n) % n].y - pts[c.i].y);
     return { ...c, max: (Math.min(len(c.i - 1), len(c.i + 1)) / 2) * k };
   }
@@ -172,6 +206,8 @@ export function inSync(it: VectorItem, c: Corner): Corner {
 /** The shape with every corner at this radius, rounded or coved, each as far as it fits (the user, 2026-12-29; 0: sharp). */
 export function roundAll(it: VectorItem, radius: number, cove: boolean): VectorItem {
   const r = Math.max(0, radius), corners = cornersOf(it);
+  const g = ruledGeo(it);
+  if (g) return setRound(it, g, corners, Math.min(r, ...corners.map((c) => inSync(it, asStyle(c, cove)).max)), cove);
   if (holds(it)) {
     // the same as its Corner radius and Corners settings, so they show it; an open line has no radius for all
     const shape: ShapeSpec = { ...it.shape!, radius: r, radii: undefined, cove: cove || undefined, coves: undefined };

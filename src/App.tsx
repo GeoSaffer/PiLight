@@ -110,6 +110,7 @@ const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "pen", icon: CURVES_ICON, label: t("Curves — click for corners, drag for curves") },
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
+  { id: "size", icon: <MenuIcon id="tools.size" size={20} />, label: t("Parameters: drag one onto a side or a circle, or click a side and type its size") },
   { id: "nodeCut", icon: <MenuIcon id="tools.nodeCut" size={20} />, label: t("Scissors: click a line between two nodes to cut it out") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
@@ -621,12 +622,12 @@ function ShapesButton() {
 }
 
 // Tools that share a rail button, a flyout like Shapes (the user, 2026-12-10): Select / Pan at the top, then Shapes,
-// Text, then Freehand / Line / Curves. Node editing has its own (ui/NodeTools.tsx); after it Measure / Scissors / Eraser
-// (the user, 2026-12-18). The button shows whichever of its tools was picked last; click it again (or its
+// Text, then Freehand / Line / Curves. Node editing has its own (ui/NodeTools.tsx); after it Parameters / Measure / Scissors /
+// Eraser (the user, 2026-12-18 and 2026-12-29). The button shows whichever of its tools was picked last; click it again (or its
 // corner) for the others.
 const SELECT_TOOLS: Tool[] = ["select", "pan"];
 const LINE_TOOLS: Tool[] = ["freehand", "line", "pen"];
-const MEASURE_TOOLS: Tool[] = ["measure", "nodeCut", "eraser"];
+const MEASURE_TOOLS: Tool[] = ["size", "measure", "nodeCut", "eraser"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
   const toolKeys = useStore((s) => s.keyMap);

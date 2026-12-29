@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { settled } from "./settle";
 import { fillsTogether } from "./drawPath";
 import { withoutShownPaths } from "./pathText";
 import { simulating } from "./connKinds";
@@ -524,7 +525,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     return { id: it.id, box: now ? boxOut(itemBox(now)) : null };
   },
 
-  update_items: (a) => {
+  update_items: async (a) => {
     const items = findItems(a.ids);
     const ids = new Set(items.map((i) => i.id));
     let list = items;
@@ -556,7 +557,9 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     const byId = new Map(list.map((it) => [it.id, it]));
     const doc = getState().doc;
     commit({ ...doc, items: doc.items.map((it) => (ids.has(it.id) ? byId.get(it.id)! : it)) });
-    return { items: list.map(itemSummary) };
+    // where sizes and rules let them end up
+    await settled();
+    return { items: getState().doc.items.filter((i) => ids.has(i.id)).map(itemSummary) };
   },
 
   delete_items: (a) => {

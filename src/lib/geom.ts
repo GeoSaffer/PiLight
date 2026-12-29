@@ -1,4 +1,5 @@
 import { moveMade } from "./plugins/made";
+import { mapRuled } from "./sketch";
 import type { BBox, ImageItem, Item, Linear, Path, Pt, ShapeSpec, ShapeType, TextSpec, VectorItem } from "./types";
 import { ellipseNodes, filletNodes, mapNode, roundPath, withNodes } from "./bezier";
 import { libInfo, libraryPaths } from "./shapeLibrary";
@@ -113,7 +114,9 @@ export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
     rest.text = { ...rest.text, onPath: { ...rest.text.onPath, ...(shape ? { shape: mapItem(shape, f) as VectorItem } : {}), guide: { ...g, pts: g.pts.map(f), ...(g.nodes ? { nodes: g.nodes.map((n) => mapNode(n, f)) } : {}) } } };
   }
   if (rest.made) rest.made = moveMade(rest.made, f);
-  return { ...rest, paths: it.paths.map((p) => ({ ...p, pts: p.pts.map(f), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, f)) } : {}) })) };
+  if (rest.geo && !rest.geo.curvy) return mapRuled(rest, f);
+  const out = { ...rest, paths: it.paths.map((p) => ({ ...p, pts: p.pts.map(f), ...(p.nodes ? { nodes: p.nodes.map((n) => mapNode(n, f)) } : {}) })) };
+  return out.geo ? mapRuled(out, f) : out;
 }
 
 export function translate(it: Item, dx: number, dy: number): Item {
@@ -137,7 +140,8 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
     const s = it.shape;
     const shape = { ...s, x: ox + (s.x - ox) * sx, y: oy + (s.y - oy) * sy, w: s.w * sx, h: s.h * sy };
     if (shape.type === "rect") shape.radius = Math.min(shape.radius, shape.w / 2, shape.h / 2);
-    return { ...it, shape, paths: shapePaths(shape) };
+    const to = { ...it, shape, paths: shapePaths(shape) };
+    return it.geo ? mapRuled(to, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy })) : to;
   }
   const m = mapItem(it, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy }));
   // text keeps its size setting in step with its letters, so typing in it later doesn't shrink it back

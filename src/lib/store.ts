@@ -11,6 +11,8 @@ import { settingsOf } from "./library";
 import { getPrefs } from "./prefs";
 import { DEFAULT_ANCHOR } from "./anchor";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
+import { followed } from "./sketch";
+import { keepsSizes, settle, settleLive, stopLive } from "./settle";
 
 // The app was called SME-Burn: carry its saved preferences over to the new names, once.
 try {
@@ -28,7 +30,7 @@ try {
 /** Node editing's tools: edit (move, select, handles), and a click to add or delete a node or cut a segment out. */
 export type NodeTool = "node" | "nodeAdd" | "nodeDelete" | "nodeCut";
 export const isNodeTool = (t: Tool): t is NodeTool => t === "node" || t === "nodeAdd" || t === "nodeDelete" || t === "nodeCut";
-export type Tool = "select" | NodeTool | "eraser" | "freehand" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure" | `plugin:${string}`;
+export type Tool = "select" | NodeTool | "eraser" | "freehand" | "pen" | "shape" | "rect" | "ellipse" | "polygon" | "star" | "line" | "text" | "pan" | "measure" | "size" | `plugin:${string}`;
 export type View = "design" | "sim" | "gcode";
 /** usb-galvo: a galvo card on raw USB (BSL, EZCAD), found by PiLight — no port to pick */
 export type ConnKind = "virtual" | "serial" | "tcp" | "xtool-wifi" | "xtool-v2" | "aliencell" | "wecreat" | "ruida" | "topwisdom" | "usb-galvo" | "file";
@@ -573,6 +575,11 @@ export function selectItems(selection: string[], extra: Partial<AppState> = {}, 
 
 /** Replace the document, recording undo history. */
 export function commit(doc: Doc, extra: Partial<AppState> = {}) {
+  dragFrom = null;
+  // sizes and rules set for shapes: what this change means for them
+  const before = state.doc, rules = doc === ruled ? null : followed(before.items, doc.items);
+  if (rules?.refused !== undefined) { toast(keepsSizes(rules.refused), "error"); return; }
+  if (rules) doc = { ...doc, items: rules.items };
   doc = withUniqueColors(doc); // no two layers on a page share a color
   // what's made while editing inside a group goes into it
   const inside = state.inGroup;
@@ -587,6 +594,36 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
     redoStack.length = 0;
   }
   setState({ doc, dirty: true, ...extra });
+  if (rules) settle(rules.moved, before);
+}
+let ruled: Doc | null = null;
+/** A change the rules on its shapes are met in already. */
+export function commitRuled(doc: Doc, extra: Partial<AppState> = {}, pages?: Map<string, Doc>) {
+  const before = state.doc;
+  ruled = doc;
+  commit(doc, extra);
+  ruled = null;
+  if (!pages?.size) return;
+  // the other pages that use the same parameters, in the same step
+  const was = new Map(state.pages.filter((p) => pages.has(p.id)).map((p) => [p.id, p.doc]));
+  const swap = (from: Map<string, Doc>, to: Map<string, Doc>) => setState({ dirty: true, pages: state.pages.map((p) => {
+    const d = to.get(p.id);
+    // changed since: its shapes stay as they are
+    return !d ? p : { ...p, doc: p.doc === from.get(p.id) ? d : { ...p.doc, params: d.params, sizesIn: d.sizesIn } };
+  }) });
+  swap(was, pages);
+  spreads.set(state.doc, { before, steps: [{ undo: () => swap(pages, was), redo: () => swap(was, pages) }] });
+}
+/** The design with its rules met takes the place of what a change left of it, in the same undo step. */
+export function swapDoc(from: Doc, to: Doc) {
+  if (state.doc !== from) return;
+  const sp = spreads.get(from);
+  if (sp) spreads.set(to, sp);
+  setState({ doc: to });
+}
+/** A change that can't stay: back to how the design was before it. */
+export function takeBack(before: Doc) {
+  if (undoStack.some((e) => e.doc === before)) { undoTo(before); redoStack.length = 0; }
 }
 
 /** Make every commit until the returned function is called one undo step (a spinner button held down). */
@@ -604,16 +641,24 @@ function endHold() {
 
 /** Live update without a history entry (used while dragging). */
 export function preview(doc: Doc) {
-  setState({ doc });
+  const from = (dragFrom ??= state.doc), rules = doc === from ? null : followed(from.items, doc.items);
+  if (rules?.refused !== undefined) return;
+  if (rules?.moved.held.size) return settleLive(from, { ...doc, items: rules.items }, rules.moved);
+  stopLive();
+  setState({ doc: rules ? { ...doc, items: rules.items } : doc });
 }
+/** the design as it was when what's being dragged now began */
+let dragFrom: Doc | null = null;
 
 /** Push the doc as it was before a live drag began. */
 export function pushHistory(before: Doc) {
+  dragFrom = null;
   pushEntry({ doc: before, selection: state.selection, inGroup: state.inGroup });
   setState({ dirty: true });
 }
 
 function restoreEntry(e: HistoryEntry) {
+  dragFrom = null;
   const validSel = e.selection.filter((id) => e.doc.items.some((i) => i.id === id));
   const validGroup = e.inGroup && pathTo(e.doc.items, e.inGroup).length ? e.inGroup : null;
   setState({ doc: e.doc, selection: validSel, inGroup: validGroup });

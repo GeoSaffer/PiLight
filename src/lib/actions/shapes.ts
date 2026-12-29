@@ -1,4 +1,6 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
+import { heldBack } from "../settle";
+import { setByParam } from "../sketch";
 import { t } from "../i18n";
 import { workArea } from "../workArea";
 import { parkParts, placeBox, sheetPlaces } from "../parkParts";
@@ -19,7 +21,7 @@ import { ungroupSelection, withGroups } from "./arrange";
 
 /** A vector item as plain paths: text, barcode, shape and plugin settings dropped. */
 export const plain = (it: VectorItem): VectorItem => {
-  const { shape: _s, text: _t, barcode: _b, made: _m, ...rest } = it;
+  const { shape: _s, text: _t, barcode: _b, made: _m, geo: _g, ...rest } = it;
   return rest;
 };
 
@@ -32,6 +34,7 @@ export const isCompound = (it: Item): it is VectorItem => it.kind === "vector" &
  */
 export function breakApart() {
   const st = getState();
+  if (heldBack(st.selection)) return;
   const sel = new Set(st.selection);
   const chosen = st.doc.items.filter((i): i is VectorItem => sel.has(i.id) && i.kind === "vector");
   let pieces = new Map(chosen.map((it) => [it.id, breakApartGroups(it.paths)] as const));
@@ -62,6 +65,7 @@ export function ungroupOrBreakApart() {
 /** Merge the selected vector objects into one (on the first one's layer), so inner shapes act as holes. */
 export function combineSelection() {
   const st = getState();
+  if (heldBack(st.selection)) return;
   const chosen = st.doc.items.filter((i): i is VectorItem => st.selection.includes(i.id) && i.kind === "vector");
   if (chosen.length < 2) return toast(t("Select two or more vector objects to combine."));
   const first = chosen[0];
@@ -79,7 +83,7 @@ export function convertToPath() {
   const sel = new Set(st.selection);
   let n = 0;
   const items = st.doc.items.map((it) => {
-    if (!sel.has(it.id) || it.kind !== "vector" || !(it.shape || it.text || it.barcode || it.made)) return it;
+    if (!sel.has(it.id) || it.kind !== "vector" || !(it.shape || it.text || it.barcode || it.made || it.geo)) return it;
     n++;
     return plain(it);
   });
@@ -95,6 +99,7 @@ export function convertToPath() {
  */
 export async function convertToBitmap() {
   const st = getState();
+  if (heldBack(st.selection)) return;
   const vecs = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
   if (!vecs.length) return toast(t("Select shapes or text to turn into a picture."), "error");
   const b = unionBox(vecs);
@@ -187,7 +192,10 @@ export function removeMask(id: string) {
 export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ? 0.1 : 0.05) {
   const st = getState();
   const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.filter((i) => pickable(i, st.doc) && (!st.inGroup || isIn(i, st.inGroup))).map((i) => i.id);
-  const vectors = st.doc.items.filter((i): i is VectorItem => ids.includes(i.id) && i.kind === "vector" && !i.barcode);
+  // shapes a parameter holds stay as they are; asked for by name, it says so
+  if (st.selection.length && heldBack(ids)) return;
+  const held = setByParam(st.doc.items);
+  const vectors = st.doc.items.filter((i): i is VectorItem => ids.includes(i.id) && i.kind === "vector" && !i.barcode && !held.has(i.id));
   if (!vectors.length) return toast(t("Select the vector shapes to clean up."), "error");
   const byLayer = new Map<string, VectorItem[]>();
   for (const v of vectors) byLayer.set(v.layerId, [...(byLayer.get(v.layerId) ?? []), v]);

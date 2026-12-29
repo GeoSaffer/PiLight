@@ -1,4 +1,5 @@
 // Text: glyphs to paths, editing text, text on a path, QR codes and barcodes.
+import { heldBack } from "../settle";
 import { t as tr } from "../i18n";
 import { workArea } from "../workArea";
 import { getPrefs, setPrefs } from "../prefs";
@@ -498,6 +499,7 @@ export async function putTextOnPath() {
   const pair = textAndGuide();
   if (!pair) return toast(tr("Select one text item and the shape it should follow."), "error");
   const { text } = pair;
+  if (heldBack([pair.shape.id])) return;
   // a line of many points (drawn by hand, traced) first gets curves through it: a handle on every point is no use
   const drawn = pair.shape.paths, dense = drawn.some((p) => !p.nodes && p.pts.length > 24);
   const curved = dense && !pair.shape.text ? await api.fitCurves(drawn, 0.1, 50).catch(() => drawn) : drawn;

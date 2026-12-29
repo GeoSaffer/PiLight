@@ -274,6 +274,12 @@ async fn erase_shapes(items: Vec<pilight_core::erase::EraseItem>, line: Vec<pili
     tauri::async_runtime::spawn_blocking(move || pilight_core::erase::erase(&items, &line, width, true)).await.map_err(|e| e.to_string())
 }
 
+/// Sizes and rules: where the shapes have to be so that every rule is met.
+#[tauri::command]
+async fn sketch(ask: pilight_core::sketch::Ask) -> Result<pilight_core::sketch::Answer, String> {
+    tauri::async_runtime::spawn_blocking(move || pilight_core::sketch::sketch(ask)).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn boolean_op(items: Vec<Vec<Path>>, op: pilight_core::shapes::BoolOp) -> Vec<Path> {
     pilight_core::shapes::boolean(&items, op)
@@ -2080,6 +2086,7 @@ fn main() {
             trace_png,
             boolean_op,
             erase_shapes,
+            sketch,
             fit_curves,
             import_vector,
             pdf_page_count,

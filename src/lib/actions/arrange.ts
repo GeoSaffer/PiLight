@@ -1,4 +1,5 @@
 // Arranging and design tools: clipboard, align, flip, rotate, trace, groups, weld / offset, arrays, shapes.
+import { heldBack } from "../settle";
 import { t as tr } from "../i18n";
 import { workArea } from "../workArea";
 import { fmtLen } from "../units";
@@ -303,6 +304,7 @@ export async function booleanSelection(op: keyof typeof OP_NAMES) {
   const s = getState();
   // keep click order so "subtract" removes later picks from the first one
   const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
+  if (heldBack(s.selection)) return;
   if (items.length < 2) return toast(tr("{v} needs two or more closed vector shapes selected.", { v: String(OP_NAMES[op]) }));
   try {
     const paths = await api.booleanOp(items.map((i) => i.paths), op);
@@ -349,6 +351,7 @@ export async function offsetSelection(o: Offset) {
   const s = getState();
   const items = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
   if (!items.length) return toast(tr("Select closed vector shapes to offset."));
+  if (!o.keep && heldBack(items.map((i) => i.id))) return;
   try {
     const r = await runOffset(items, o);
     const by = fmtLen(o.distance, s.units);

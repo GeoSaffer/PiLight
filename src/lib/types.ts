@@ -210,6 +210,39 @@ export interface ShapeSpec {
   base?: Path[];
 }
 
+/** What a size or rule is about: a shape's id ("" for the shape it's kept with), then a point of it, the line that starts
+ *  at a point, the circle around a point, or the whole shape. */
+export type SizeOn = [string, "p" | "l" | "c" | "s", number];
+export interface SizeRule {
+  id: string;
+  kind: "horizontal" | "vertical" | "parallel" | "perpendicular" | "equal" | "tangent" | "on" | "middle" | "symmetric" | "length" | "wide" | "high" | "apart" | "radius" | "diameter" | "angle" | "round";
+  on: SizeOn[];
+  /** as it was typed; what it came to (mm or degrees); whether a parameter sets it */
+  size?: string;
+  v?: number;
+  by?: boolean;
+  /** where its number stands, mm from where it would be */
+  at?: [number, number];
+  /** an angle's: which ends of the lines it's between */
+  turn?: [boolean, boolean];
+  /** how far level has turned with the shapes, degrees */
+  way?: number;
+  /** rounded corners: coves instead */
+  cove?: boolean;
+}
+/** One outline's corners, or a circle's middle and radius. */
+export interface GeoPart { pts: Pt[]; closed: boolean; r?: number }
+export interface Geo {
+  /** the shape it was made for: a copy still says the one it was copied from */
+  of: string;
+  /** it keeps its form */
+  whole?: boolean;
+  /** its outline isn't drawn from the parts: letters and curves */
+  curvy?: boolean;
+  parts: GeoPart[];
+  rules: SizeRule[];
+}
+
 export interface VectorItem {
   kind: "vector";
   id: string;
@@ -223,6 +256,8 @@ export interface VectorItem {
   made?: import("./plugins/made").Made;
   /** one of several objects a plugin made together: they share this, and the one with `made` edits them all */
   partOf?: string;
+  /** its points and lines, with the sizes and rules set for them (lib/sketch.ts); then it has no `shape` */
+  geo?: Geo;
   /** outermost group (see lib/groups.ts) */
   groupId?: string;
   /** groups it was in before groupId, innermost first; Ungroup brings the last back */
@@ -287,6 +322,9 @@ export interface Doc {
   layers: Layer[];
   items: Item[];
   guides?: Guideline[];
+  /** named sizes, the same on every page, and the unit plain numbers in sizes are in (lib/sketch.ts) */
+  params?: { name: string; value: string }[];
+  sizesIn?: "mm" | "in";
   /** variable text state (serial number, CSV row) — saved with the project */
   vars?: import("./variableText").VarText;
   /** Print & Cut: where the two registration marks are in the design */

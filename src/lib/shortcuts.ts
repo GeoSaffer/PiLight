@@ -6,7 +6,7 @@ import type { Tool } from "./store";
 import { t } from "./i18n";
 
 export const TOOL_KEYS: Record<string, Tool> = {
-  v: "select", n: "node", f: "freehand", x: "eraser", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure",
+  v: "select", n: "node", f: "freehand", x: "eraser", b: "pen", r: "rect", e: "ellipse", o: "polygon", s: "star", l: "line", t: "text", h: "pan", m: "measure", d: "size",
 };
 
 /** Single keys on the canvas that run a command (like the tool keys: never while typing in a field).
@@ -74,7 +74,7 @@ export const tipKey = (label: string, key: string) => (key ? t("{label} ({key})"
 
 const TOOL_NAMES: Record<string, string> = {
   select: "Select & move", node: "Edit nodes", nodeAdd: "Add nodes", nodeDelete: "Delete nodes", nodeCut: "Scissors", eraser: "Eraser", freehand: "Freehand pen", pen: "Curves", rect: "Rectangle", ellipse: "Ellipse", polygon: "Polygon",
-  star: "Star", line: "Line / polyline", text: "Text", pan: "Pan", measure: "Measure",
+  star: "Star", line: "Line / polyline", text: "Text", pan: "Pan", measure: "Measure", size: "Parameters",
 };
 
 /** Laser shortcuts. They have no menu (the Laser panel has the buttons), so

@@ -276,6 +276,52 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .canvas-busy .spinner { color: var(--accent); width: 1.2em; height: 1.2em; }
 @keyframes canvas-busy { from { opacity: 0; } }
 .canvas-wrap canvas { display: block; touch-action: none; }
+/* the Size tool: what's picked, and the sizes on the design */
+.size-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.size-layer .over, .size-layer .picked { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.size-layer .over { opacity: 0.45; }
+.size-layer .glow { fill: none; stroke: var(--accent); stroke-width: 16; stroke-linecap: round; opacity: 0.3; }
+.size-layer .target:not(.size) { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; }
+.size-layer .size.target .label rect { fill: var(--accent); stroke: var(--accent); }
+.size-layer .size.target .label text { fill: var(--panel); }
+.size-layer .dot { fill: var(--accent); stroke: none; }
+.size-layer .size > path { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+.size-layer .thin { stroke: var(--accent); stroke-width: 0.8; opacity: 0.55; }
+.size-layer .label { pointer-events: auto; cursor: pointer; }
+.size-layer .label rect { fill: var(--panel); stroke: var(--line); }
+.size-layer .label text { fill: var(--text); font-size: 11px; text-anchor: middle; direction: ltr; user-select: none; }
+.size-layer .by .label text { fill: var(--accent); font-weight: 600; }
+.size-layer .label:hover rect, .size-layer .mine .label rect { stroke: var(--accent); }
+.size-layer .size-x { opacity: 0.65; }
+.size-layer .size-x:hover { opacity: 1; }
+.size-layer .size-x circle { fill: var(--panel); stroke: var(--line); }
+.size-layer .size-x path { fill: none; stroke: var(--danger); stroke-width: 1.4; stroke-linecap: round; }
+.size-layer .red > path, .size-layer .red .thin, .size-layer .red .label rect { stroke: var(--danger); }
+.size-layer .red .label text { fill: var(--danger); }
+.size-bar {
+  position: absolute; top: 28px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 60px); width: max-content;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+.size-bar form { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.size-bar form input { width: 130px; }
+.size-bar .segmented button, .size-bar .btn { white-space: nowrap; }
+.size-rule { display: inline-flex; align-items: center; gap: 4px; }
+.params-popup { position: absolute; z-index: 3; width: 330px; max-width: calc(100% - 20px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.22); }
+.params-popup.away { opacity: 0.2; pointer-events: none; }
+.params-title { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 0 12px; font-size: 12px; cursor: move; touch-action: none; user-select: none; }
+.params-pane { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.params-list { display: flex; flex-direction: column; gap: 6px; }
+.params-row { display: flex; align-items: center; gap: 5px; }
+.params-row.dragged { opacity: 0.6; }
+.params-tag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; border-radius: 11px; cursor: grab; touch-action: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid var(--accent); }
+.params-tag:hover { color: var(--panel); background: var(--accent); }
+.param-ghost { position: fixed; z-index: 9999; pointer-events: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; font-size: 12px; border-radius: 12px; color: var(--accent); background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 3px 10px rgb(0 0 0 / 0.25); }
+.param-ghost.on { color: var(--panel); background: var(--accent); border-color: var(--accent); }
+.params-row input { flex: 1 1 60px; min-width: 0; }
+.params-value { flex: 0 1 auto; white-space: nowrap; font-size: 11px; }
+.params-pane p { margin: 0; font-size: 12px; }
+
 /* bottom-left of the canvas: the Pages controls, then the X/Y readout */
 .canvas-foot {
   position: absolute; left: 10px; bottom: 8px; right: 10px; display: flex; align-items: center; gap: 8px;
