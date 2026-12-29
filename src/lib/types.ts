@@ -252,6 +252,8 @@ export interface VectorItem {
   text?: TextSpec;
   barcode?: BarcodeSpec;
   shape?: ShapeSpec;
+  /** holding tabs placed by hand, points on its outlines (lib/holdTabs.ts); none: the layer's automatic ones */
+  tabs?: Pt[];
   /** made by a plugin that can edit it (lib/plugins/made.ts) */
   made?: import("./plugins/made").Made;
   /** one of several objects a plugin made together: they share this, and the one with `made` edits them all */

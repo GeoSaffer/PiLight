@@ -67,7 +67,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
 | {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
 | {{tools.node}} Edit nodes / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete (flyout) | **N** | Change a shape's outline point by point |
-| {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser (flyout) | **D**, **M**, **X** (Eraser) | Give a side, a circle or a corner a parameter or an exact size; measure the distance between two points; cut a line out of a shape; or swipe over shapes to erase them |
+| {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.tabs}} Holding tabs / {{tools.eraser}} Eraser (flyout) | **D**, **M**, **X** (Eraser) | Give a side, a circle or a corner a parameter or an exact size; measure the distance between two points; cut a line out of a shape; place [holding tabs](05-layers.md#holding-tabs); or swipe over shapes to erase them |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
 

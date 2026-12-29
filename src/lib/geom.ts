@@ -107,6 +107,7 @@ export function mapItem(it: Item, f: (p: Pt) => Pt): Item {
     };
   }
   const { shape: _drop, ...rest } = it;
+  if (rest.tabs) rest.tabs = rest.tabs.map(f);
   // text on a path carries its guide along, so it can be re-laid after a move / rotate
   if (rest.text?.onPath) {
     const g = rest.text.onPath.guide;
@@ -140,8 +141,9 @@ export function scaleAbout(it: Item, ox: number, oy: number, sx: number, sy: num
     const s = it.shape;
     const shape = { ...s, x: ox + (s.x - ox) * sx, y: oy + (s.y - oy) * sy, w: s.w * sx, h: s.h * sy };
     if (shape.type === "rect") shape.radius = Math.min(shape.radius, shape.w / 2, shape.h / 2);
-    const to = { ...it, shape, paths: shapePaths(shape) };
-    return it.geo ? mapRuled(to, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy })) : to;
+    const f = (p: Pt) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy });
+    const to = { ...it, shape, paths: shapePaths(shape), ...(it.tabs ? { tabs: it.tabs.map(f) } : {}) };
+    return it.geo ? mapRuled(to, f) : to;
   }
   const m = mapItem(it, (p) => ({ x: ox + (p.x - ox) * sx, y: oy + (p.y - oy) * sy }));
   // text keeps its size setting in step with its letters, so typing in it later doesn't shrink it back

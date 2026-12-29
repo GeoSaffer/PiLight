@@ -419,3 +419,82 @@ fn tool_layers_are_never_burned() {
     let out = generate(&tool, &machine::presets().remove(0), &ImageStore::new()).unwrap();
     assert!(out.hull.is_empty(), "the job's outline leaves tool layers out (Frame adds them, actions/laser.ts)");
 }
+
+/// The middles of the laser-off gaps between burns of one loop, from the preview.
+fn gaps(doc: &Doc) -> Vec<(f64, f64)> {
+    let out = generate(doc, &machine::presets().remove(0), &ImageStore::new()).unwrap();
+    let burns: Vec<_> = out.preview.iter().filter(|s| s[4] > 0.0).collect();
+    let mut g = Vec::new();
+    for w in burns.windows(2) {
+        let (a, b) = ((w[0][2] as f64, w[0][3] as f64), (w[1][0] as f64, w[1][1] as f64));
+        // (a longer one is the way to the next shape)
+        if (0.01..2.01).contains(&(a.0 - b.0).hypot(a.1 - b.1)) {
+            g.push((((a.0 + b.0) / 2.0 * 10.0).round() / 10.0, ((a.1 + b.1) / 2.0 * 10.0).round() / 10.0));
+        }
+    }
+    g.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    g
+}
+
+/// An object as the page sends it, with tabs placed by hand.
+fn placed(paths: Vec<Path>, tabs: &str) -> VectorItem {
+    let paths = serde_json::to_string(&paths).unwrap();
+    serde_json::from_str(&format!(r#"{{"id":"1","layerId":"a","name":"s","paths":{paths},"tabs":{tabs}}}"#)).unwrap()
+}
+
+#[test]
+fn tabs_placed_by_hand() {
+    let base = Layer { tabs: true, tab_count: 4, tab_size: 2.0, start_at_corners: true, ..Default::default() };
+    let make = |layer: &Layer, paths: Vec<Path>, tabs: &str| {
+        let mut doc = doc_with(layer.clone(), vec![]);
+        doc.items = vec![Item::Vector(placed(paths, tabs))];
+        doc
+    };
+    let two = || vec![square("o", 50.0, 50.0, 100.0), square("i", 80.0, 80.0, 20.0)];
+    // where they were placed, on a hole too, and none of the automatic ones; a point a little off the line counts
+    let tabs = r#"[{"x":70,"y":50},{"x":150.4,"y":120},{"x":90,"y":80}]"#;
+    for count in [4, 0] {
+        assert_eq!(gaps(&make(&Layer { tab_count: count, ..base.clone() }, two(), tabs)), [(70.0, 50.0), (90.0, 80.0), (150.0, 120.0)]);
+    }
+    // whichever way round it's cut
+    let back = Layer { cut_direction: CutDirection::Anticlockwise, ..base.clone() };
+    assert_eq!(gaps(&make(&back, two(), tabs)).len(), 3);
+    // all of them taken away: none, not the automatic ones. Tabs off: none
+    assert!(gaps(&make(&base, two(), "[]")).is_empty());
+    assert!(gaps(&make(&Layer { tabs: false, ..base.clone() }, two(), tabs)).is_empty());
+    // two on top of each other are one, and one at a corner goes round it
+    let (len, _) = burned(&make(&base, vec![square("o", 50.0, 50.0, 100.0)], r#"[{"x":70,"y":50},{"x":71,"y":50}]"#));
+    assert!((len - 397.0).abs() < 0.01, "burned {len}");
+    let (len, _) = burned(&make(&base, vec![square("o", 50.0, 50.0, 100.0)], r#"[{"x":50,"y":50}]"#));
+    assert!((len - 398.0).abs() < 0.01, "burned {len}");
+    // with the kerf made up for, on the moved cuts
+    let kerf = Layer { cut: true, kerf_offset: 0.5, ..base.clone() };
+    let g = gaps(&make(&kerf, two(), tabs));
+    assert_eq!(g, [(70.0, 49.5), (90.0, 80.5), (150.5, 120.0)]);
+}
+
+/// The canvas shows the automatic ones (src/lib/holdTabs.ts), so they're in the same places however it's cut.
+#[test]
+fn automatic_tabs_stay_put() {
+    let base = Layer { tabs: true, tab_count: 3, tab_size: 2.0, ..Default::default() };
+    let at = |l: Layer| gaps(&doc_with(l, vec![square("o", 50.0, 50.0, 90.0)]));
+    let want = [(50.0, 110.0), (110.0, 50.0)];
+    assert_eq!(at(base.clone()).len(), 3);
+    for d in [CutDirection::Clockwise, CutDirection::Anticlockwise] {
+        let g = at(Layer { cut_direction: d, ..base.clone() });
+        assert_eq!((g[0], g[1]), (want[0], want[1]));
+        assert_eq!(g.len(), 3);
+    }
+    let g = at(Layer { cut: true, kerf_offset: 0.2, ..base });
+    assert!(g.len() == 3 && (g[0].1 - 110.0).abs() < 0.3 && (g[1].0 - 110.0).abs() < 0.3, "{g:?}");
+}
+
+#[test]
+fn shapes_without_tabs_keep_their_lead_in() {
+    let layer = Layer { tabs: true, tab_count: 0, tab_size: 2.0, lead_in: 3.0, lead_out: false, ..Default::default() };
+    let alone = burned(&doc_with(layer.clone(), vec![square("o", 50.0, 50.0, 100.0)])).0;
+    assert!((alone - 403.0).abs() < 0.01, "{alone}");
+    let mut doc = doc_with(layer, vec![]);
+    doc.items = vec![Item::Vector(placed(vec![square("o", 50.0, 50.0, 100.0)], r#"[{"x":70,"y":50}]"#))];
+    assert!((burned(&doc).0 - 398.0).abs() < 0.01);
+}

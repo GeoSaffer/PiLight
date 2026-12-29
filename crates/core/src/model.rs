@@ -44,19 +44,39 @@ pub struct Path {
     pub closed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nodes: Option<Vec<CurveNode>>,
+    /// where its holding tabs go, if they were placed by hand (`VectorItem`'s `tabs`): none of the layer's automatic ones
+    #[serde(skip)]
+    pub own_tabs: Option<Vec<Pt>>,
 }
 
 impl Path {
     pub fn new(pts: Vec<Pt>, closed: bool) -> Self {
-        Self { pts, closed, nodes: None }
+        Self { pts, closed, nodes: None, own_tabs: None }
     }
 
     /// Polyline version of this path with curves flattened to within `tol` mm.
     pub fn resolved(&self, tol: f64) -> Path {
-        match &self.nodes {
+        let flat = match &self.nodes {
             Some(n) if n.len() >= 2 => Path::new(flatten_nodes(n, self.closed, tol), self.closed),
             _ => Path::new(self.pts.clone(), self.closed),
+        };
+        Path { own_tabs: self.own_tabs.clone(), ..flat }
+    }
+
+    /// The nearest point to `p` on a closed outline: how far along it (mm from its first point), and how far off `p` is.
+    pub fn along(pts: &[Pt], p: Pt) -> (f64, f64) {
+        let (mut best, mut walked) = ((0.0, f64::INFINITY), 0.0);
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            let len = a.dist(b);
+            let t = if len > 0.0 { (((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (len * len)).clamp(0.0, 1.0) } else { 0.0 };
+            let off = Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t).dist(p);
+            if off < best.1 {
+                best = (walked + t * len, off);
+            }
+            walked += len;
         }
+        best
     }
 }
 
@@ -373,13 +393,46 @@ impl Default for Layer {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "VectorItemFile")]
 pub struct VectorItem {
     pub id: String,
     pub layer_id: String,
     #[serde(default)]
     pub name: String,
     pub paths: Vec<Path>,
+}
+
+/// A vector object as the page and project files have it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VectorItemFile {
+    id: String,
+    layer_id: String,
+    #[serde(default)]
+    name: String,
+    paths: Vec<Path>,
+    /// holding tabs placed by hand, on or near its outlines (none at all: the layer's automatic ones)
+    #[serde(default)]
+    tabs: Option<Vec<Pt>>,
+}
+
+impl From<VectorItemFile> for VectorItem {
+    fn from(f: VectorItemFile) -> Self {
+        let mut paths = f.paths;
+        if let Some(tabs) = f.tabs {
+            // each goes to the nearest closed outline; the others have none
+            let flat: Vec<Path> = paths.iter().map(|p| p.resolved(0.02)).collect();
+            paths.iter_mut().filter(|p| p.closed).for_each(|p| p.own_tabs = Some(Vec::new()));
+            for t in tabs {
+                let off = |i: &usize| Path::along(&flat[*i].pts, t).1;
+                let near = (0..flat.len()).filter(|&i| flat[i].closed && flat[i].pts.len() > 1).min_by(|a, b| off(a).total_cmp(&off(b)));
+                if let Some(own) = near.and_then(|i| paths[i].own_tabs.as_mut()) {
+                    own.push(t);
+                }
+            }
+        }
+        VectorItem { id: f.id, layer_id: f.layer_id, name: f.name, paths }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

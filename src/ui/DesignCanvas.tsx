@@ -5,6 +5,7 @@ import { onPanelsPage, panelsWin } from "../lib/panelsWindow";
 import { fmtLen, fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { fromRear, fromRight, upX, upY } from "../lib/coords";
+import { onOutline, stretch, tabLayer, tabsOf, withTabs } from "../lib/holdTabs";
 import { rotaryArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, DEFAULT_ANCHOR, keepsShape, loadSizeLock, resizeBy, sideWay, skewBy } from "../lib/anchor";
 import { getPrefs, nudgeDistance, usePrefs } from "../lib/prefs";
@@ -80,6 +81,8 @@ type Drag =
   | { kind: "measure" }
   /** a guideline: number `i` on the page, or a new one from a ruler (null); `at` null: off the work area, so it goes */
   | { kind: "guide"; axis: "x" | "y"; i: number | null; at: number | null; sx: number; sy: number; moved: boolean }
+  /** a holding tab: number `i` of a shape's `at`, as they were when it was grabbed */
+  | { kind: "tab"; id: string; at: Pt[]; i: number; before: Doc; sx: number; sy: number; moved: boolean }
   /** with a plugin's tool */
   | { kind: "plugin"; tool: Tool; from: Pt; to: Pt; shift: boolean }
   | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean; begun?: boolean; cove?: boolean; all?: boolean }
@@ -1108,6 +1111,34 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
+    // the holding tabs tool: every tab there is (a ring: put there by the layer), and where a click would put one
+    if (tool === "tabs") {
+      ctx.save();
+      const gap = (it: VectorItem, q: Pt, size: number, own: boolean, ghost = false) => {
+        const n = onOutline(it, q);
+        if (!n) return;
+        ctx.globalAlpha = ghost ? 0.55 : 1;
+        ctx.lineCap = "butt"; ctx.strokeStyle = col("--bed"); ctx.lineWidth = 4;
+        ctx.beginPath();
+        stretch(n.path.pts, n.s, size).forEach((z, i) => { const v = toPx(z); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        ctx.stroke();
+        const v = toPx(n.at);
+        ctx.beginPath(); ctx.arc(v.x, v.y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = own ? col("--accent") : col("--bed"); ctx.fill();
+        ctx.strokeStyle = own ? col("--canvas-ink") : col("--accent"); ctx.lineWidth = own ? 1 : 2; ctx.stroke();
+      };
+      for (const it of doc.items) {
+        if (it.kind !== "vector" || !shown(it, doc)) continue;
+        const { at, own, size } = tabsOf(doc, it);
+        at.forEach((q) => gap(it, q, size, own));
+      }
+      if (cursor && !drag.current && !tabUnder(cursor)) {
+        const to = tabSpot(cursor);
+        if (to && "it" in to) gap(to.it, to.at, tabLayer(doc, to.it)!.layer.tabSize, true, true);
+      }
+      ctx.restore();
+    }
+
     // the eraser: what it has passed over since the last look at the result is blanked, and a ring shows its size
     if (swipes.length || (tool === "eraser" && cursor)) {
       ctx.save();
@@ -1470,6 +1501,28 @@ export function DesignCanvas() {
     return { it, piece: { pi, from: seg, to: seg + 1 } };
   };
 
+  /** The holding tab under the mouse, with its shape's (the automatic ones become its own once one is changed). */
+  const tabUnder = (p: Pt): { id: string; at: Pt[]; i: number } | null => {
+    let best: { id: string; at: Pt[]; i: number } | null = null, near = 9 / view.scale;
+    for (const it of doc.items) {
+      if (it.kind !== "vector" || !pickable(it, doc)) continue;
+      const { at } = tabsOf(doc, it);
+      at.forEach((q, i) => { const n = onOutline(it, q), d = n ? Math.hypot(n.at.x - p.x, n.at.y - p.y) : Infinity; if (d < near) { near = d; best = { id: it.id, at, i }; } });
+    }
+    return best;
+  };
+
+  /** Where a click would put a holding tab, or why it can't have one; null: no line there. */
+  const tabSpot = (p: Pt): { it: VectorItem; at: Pt } | { why: string } | null => {
+    const it = pickAt(p, (i) => i.kind === "vector") as VectorItem | null;
+    if (!it) return null;
+    const l = tabLayer(doc, it)?.layer, n = onOutline(it, p);
+    if (!l) return { why: t("Holding tabs are for Line and Cut layers.") };
+    if (l.perforate) return { why: t("This layer is perforated. Turn Perforate off to use holding tabs.") };
+    if (!n || n.d > PICK_PX / view.scale) return n ? null : { why: t("Holding tabs need a closed shape.") };
+    return { it, at: n.at };
+  };
+
   /** Right-click while editing nodes: the node or line under the mouse is selected and gets the menu. Another shape
    *  becomes the one being edited. False: nothing here to edit. */
   const nodeMenuAt = (p: Pt): boolean => {
@@ -1587,6 +1640,16 @@ export function DesignCanvas() {
       const c = tangentAt(p, 8 / view.scale);
       if (c) addTangentCircle(c, e.shiftKey);
       force((n) => n + 1);
+      return;
+    }
+    if (tool === "tabs") {
+      const on = tabUnder(p);
+      if (on) { drag.current = { kind: "tab", ...on, before: doc, sx: e.clientX, sy: e.clientY, moved: false }; return; }
+      const line = tabSpot(p);
+      if (line === null) return;
+      if ("why" in line) return toastMsg(line.why, "error");
+      const had = tabsOf(doc, line.it).at;
+      commit(withTabs(doc, line.it.id, [...had, line.at]));
       return;
     }
     if (tool === "size") { pickSize(p, 7 / view.scale, e.shiftKey || e.metaKey || e.ctrlKey); return; }
@@ -1763,6 +1826,13 @@ export function DesignCanvas() {
     }
     if (!d && tool === "size") hoverSize(p, 7 / view.scale);
     if (!d) return;
+    if (d.kind === "tab") {
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
+      d.moved = true;
+      const it = d.before.items.find((i) => i.id === d.id) as VectorItem, n = onOutline(it, p);
+      if (n) preview(withTabs(d.before, d.id, d.at.map((q, i) => (i === d.i ? n.at : q))));
+      return;
+    }
     if (d.kind === "guide") {
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
       d.moved = true;
@@ -1896,6 +1966,11 @@ export function DesignCanvas() {
     }
     if (d.kind === "move" && !d.moved && d.pick) selectItems(d.pick);
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
+    if (d.kind === "tab") {
+      if (d.moved) pushHistory(d.before);
+      else commit(withTabs(d.before, d.id, d.at.filter((_, i) => i !== d.i))); // a click takes it away
+      force((n) => n + 1);
+    }
     if (d.kind === "guide") {
       const now = getState().doc, next = d.moved ? placeGuide(now, d.axis, d.i, d.at) : now;
       if (next !== now) commit(next);
@@ -2110,13 +2185,14 @@ export function DesignCanvas() {
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         // a size on the design goes first; while the parameters are open the shapes are never deleted
-        if (deleteSize() || getState().tool === "size") return;
+        if (deleteSize() || getState().tool === "size" || getState().tool === "tabs") return;
         if (nodeMode) { if (getState().nodeSel.length) deleteNodes(); }
         else deleteSelection();
       }
       if (e.key === "Escape") {
         if (clearSizes()) return;
-        if (getState().tool === "size") { setState({ tool: "select" }); return; }
+        if (drag.current?.kind === "tab") { cancelDragRaf(); preview(drag.current.before); drag.current = null; setCanvasInteracting(false); force((n) => n + 1); return; }
+        if (getState().tool === "size" || getState().tool === "tabs") { setState({ tool: "select" }); return; }
         // Esc finishes a path being drawn and keeps it (as in most drawing apps; the user, 2026-12-08); Undo takes it away
         if (polyline.current.length) { finishLine(false); return; }
         if (drag.current?.kind === "ink") { onUp(); return; }
@@ -2204,7 +2280,7 @@ export function DesignCanvas() {
           if (tool === "line") return finishLine(false);
           if (tool === "pen") return finishPen(false);
           const p = toMm(e);
-          if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut" || tool === "size") return;
+          if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut" || tool === "size" || tool === "tabs") return;
           if (tool === "node") {
             if (nodeAt(p)) return;
             const sg = segmentAt(p);
@@ -2257,6 +2333,7 @@ export function DesignCanvas() {
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
+        {tool === "tabs" && <span> · {t("click a cut to add a holding tab · drag a tab to move it · click it to remove it · Esc to finish")}</span>}
         {tool === "nodeCut" && <span> · {t("click a line to cut it out from one crossing to the next · Alt = from node to node · Esc to finish")}</span>}
         {nodeTool && tool !== "node" && tool !== "nodeCut" && !editItem && <span> · {t("click a shape to show its nodes")}</span>}
         {tool === "nodeAdd" && editItem && <span> · {t("click a line to add a node · drag nodes to move them · Esc to finish")}</span>}

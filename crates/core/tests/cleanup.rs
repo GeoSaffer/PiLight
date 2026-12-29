@@ -46,7 +46,7 @@ fn join_keeps_curves() {
         out: out.map(|(a, b)| Pt::new(a, b)),
         smooth: true,
     };
-    let half = |nodes: Vec<CurveNode>| Path { pts: nodes.iter().map(|n| Pt::new(n.x, n.y)).collect(), closed: false, nodes: Some(nodes) };
+    let half = |nodes: Vec<CurveNode>| Path { pts: nodes.iter().map(|n| Pt::new(n.x, n.y)).collect(), closed: false, nodes: Some(nodes), own_tabs: None };
     let top = half(vec![n(10.0, 0.0, None, Some((10.0, -k))), n(0.0, -10.0, Some((k, -10.0)), Some((-k, -10.0))), n(-10.0, 0.0, Some((-10.0, -k)), None)]);
     let bottom = half(vec![n(-10.0, 0.0, None, Some((-10.0, k))), n(0.0, 10.0, Some((-k, 10.0)), Some((k, 10.0))), n(10.0, 0.0, Some((10.0, k)), None)]);
     let (out, _) = join(&[top, bottom], 0.01);

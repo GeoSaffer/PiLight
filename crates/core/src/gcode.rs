@@ -109,6 +109,27 @@ impl RotaryMap {
 /// move that goes nowhere (PiLight#259); what follows starts from where the head is, so nothing shifts.
 const NO_MOVE: f64 = 0.005;
 
+/// mm: where cuts go is rounded to this, as no laser places a cut finer (the user, 2026-12-29). Not for engraving: at a
+/// line interval of 0.085 mm the lines would come out unevenly spaced.
+const CUT_STEP: f64 = 0.01;
+
+/// An arc's end and center for a start and end that were rounded: both have to be as far from the center, or GRBL refuses
+/// the arc (error 33). The center moves by a hair to make it so; where it would take more (nearly a full circle, whose
+/// ends almost meet), the end is put on the circle instead.
+fn even_arc(from: [f64; 2], end: [f64; 2], c: [f64; 2]) -> ([f64; 2], [f64; 2]) {
+    let (dx, dy) = (end[0] - from[0], end[1] - from[1]);
+    let len = dx.hypot(dy);
+    if len > 0.0 {
+        let off = ((c[0] - (from[0] + end[0]) / 2.0) * dx + (c[1] - (from[1] + end[1]) / 2.0) * dy) / len;
+        if off.abs() <= CUT_STEP {
+            return (end, [c[0] - off * dx / len, c[1] - off * dy / len]);
+        }
+    }
+    let r = (from[0] - c[0]).hypot(from[1] - c[1]);
+    let d = (end[0] - c[0]).hypot(end[1] - c[1]).max(1e-9);
+    ([c[0] + (end[0] - c[0]) * r / d, c[1] + (end[1] - c[1]) * r / d], c)
+}
+
 pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usize) -> String {
     // a torch is never left to S0 between cuts, whatever the board
     if crate::plasma::is_plasma(m) {
@@ -263,11 +284,14 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             }
             continue;
         }
+        let cuts = l.mode == LayerMode::Line;
+        let rounded = |p: [f64; 2]| if cuts { p.map(|v| (v / CUT_STEP).round() * CUT_STEP) } else { p };
         let mut i = 0;
         while i < moves.len() {
             let mv = moves[i];
             if mv.rapid {
                 let (x, y) = m.to_machine(mv.x, mv.y);
+                let [x, y] = rounded([x, y]);
                 if last_g != 0 {
                     out.push_str("G0");
                     last_g = 0;
@@ -294,7 +318,8 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             for q in &moves[i..j] {
                 let (x, y) = m.to_machine(q.x, q.y);
                 let last = pts[pts.len() - 1];
-                if (x - last[0]).hypot(y - last[1]) >= NO_MOVE {
+                let (a, b) = (rounded([x, y]), rounded(last));
+                if (a[0] - b[0]).hypot(a[1] - b[1]) >= NO_MOVE {
                     pts.push([x, y]);
                 }
             }
@@ -308,6 +333,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             for seg in segs {
                 let end = match seg {
                     arcs::Seg::Line(e) => {
+                        let e = rounded(e);
                         if last_g != 1 {
                             out.push_str("G1");
                             last_g = 1;
@@ -316,6 +342,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
                         e
                     }
                     arcs::Seg::Arc { end, center, ccw } => {
+                        let (end, center) = if cuts { even_arc(cur, rounded(end), center) } else { (end, center) };
                         // arcs always name G2/G3 (I/J are not modal)
                         last_g = if ccw { 3 } else { 2 };
                         let _ = write!(
@@ -800,6 +827,50 @@ mod timing_tests {
             let far = ends.iter().filter(|e| e.0 == 30.0).map(|e| e.1).fold(0.0, f64::max);
             assert!((far - 48.0).abs() < 0.006, "{far}");
         }
+    }
+
+    /// Cuts go to whole hundredths of a mm, on arcs GRBL still takes: both ends as far from the center to 0.005 mm.
+    #[test]
+    fn cuts_are_rounded_and_their_arcs_still_hold() {
+        use crate::plan::{Job, Mv, Section};
+        let mv = |x: f64, y: f64, rapid: bool| Mv { x, y, power: if rapid { 0.0 } else { 0.5 }, feed: 1200.0, rapid };
+        let m = Machine { origin: crate::machine::Origin::RearLeft, arc_fitting: true, ..Default::default() };
+        let send = |moves: Vec<Mv>, mode: LayerMode| {
+            let layer = crate::model::Layer { mode, ..Default::default() };
+            emit_grbl(&Job { sections: vec![Section { layer, moves: moves.into(), depth: 0.0, repeat: 1 }], ..Default::default() }, &m)
+        };
+        let at = |l: &str, k: char| -> Option<f64> { l.split_once(k)?.1.split(|c: char| c.is_ascii_uppercase()).next()?.parse().ok() };
+        let mut arcs = 0;
+        for n in 0..400 {
+            // circles and parts of them, 0.06 to 60 mm wide, at odd places
+            let (r, c) = (0.06 * 1.0175f64.powi(n), (50.0 + n as f64 * 0.0137, 60.0 + n as f64 * 0.0071));
+            let sweep = if n % 3 == 0 { 1.0 } else { 0.15 + (n % 7) as f64 * 0.12 } * std::f64::consts::TAU;
+            let steps = 24 + n / 4;
+            let p = |i: i32| { let (s, k) = (n as f64 + sweep * i as f64 / steps as f64).sin_cos(); (c.0 + r * k, c.1 + r * s) };
+            let g = send((0..=steps).map(|i| mv(p(i).0, p(i).1, i == 0)).collect(), LayerMode::Line);
+            let mut cur = (0.0, 0.0);
+            for l in g.lines().filter(|l| !l.starts_with(';')) {
+                let (Some(x), Some(y)) = (at(l, 'X'), at(l, 'Y')) else { continue };
+                if let (Some(i), Some(j)) = (at(l, 'I'), at(l, 'J')) {
+                    let o = (cur.0 + i, cur.1 + j);
+                    let (a, b) = (i.hypot(j), (x - o.0).hypot(y - o.1));
+                    assert!((a - b).abs() < 0.005, "r {r}: {a} and {b}\n{g}");
+                    assert!((a - r).abs() < 0.05 + r * 0.02, "r {r} sent as {a}\n{g}");
+                    arcs += 1;
+                } else if cur != (0.0, 0.0) {
+                    let whole = |v: f64| (v * 100.0 - (v * 100.0).round()).abs() < 1e-6;
+                    assert!(whole(x) && whole(y), "{l}");
+                }
+                cur = (x, y);
+            }
+            // it ends where it was drawn
+            let q = m.to_machine(p(steps).0, p(steps).1);
+            assert!((cur.0 - q.0).hypot(cur.1 - q.1) < 0.012, "{cur:?} {q:?}");
+        }
+        assert!(arcs > 400, "{arcs}");
+        // engraving keeps its line interval
+        let lines = |mode| send((1..4).flat_map(|i| [mv(10.0, 20.0 + i as f64 * 0.085, true), mv(30.0, 20.0 + i as f64 * 0.085, false)]).collect(), mode);
+        assert!(lines(LayerMode::Fill).contains("20.255") && !lines(LayerMode::Line).contains("20.255"));
     }
 
     fn timed(pts: &[(f64, f64)], speed: f64, m: &Machine) -> f64 {

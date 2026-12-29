@@ -139,7 +139,7 @@ fn area(ps: &[Path]) -> f64 {
 
 /// A layer's lines moved by its kerf offset to the waste side, and what couldn't be done for the user to know.
 pub fn compensate(paths: &[Path], layer: &Layer) -> (Vec<Path>, Vec<String>) {
-    let (cuts, notes) = cuts(paths, &layer.name, layer.kerf_offset, Side::Auto, false);
+    let (cuts, notes) = cuts(paths, &layer.name, layer.kerf_offset, Side::Auto, false, layer.tabs);
     (cuts.into_iter().map(|c| c.path).collect(), notes)
 }
 
@@ -160,7 +160,7 @@ pub fn for_plasma(paths: &[Path], layer: &Layer) -> (Vec<Cut>, Vec<String>) {
         once.push(p);
     }
     let s = &layer.plasma.unwrap_or_default();
-    let (mut cuts, mut notes) = cuts(&once, &layer.name, if s.side == Side::On { 0.0 } else { s.kerf / 2.0 }, s.side, true);
+    let (mut cuts, mut notes) = cuts(&once, &layer.name, if s.side == Side::On { 0.0 } else { s.kerf / 2.0 }, s.side, true, false);
     for c in cuts.iter_mut().filter(|c| c.path.closed) {
         // in the design's coordinates (Y down) a positive area goes round clockwise as seen from above
         if (signed(&c.path.pts) > 0.0) == (c.scrap_inside != s.reverse) {
@@ -178,7 +178,7 @@ fn signed(p: &[Pt]) -> f64 {
     (0..p.len()).map(|i| { let (q, r) = (p[i], p[(i + 1) % p.len()]); q.x * r.y - r.x * q.y }).sum::<f64>() / 2.0
 }
 
-fn cuts(paths: &[Path], name: &str, d: f64, side: Side, round: bool) -> (Vec<Cut>, Vec<String>) {
+fn cuts(paths: &[Path], name: &str, d: f64, side: Side, round: bool, tabs: bool) -> (Vec<Cut>, Vec<String>) {
     let paths: Vec<Path> = paths.iter().cloned().map(closed).collect();
     let nesting = Nesting::of(&paths);
     let mut out = Vec::new();
@@ -202,7 +202,16 @@ fn cuts(paths: &[Path], name: &str, d: f64, side: Side, round: bool) -> (Vec<Cut
             continue;
         }
         let by = if hole { -d } else { d };
-        let moved = moved(&p, by, round);
+        let mut moved = moved(&p, by, round);
+        // automatic holding tabs are counted from an outline's first point: it stays the same one
+        if tabs && !p.pts.is_empty() {
+            for m in moved.iter_mut() {
+                let near = |i: &usize| m.pts[*i].dist(p.pts[0]);
+                let k = (0..m.pts.len()).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap_or(0);
+                m.pts.rotate_left(k);
+            }
+        }
+        moved.iter_mut().for_each(|m| m.own_tabs = p.own_tabs.clone());
         if moved.is_empty() {
             lost += 1;
             out.push(Cut { path: p, scrap_inside: hole, inside });

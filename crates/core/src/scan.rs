@@ -183,7 +183,7 @@ impl PictureScan {
                 .iter()
                 .map(|p| {
                     let r = p.resolved(CURVE_TOL);
-                    Path { pts: r.pts.iter().map(|q| turned(*q, c, -angle)).collect(), closed: r.closed, nodes: None }
+                    Path { pts: r.pts.iter().map(|q| turned(*q, c, -angle)).collect(), closed: r.closed, nodes: None, own_tabs: None }
                 })
                 .collect();
             (ImageItem { rotation: im.rotation - angle, mask, ..im.clone() }, Some((c, angle)))

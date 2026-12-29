@@ -222,7 +222,7 @@ fn curve(raw: &[Pt], tol: f64, hard: bool, map: &impl Fn(f64, f64) -> Pt) -> Opt
     let (a, b) = (map(0.0, 0.0), map(1.0, 0.0));
     let pts = crate::model::flatten_nodes(&nodes, true, (a.dist(b) * tol * 0.5).min(0.02));
     let curved = nodes.iter().any(|q| q.cin.is_some() || q.out.is_some());
-    (pts.len() > 2).then_some(Path { pts, closed: true, nodes: curved.then_some(nodes) })
+    (pts.len() > 2).then_some(Path { pts, closed: true, nodes: curved.then_some(nodes), own_tabs: None })
 }
 
 /// The same points with their unevenness taken out, without shrinking what they go round (Taubin). Ends stay unless `ring`.

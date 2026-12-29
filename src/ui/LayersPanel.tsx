@@ -9,6 +9,7 @@ import { MenuIcon } from "./MenuIcon";
 import type { Dither, Layer, SubLayer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
 import { fmtLen, fmtSpeed } from "../lib/units";
+import { automatic, byHand } from "../lib/holdTabs";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { capsFor } from "../lib/caps";
 import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
@@ -86,6 +87,11 @@ export function LayersPanel() {
   // the layer or sub-layer being edited (a sub-layer as a layer, keyed "<layer>~<sub>": src/lib/subLayers.ts)
   const layer = findLayer(layers, active) ?? layers[0];
   const isSub = !!layer && isSubKey(layer.id);
+  // automatic holding tabs: every shape gets some, so none has a lead-in or an overcut (0 per shape: only those placed by hand)
+  const tabbed = !!layer?.tabs && layer.tabCount > 0;
+  const tool = useStore((s) => s.tool);
+  const doc = useStore((s) => s.doc);
+  const placed = useMemo(() => (layer?.tabs ? byHand(doc, splitKey(layer.id)[0]) : 0), [doc, layer?.tabs, layer?.id]);
   // a torch cuts a Line layer just as it cuts a Cut one, so a plasma cutter shows it as Cut (no Line in its list)
   const shownMode: ModeChoice | undefined = layer && (plasma && modeChoice(layer) === "line" ? "cut" : modeChoice(layer));
   // keep the selected tube tab pointing at an active tube when switching layers
@@ -723,9 +729,9 @@ export function LayersPanel() {
           {layer.mode === "line" && (
             <>
               {/* how far out closed cuts run, and how each starts and ends, on one row */}
-              {(layer.cut || (!layer.perforate && !layer.tabs)) && (
-                <div className={!layer.cut ? "grid2" : layer.perforate || layer.tabs ? undefined : "grid-cut"}>
-                  {!layer.perforate && !layer.tabs && (
+              {(layer.cut || (!layer.perforate && !tabbed)) && (
+                <div className={!layer.cut ? "grid2" : layer.perforate || tabbed ? undefined : "grid-cut"}>
+                  {!layer.perforate && !tabbed && (
                     <>
                       <Num label={t("Overcut")} unit="mm" pick="layer.overcut" value={layer.overcut} min={0} step={0.5} onChange={(overcut) => up({ overcut })} hint={t("Carry closed cuts past where they started, so the last bit is sure to be through")} />
                       <Num label={t("Lead-in")} unit="mm" pick="layer.leadIn" value={layer.leadIn} min={0} step={0.5} onChange={(leadIn) => up({ leadIn })} hint={t("Start each closed cut this far out in the scrap (outside a part, inside a hole), so the start mark stays off the part. 0 = off")} />
@@ -736,7 +742,7 @@ export function LayersPanel() {
                   )}
                 </div>
               )}
-              {!layer.perforate && !layer.tabs && layer.leadIn > 0 && (
+              {!layer.perforate && !tabbed && layer.leadIn > 0 && (
                 <Toggle label={t("Lead-out too")} value={layer.leadOut} onChange={(leadOut) => up({ leadOut })} hint={t("Leave the cut the same way, into the scrap")} />
               )}
               <Select<"any" | "clockwise" | "anticlockwise">
@@ -759,10 +765,14 @@ export function LayersPanel() {
               {layer.tabs && !layer.perforate && (
                 <>
                   <div className="grid2">
-                    <Num label={t("Tabs per shape")} value={layer.tabCount} min={1} max={50} step={1} onChange={(v) => up({ tabCount: Math.max(1, Math.round(v)) })} />
+                    <Num label={t("Tabs per shape")} value={layer.tabCount} min={0} max={50} step={1} onChange={(v) => up({ tabCount: Math.max(0, Math.round(v)) })} hint={t("Spread evenly round each shape. 0 = only the ones you place by hand")} />
                     <Num label={t("Tab width")} unit="mm" pick="layer.tabSize" value={layer.tabSize} min={0.05} step={0.1} onChange={(tabSize) => up({ tabSize })} />
                   </div>
                   <Toggle label={t("Skip inner shapes")} value={layer.tabsSkipInner} onChange={(tabsSkipInner) => up({ tabsSkipInner })} hint={t("Holes and cut-outs inside a part drop free")} />
+                  <div className="row">
+                    <button className={`btn small ${tool === "tabs" ? "on" : ""}`} title={t("Click a cut on the design to add a tab, drag a tab to move it, click it to remove it")} onClick={() => setState({ tool: tool === "tabs" ? "select" : "tabs" })}>{t("Place by Hand")}</button>
+                    {placed > 0 && <button className="link-btn" title={t("Shapes on this layer have tabs placed by hand. This gives them the layer's automatic ones again")} onClick={() => commit(automatic(getState().doc, splitKey(layer.id)[0]))}>{t("Make automatic ({n})", { n: placed })}</button>}
+                  </div>
                 </>
               )}
             </>

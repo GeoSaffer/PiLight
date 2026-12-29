@@ -112,6 +112,7 @@ const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
   { id: "size", icon: <MenuIcon id="tools.size" size={20} />, label: t("Parameters: drag one onto a side or a circle, or click a side and type its size") },
   { id: "nodeCut", icon: <MenuIcon id="tools.nodeCut" size={20} />, label: t("Scissors: click a line to cut it out, from one crossing to the next") },
+  { id: "tabs", icon: <MenuIcon id="tools.tabs" size={20} />, label: t("Holding tabs: click a cut to leave a small bridge there") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
 
@@ -627,7 +628,7 @@ function ShapesButton() {
 // corner) for the others.
 const SELECT_TOOLS: Tool[] = ["select", "pan"];
 const LINE_TOOLS: Tool[] = ["freehand", "line", "pen"];
-const MEASURE_TOOLS: Tool[] = ["size", "measure", "nodeCut", "eraser"];
+const MEASURE_TOOLS: Tool[] = ["size", "measure", "nodeCut", "tabs", "eraser"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
   const toolKeys = useStore((s) => s.keyMap);

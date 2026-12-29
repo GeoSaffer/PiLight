@@ -211,7 +211,7 @@ pub fn chain(pieces: Vec<Piece>, tol: f64) -> Vec<Piece> {
 pub fn to_path(p: &Piece) -> Path {
     let curved = p.nodes.iter().any(|n| n.cin.is_some() || n.out.is_some());
     let pts = flatten_nodes(&p.nodes, p.closed, 0.02);
-    Path { pts, closed: p.closed, nodes: curved.then(|| p.nodes.clone()) }
+    Path { pts, closed: p.closed, nodes: curved.then(|| p.nodes.clone()), own_tabs: None }
 }
 
 /// Map raw Y-up pieces (already in mm) to design space: flip Y and move the

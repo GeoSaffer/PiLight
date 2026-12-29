@@ -540,6 +540,7 @@ pub fn turned_for_rotary(doc: &Doc, bed_h: f64) -> Doc {
                 })
                 .collect()
         }),
+        own_tabs: p.own_tabs.as_ref().map(|t| t.iter().map(|&q| f(q)).collect()),
     };
     let image = |im: &ImageItem| {
         let c = f(Pt::new(im.x + im.w / 2.0, im.y + im.h / 2.0));
@@ -635,7 +636,7 @@ impl WorkArea {
     fn outline(&self, b: &BBox, inset: f64) -> Path {
         let side = |(a, z): (f64, f64), lo: f64, hi: f64| if a.is_finite() { (a + inset, z - inset) } else { (lo - 1.0, hi + 1.0) };
         let ((x0, x1), (y0, y1)) = (side(self.x, b.min_x, b.max_x), side(self.y, b.min_y, b.max_y));
-        Path { pts: vec![Pt::new(x0, y0), Pt::new(x1, y0), Pt::new(x1, y1), Pt::new(x0, y1)], closed: true, nodes: None }
+        Path { pts: vec![Pt::new(x0, y0), Pt::new(x1, y0), Pt::new(x1, y1), Pt::new(x0, y1)], closed: true, nodes: None, own_tabs: None }
     }
 
     /// The filled shapes inside the work area, and whether anything was left out.
@@ -770,7 +771,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
             let n = p.pts.len();
             let a: f64 = (0..n).map(|i| { let (q, r) = (p.pts[i], p.pts[(i + 1) % n]); q.x * r.y - r.x * q.y }).sum();
             if a * want < 0.0 {
-                Path { pts: p.pts.iter().rev().copied().collect(), closed: true, nodes: None }
+                Path { pts: p.pts.iter().take(1).chain(p.pts.iter().skip(1).rev()).copied().collect(), closed: true, nodes: None, own_tabs: p.own_tabs.clone() }
             } else {
                 p.clone()
             }
@@ -858,7 +859,11 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
         };
         // overcut: carry a closed cut on past its start so the loop is sure to be through
         let perforate = layer.perforate && layer.perf_cut > 0.0 && layer.perf_skip > 0.0;
-        let lead = p.closed && layer.lead_in > 0.0 && !layer.tabs && !perforate && seq.len() >= 3;
+        // holding tabs: where they were placed by hand, else the layer's automatic ones. Without any of those (0 per shape)
+        // a shape with none of its own is cut like one on a layer without tabs
+        let own: &[Pt] = if layer.tabs { p.own_tabs.as_deref().unwrap_or_default() } else { &[] };
+        let tabbed = layer.tabs && (layer.tab_count > 0 || !own.is_empty());
+        let lead = p.closed && layer.lead_in > 0.0 && !tabbed && !perforate && seq.len() >= 3;
         // the waste side here: outside an outer outline, inside a hole
         let waste_dir = |at: Pt, tangent: (f64, f64)| -> (f64, f64) {
             let l = tangent.0.hypot(tangent.1).max(1e-12);
@@ -875,7 +880,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
             let w = waste_dir(p0, (ti.0 / li + to.0 / lo, ti.1 / li + to.1 / lo));
             Pt::new(p0.x + w.0 * layer.lead_in, p0.y + w.1 * layer.lead_in)
         });
-        if p.closed && layer.overcut > 0.0 && !layer.tabs && !perforate {
+        if p.closed && layer.overcut > 0.0 && !tabbed && !perforate {
             seq = with_overcut(seq, layer.overcut);
         }
         if let Some(from) = lead_from {
@@ -890,10 +895,12 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
             }
             seq.insert(0, from);
         }
-        // holding tabs: split the loop into burning and laser-off runs
-        let want_tabs = layer.tabs && p.closed && layer.tab_count > 0 && layer.tab_size > 0.0 && !(inner && layer.tabs_skip_inner);
+        // tabs split the loop into burning and laser-off runs
+        let want_tabs = layer.tabs && p.closed && p.own_tabs.is_none() && layer.tab_count > 0 && layer.tab_size > 0.0 && !(inner && layer.tabs_skip_inner);
         let runs: Vec<(bool, Vec<Pt>)> = if perforate {
             dash_runs(&seq, layer.perf_cut, layer.perf_skip)
+        } else if p.closed && !own.is_empty() && layer.tab_size > 0.0 {
+            tabs_at(&seq, own.iter().map(|&t| Path::along(&seq, t).0), layer.tab_size)
         } else if want_tabs {
             // place tabs from the shape's own first point so they don't move with the start point
             let off: f64 = p.pts[..=k].windows(2).map(|w| w[0].dist(w[1])).sum();
@@ -1006,11 +1013,19 @@ pub fn tab_runs(seq: &[Pt], off: f64, count: usize, size: f64) -> Vec<(bool, Vec
     if len <= 0.0 || count == 0 || size * count as f64 * 2.0 >= len {
         return vec![(true, seq.to_vec())];
     }
-    // gap intervals in seq's arc length, split where they wrap past the end
     let step = len / count as f64;
+    tabs_at(seq, (0..count).map(|i| ((i as f64 + 0.5) * step - off).rem_euclid(len)), size)
+}
+
+/// The same with the gaps' middles at `at` mm along `seq`.
+fn tabs_at(seq: &[Pt], at: impl Iterator<Item = f64>, size: f64) -> Vec<(bool, Vec<Pt>)> {
+    let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    if size >= len {
+        return vec![(true, seq.to_vec())];
+    }
+    // gap intervals in seq's arc length, split where they wrap past the end
     let mut gaps: Vec<(f64, f64)> = Vec::new();
-    for i in 0..count {
-        let c = ((i as f64 + 0.5) * step - off).rem_euclid(len);
+    for c in at {
         let (a, z) = (c - size / 2.0, c + size / 2.0);
         if a < 0.0 {
             gaps.push((a + len, len));

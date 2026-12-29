@@ -15,7 +15,7 @@ fn circle(x: f64, y: f64, r: f64) -> Path {
     let k = r * 0.5522847498;
     let n = |x: f64, y: f64, dx: f64, dy: f64| CurveNode { x, y, cin: Some(Pt::new(x - dx, y - dy)), out: Some(Pt::new(x + dx, y + dy)), smooth: true };
     let nodes = vec![n(x + r, y, 0.0, k), n(x, y + r, -k, 0.0), n(x - r, y, 0.0, -k), n(x, y - r, k, 0.0)];
-    Path { pts: flatten_nodes(&nodes, true, 0.02), closed: true, nodes: Some(nodes) }
+    Path { pts: flatten_nodes(&nodes, true, 0.02), closed: true, nodes: Some(nodes), own_tabs: None }
 }
 fn one(paths: Vec<Path>, filled: bool, l: &[Pt], w: f64) -> Option<Vec<Path>> {
     split(paths, filled, l, w).map(|e| e.rest.into_iter().chain(e.pieces.into_iter().flatten()).collect())

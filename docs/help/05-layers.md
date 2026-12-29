@@ -275,11 +275,26 @@ way it was drawn), **Clockwise ↻** or **Counterclockwise ↺**.
 **Holding tabs** leaves small uncut bridges so parts stay in the sheet until you snap them out. It isn't offered
 while **Perforate** is on.
 
-- **Tabs per shape**: how many bridges on each closed shape. Starts at 4.
+- **Tabs per shape**: how many bridges on each closed shape, spread evenly round it. Starts at 4. With 0, only the tabs
+  you place by hand are left.
 - **Tab width** (mm): how long each bridge is along the cut. Starts at 0.5 mm. Make it wider for thick or heavy
   parts.
 - **Skip inner shapes**: no tabs on shapes inside other shapes, so holes and cut-outs inside a part drop free. On by
   default.
+
+**Place by Hand** picks the {{tools.tabs}} **Holding tabs** tool, which is also in the flyout of the {{tools.size}}
+Parameters button. It shows every tab on the design: a ring is one PiLight spread out, a filled dot is one you placed.
+
+- **Click a cut** to add a tab there. Any closed shape on a Line or Cut layer can have them, holes too.
+- **Drag a tab** along the outline to move it.
+- **Click a tab** to remove it.
+
+**Esc** finishes. A shape you change this way keeps its tabs where they are, also when you move, turn or resize it. Its
+automatic ones become yours to move, and **Tabs per shape** and **Skip inner shapes** no longer count for it. **Make
+automatic** gives every shape on the layer its automatic tabs back. If the layer's **Holding tabs** was off, the first
+tab you place turns it on with 0 tabs per shape, so the other shapes stay as they were.
+
+Shapes without tabs keep their **Lead-in** and **Overcut** when **Tabs per shape** is 0. Shapes with tabs have neither.
 
 ### Wobble (galvo lasers)
 

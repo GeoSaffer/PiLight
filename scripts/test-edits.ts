@@ -2118,6 +2118,32 @@ function check(ok: unknown, what: string) {
     check(!im().mask && !im().maskBy && ids().length === 2, "Remove Mask");
   }
 
+  // ---- holding tabs placed by hand (PiLight#166)
+  {
+    const H = await import("../src/lib/holdTabs"), G = await import("../src/lib/geom"), L = S.makeLayer(0, { name: "Cut", mode: "line" });
+    const sq = (id: string, x: number, w: number, layerId = L.id) => ({ kind: "vector", id, name: id, layerId, paths: [{ closed: true, pts: [{ x, y: x }, { x: x + w, y: x }, { x: x + w, y: x + w }, { x, y: x + w }] }] }) as any;
+    const doc = (l: any, ...items: any[]) => ({ ...getState().doc, layers: [{ ...L, ...l }], items });
+    const near = (a: { x: number; y: number }, x: number, y: number) => Math.hypot(a.x - x, a.y - y) < 1e-6;
+    let d = doc({ tabs: true, tabCount: 4, tabSize: 1, tabsSkipInner: true }, sq("o", 10, 40), sq("i", 20, 10));
+    const auto = H.tabsOf(d, d.items[0]);
+    check(!auto.own && auto.at.length === 4 && near(auto.at[0], 30, 10) && near(auto.at[2], 30, 50), "the automatic ones, as the engine spreads them");
+    check(!H.tabsOf(d, d.items[1]).at.length, "none on a hole");
+    d = H.withTabs(d, "o", [...auto.at.slice(1), { x: 12, y: 10 }]);
+    check(H.tabsOf(d, d.items[0]).own && d.layers[0].tabCount === 4 && H.byHand(d, L.id) === 1, "changed by hand, they're its own");
+    check(!H.byHand(H.automatic(d, L.id), L.id), "and back");
+    const off = H.withTabs(doc({ tabs: false }, sq("o", 10, 40), sq("p", 90, 20)), "o", [{ x: 30, y: 10 }]);
+    check(off.layers[0].tabs && off.layers[0].tabCount === 0 && !H.tabsOf(off, off.items[1]).at.length, "the first one switches the layer's on, for that shape only");
+    const it = off.items[0] as any;
+    check(near((G.translate(it, 5, 6) as any).tabs[0], 35, 16) && near((G.rotateAbout(it, 30, 30, 90) as any).tabs[0], 50, 30) && near((G.scaleAbout(it, 10, 10, 2, 1) as any).tabs[0], 50, 10), "they move, turn and scale with the shape");
+    const o = H.onOutline(it, { x: 55, y: 22 })!;
+    check(near(o.at, 50, 22) && Math.abs(o.s - 52) < 1e-9, "the nearest place on the outline");
+    const c = H.stretch(it.paths[0].pts, 0, 4);
+    check(near(c[0], 10, 12) && near(c[c.length - 1], 12, 10), "a tab at the first corner goes round it");
+    const fill = { ...L, mode: "fill" as const, tabs: false, subs: [{ ...S.makeLayer(1, { mode: "line" }), id: "s1" } as any] };
+    const sub = H.withTabs({ ...off, layers: [fill], items: [sq("o", 10, 40)] } as any, "o", [{ x: 30, y: 10 }]);
+    check(!sub.layers[0].tabs && !!sub.layers[0].subs![0].tabs, "on a Fill layer they're its Line sub-layer's");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

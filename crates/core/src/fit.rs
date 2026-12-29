@@ -448,7 +448,7 @@ pub fn fit_paths(paths: &[Path], o: FitOptions) -> Vec<Path> {
                 Some((nodes, closed)) => {
                     let curved = nodes.iter().any(|n| n.cin.is_some() || n.out.is_some());
                     let pts = flatten_nodes(&nodes, closed, (o.tolerance * 0.5).min(0.02));
-                    Path { pts, closed, nodes: curved.then_some(nodes) }
+                    Path { pts, closed, nodes: curved.then_some(nodes), own_tabs: None }
                 }
                 None => p.clone(),
             }

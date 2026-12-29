@@ -469,7 +469,7 @@ mod tests {
             c(-10.0, 0.0, -10.0, k, -10.0, -k),
             c(0.0, -10.0, -k, -10.0, k, -10.0),
         ];
-        let p = Path { pts: vec![], closed: true, nodes: Some(nodes) }.resolved(0.01);
+        let p = Path { pts: vec![], closed: true, nodes: Some(nodes), own_tabs: None }.resolved(0.01);
         let len = geom::path_length(&p);
         assert!((len - 2.0 * std::f64::consts::PI * 10.0).abs() < 0.05, "{len}");
         assert!(p.pts.iter().all(|q| ((q.x * q.x + q.y * q.y).sqrt() - 10.0).abs() < 0.03));
@@ -494,7 +494,7 @@ mod tests {
             id: "1".into(),
             layer_id: "a".into(),
             name: "c".into(),
-            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes) }],
+            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes), own_tabs: None }],
         }));
         let mut m = machine::presets().remove(0);
         let with = generate(&doc, &m, &ImageStore::new()).unwrap();
@@ -528,7 +528,7 @@ mod tests {
         ];
         doc.items.push(Item::Vector(VectorItem {
             id: "1".into(), layer_id: "a".into(), name: "c".into(),
-            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes) }],
+            paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes), own_tabs: None }],
         }));
         let m = machine::presets().remove(0);
         let out = generate(&doc, &m, &ImageStore::new()).unwrap();
