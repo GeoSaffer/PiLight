@@ -9,7 +9,7 @@ import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shape
 import { anchorPoint } from "../anchor";
 import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectItems, selectedItems, setState, toast, updateItems } from "../store";
 import { isPathText } from "../pathText";
-import { takeTextOffPath } from "./text";
+import { lastTextLook, takeTextOffPath, textToPaths } from "./text";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { freeLayerColor, normColor } from "../layerColors";
@@ -37,6 +37,8 @@ export function duplicateSelection() {
 }
 
 let clipboard: Item[] = [];
+/** Snapshot at original copy/cut coordinates for Paste in Place (Ctrl+Shift+V). */
+let clipOrigin: Item[] = [];
 /** The layers what's in the clipboard was on */
 let clipLayers: Layer[] = [];
 
@@ -54,18 +56,40 @@ export function moveSelectionToLayer(layerId: string) {
   commit({ ...st.doc, items: st.doc.items.map((it) => (ids.has(it.id) ? { ...it, layerId } : it)) }, { activeLayerId: layerId });
 }
 export function copySelection() {
-  clipboard = selectedItems().map((i) => structuredClone(takeOut(i)));
+  const picked = selectedItems();
+  if (!picked.length) return;
+  clipboard = picked.map((i) => structuredClone(takeOut(i)));
+  clipOrigin = clipboard.map((i) => structuredClone(i));
   const on = new Set(clipboard.map((i) => i.layerId));
   clipLayers = getState().doc.layers.filter((l) => on.has(l.id));
   lastPaste = null;
   if (clipboard.length) api.clipboardMark().catch(() => {});
 }
-/** Paste: what another app copied since (Illustrator, Inkscape…; PiLight#257), else what was copied here. */
-export async function paste(at: Pt | null = pointer()) {
+/** Paste: what another app copied since (Illustrator, Inkscape, images, or plain text; PiLight#257), else what was copied here. */
+export async function paste(at: Pt | null = pointer(), e?: ClipboardEvent) {
+  // Read DOM clipboard text synchronously before any `await` (WebKitGTK clears ClipboardEvent.clipboardData after yielding)
+  const plainFromEvent = e?.clipboardData?.getData("text/plain")?.replace(/\r\n/g, "\n").trim() ?? "";
   const art = await api.clipboardArt().catch(() => []);
-  if (art.length && (await pasteArt(art, at))) return;
-  if (clipboard.length) pasteClipboard(at);
-  else toast(t("There's no drawing or picture to paste. Copy one first, here or in another app."));
+  const graphics = art.filter((a) => a.kind !== "txt");
+  const txtEntry = art.find((a) => a.kind === "txt");
+  if (graphics.length && (await pasteArt(graphics, at))) return;
+  if (txtEntry) {
+    try {
+      const text = (await api.readText(txtEntry.path)).replace(/\r\n/g, "\n").trim();
+      if (text) {
+        await pasteExternalText(text, at);
+        return;
+      }
+    } finally {
+      api.clipboardDone().catch(() => {});
+    }
+  }
+  if (clipboard.length) { pasteClipboard(at); return; }
+  if (plainFromEvent) {
+    await pasteExternalText(plainFromEvent, at);
+    return;
+  }
+  toast(t("There's no drawing, picture or text to paste. Copy something first, here or in another app."));
 }
 /** The copied layers in the design being pasted into, another tab's or page's (PiLight#225): the same one, else one of its
  *  color and type, which keeps its own settings there, else it comes along with its settings. */
@@ -113,6 +137,26 @@ export function pasteClipboard(at: Pt | null = pointer()) {
   lastPaste = at && b ? { at, n, id: items[0].id } : null;
   clipboard = items.map((i) => structuredClone(i));
   clipLayers = layers.filter((l) => items.some((i) => i.layerId === l.id));
+  addItems(items, layers);
+}
+
+async function pasteExternalText(content: string, at: Pt | null) {
+  const spec = { content, ...lastTextLook() };
+  const paths = await textToPaths(spec, 0, 0);
+  if (!paths.length) return toast(tr("Couldn't draw the pasted text."), "error");
+  const bed = workArea(getState().machine);
+  const target = at ?? { x: bed.w / 2, y: bed.h / 2 };
+  const raw: VectorItem = { kind: "vector", id: newId(), layerId: layerFor("fill"), name: `Text “${content.slice(0, 16)}”`, paths, text: spec };
+  const b = unionBox([raw]);
+  const placed = b ? translate(raw, target.x - (b.minX + b.maxX) / 2, target.y - (b.minY + b.maxY) / 2) : raw;
+  addItems([placed]);
+  toast(tr("Pasted text"));
+}
+
+/** Paste at the exact original coordinates where the items were copied or cut (Ctrl+Shift+V). */
+export function pasteInPlace() {
+  if (!clipOrigin.length) return;
+  const { items, layers } = layersHere(cloneWithNewGroups(clipOrigin, 0, 0));
   addItems(items, layers);
 }
 

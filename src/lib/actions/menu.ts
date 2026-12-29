@@ -9,7 +9,7 @@ import { closeTabAsking, newLaserTab } from "../tabs";
 import { isIn } from "../groups";
 import { t } from "../i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, enterGroup, exitGroup, flip, groupSelection, paste, rotateSelection, traceSelection } from "./arrange";
+import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, enterGroup, exitGroup, flip, groupSelection, paste, pasteInPlace, rotateSelection, traceSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, openHelp, reportIssue } from "./help";
 import { importDialog } from "./importing";
 import { openSimWindow } from "../simLink";
@@ -77,6 +77,7 @@ export function handleMenu(id: string) {
     "edit.undo": () => (inTextField() ? activeDoc().execCommand("undo") : undo()),
     "edit.redo": () => (inTextField() ? activeDoc().execCommand("redo") : redo()),
     "edit.duplicate": duplicateSelection,
+    "edit.pasteInPlace": pasteInPlace,
     // (the Edit menu's own Cut / Copy / Paste are the OS's; these are for the context menu)
     "edit.cut": cutSelection,
     "edit.copy": copySelection,

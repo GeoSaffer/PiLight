@@ -211,7 +211,7 @@ const centeredAt = (items: Item[], at: Pt): Item[] => {
 
 /** Paste what another app copied: the first of its formats that has something in it, with its middle at the pointer, or in
  *  the middle of the work area. False when none has. */
-export async function pasteArt(art: { kind: "svg" | "pdf" | "png"; path: string }[], at: Pt | null): Promise<boolean> {
+export async function pasteArt(art: { kind: "svg" | "pdf" | "png" | "txt"; path: string }[], at: Pt | null): Promise<boolean> {
   const name = t("Pasted drawing");
   let why = "";
   try {
@@ -229,10 +229,12 @@ export async function pasteArt(art: { kind: "svg" | "pdf" | "png"; path: string 
           const r = await api.importVector(path);
           if (!r.groups.some((g) => g[1].length)) continue;
           placeVector(name, [{ label: "", r }], at);
-        } else {
+        } else if (kind === "png") {
           const { item, scale } = await pictureItem(t("Pasted picture"), await api.readB64(path), "image/png");
           addItems(at ? centeredAt([item], at) : [item]);
           if (scale < 1) toast(scaledNote(scale), "info", NOTE_MS);
+        } else {
+          continue; // plain text is handled by paste() in arrange.ts
         }
         return true;
       } catch (e) { why = String(e); }

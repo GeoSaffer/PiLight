@@ -285,7 +285,10 @@ export default function App() {
             refreshXtoolField().catch(() => {});
         }),
       ),
-      events.menu((id) => { if (first(id, "menu", performance.now())) handleMenu(id); }),
+      events.menu((id) => {
+        if (id === "edit.pasteInPlace") pasteInPlaceAt = performance.now();
+        if (first(id, "menu", performance.now())) handleMenu(id);
+      }),
     ];
     const dd = getCurrentWebview().onDragDropEvent(async (e) => {
       if (e.payload.type !== "drop") return;
@@ -328,13 +331,34 @@ export default function App() {
       // panels' own window, which has no menu bar on Windows and Linux; and the ones Linux's menus miss
       const noMenu = isWindows || menuMisses(a) || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
       const id = commandForKey(st.keyMap, new Set(noMenu ? [] : st.menuItems.map(([i]) => i)), a, true);
+      if (a === "CmdOrCtrl+Shift+V" && !inField()) {
+        pasteInPlaceAt = performance.now();
+        e.preventDefault();
+        if (!id && !st.menuItems.some(([m]) => m === "edit.pasteInPlace") && first("edit.pasteInPlace", "key", performance.now())) {
+          runCommand("edit.pasteInPlace");
+        }
+      }
       if (!id) return;
+      if (id === "edit.pasteInPlace") pasteInPlaceAt = performance.now();
       e.preventDefault();
       if (first(id, "key", performance.now())) runCommand(id);
     };
+    let pasteInPlaceAt = 0;
+    let middleClickAt = 0;
+    const noteMiddle = (e: MouseEvent) => {
+      if (e.button !== 1 || inField()) return;
+      middleClickAt = performance.now();
+      e.preventDefault();
+    };
     const copy = (e: ClipboardEvent) => { if (!inField() && !textSelected()) { copySelection(); e.preventDefault(); } };
     const cut = (e: ClipboardEvent) => { if (!inField()) { cutSelection(); e.preventDefault(); } };
-    const paste = (e: ClipboardEvent) => { if (!inField()) { pasteHere(); e.preventDefault(); } };
+    const paste = (e: ClipboardEvent) => {
+      if (inField()) return;
+      const now = performance.now();
+      if (now - pasteInPlaceAt < 250 || now - middleClickAt < 400) { e.preventDefault(); return; }
+      void pasteHere(undefined, e);
+      e.preventDefault();
+    };
     // no browser menu (Reload, Inspect, Look Up…) anywhere; text fields get PiLight's own edit menu
     const noBrowserMenu = (e: MouseEvent) => {
       if (e.defaultPrevented) return; // a menu of PiLight's own is already showing
@@ -348,6 +372,9 @@ export default function App() {
       d.addEventListener("copy", copy);
       d.addEventListener("cut", cut);
       d.addEventListener("paste", paste);
+      d.addEventListener("mousedown", noteMiddle, true);
+      d.addEventListener("mouseup", noteMiddle, true);
+      d.addEventListener("auxclick", noteMiddle, true);
       d.addEventListener("contextmenu", noBrowserMenu);
       const offModals = enableDraggableModals(w);
       const offWheel = enableRangeWheel(w);
@@ -357,6 +384,9 @@ export default function App() {
         d.removeEventListener("copy", copy);
         d.removeEventListener("cut", cut);
         d.removeEventListener("paste", paste);
+        d.removeEventListener("mousedown", noteMiddle, true);
+        d.removeEventListener("mouseup", noteMiddle, true);
+        d.removeEventListener("auxclick", noteMiddle, true);
         d.removeEventListener("contextmenu", noBrowserMenu);
         offModals();
         offWheel();

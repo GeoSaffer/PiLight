@@ -18,20 +18,29 @@ struct Raw { kind: Kind, bytes: Vec<u8> }
 pub struct Art { kind: &'static str, path: String }
 
 /// The formats worth trying, best first. Illustrator's PDF comes before its SVG: that one counts in points without saying so.
+/// Plain non-SVG text comes last so copied text from other apps can be pasted as text when no vector/image was copied.
 fn in_order(from_illustrator: bool, found: Vec<Raw>) -> Vec<(&'static str, Vec<u8>)> {
-    let rank = |k: Kind| match k { Kind::Svg if from_illustrator => 2, Kind::Svg => 0, Kind::Pdf => 1, Kind::Text => 2, Kind::Png => 3 };
     let mut v: Vec<(u8, &'static str, Vec<u8>)> = found
         .into_iter()
         .filter(|r| !r.bytes.is_empty() && r.bytes.len() <= MAX_BYTES)
         .filter_map(|r| {
-            let name = match r.kind {
-                Kind::Pdf => r.bytes.windows(5).take(1024).any(|w| w == b"%PDF-").then_some("pdf")?,
-                Kind::Png => r.bytes.starts_with(b"\x89PNG").then_some("png")?,
-                Kind::Svg | Kind::Text => is_svg(&r.bytes).then_some("svg")?,
+            let (rank, name, is_text_like) = match r.kind {
+                Kind::Pdf => (1u8, r.bytes.windows(5).take(1024).any(|w| w == b"%PDF-").then_some("pdf")?, false),
+                Kind::Png => (3u8, r.bytes.starts_with(b"\x89PNG").then_some("png")?, false),
+                Kind::Svg => (if from_illustrator { 2 } else { 0 }, is_svg(&r.bytes).then_some("svg")?, true),
+                Kind::Text => {
+                    if is_svg(&r.bytes) {
+                        (2u8, "svg", true)
+                    } else {
+                        let s = std::str::from_utf8(&r.bytes).ok()?;
+                        if s.trim_matches(|c: char| c == '\0' || c.is_whitespace()).is_empty() { return None; }
+                        (4u8, "txt", true)
+                    }
+                }
             };
             // Windows and GTK end text with zeros
-            let bytes = if name == "svg" { let n = r.bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1); r.bytes[..n].to_vec() } else { r.bytes };
-            Some((rank(r.kind), name, bytes))
+            let bytes = if is_text_like { let n = r.bytes.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1); r.bytes[..n].to_vec() } else { r.bytes };
+            Some((rank, name, bytes))
         })
         .collect();
     v.sort_by_key(|x| x.0);
@@ -243,7 +252,9 @@ mod tests {
         assert_eq!(names(true, &[(Kind::Svg, svg), (Kind::Pdf, pdf)]), ["pdf", "svg"]);
         assert_eq!(names(true, &[(Kind::Text, svg), (Kind::Pdf, pdf)]), ["pdf", "svg"]);
         assert_eq!(names(false, &[(Kind::Text, b"<?xml version='1.0'?>\n<!-- x --><svg/>")]), ["svg"]);
-        assert_eq!(names(false, &[(Kind::Text, b"hello <svg>"), (Kind::Pdf, b"nothing"), (Kind::Png, b"GIF")]), Vec::<&str>::new());
+        assert_eq!(names(false, &[(Kind::Text, b"hello <svg>"), (Kind::Pdf, b"nothing"), (Kind::Png, b"GIF")]), ["txt"]);
+        assert_eq!(names(false, &[(Kind::Text, b"   \0"), (Kind::Pdf, b"nothing"), (Kind::Png, b"GIF")]), Vec::<&str>::new());
+        assert_eq!(names(false, &[(Kind::Text, b"hello"), (Kind::Png, png)]), ["png", "txt"]);
         assert_eq!(in_order(false, vec![Raw { kind: Kind::Svg, bytes: b"<svg/>\0\0".to_vec() }])[0].1, b"<svg/>");
     }
 
