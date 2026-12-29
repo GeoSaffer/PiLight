@@ -1,6 +1,7 @@
 //! Job and frame files for WeCreat's Lumos lasers: G-code in the form WeCreat's own app sends over Wi-Fi, from recordings
 //! of it with a Lumos Fiber 50W (2026-12-24). An owner ran a fill, an outline and a frame from PiLight 1.3.0 on one
-//! (2026-12-28). The 10 W diode head is from one file of WeCreat's app and hasn't been tried.
+//! (2026-12-28), and the same with the 10 W diode head (2026-12-29), though with the Lumos Flex's start block, not
+//! `START_DIODE`, which is from WeCreat's app's own files.
 //!
 //! - fills and pictures run as `M1S0` / `M4S1000`, lines as `M1S1` / `M3S1000`; before each layer `M38F48` (the source's
 //!   frequency, kHz), `G0F15000` and the layer's speed. The diode head has no frequency, so no M38;

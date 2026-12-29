@@ -2567,7 +2567,7 @@
  "PiLight's sheet, printed at 100 %: the most exact": "PiLight 的纸张，按 100% 打印：最精确",
  "PiLight's Smoothieware support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser.": "PiLight 对 Smoothieware 的支持是新功能，尚未在很多激光器上试过。请先用低功率运行一个小作业，并守在激光器旁。",
  "PiLight's sound": "PiLight 的声音",
- "PiLight's support for this diode head is new and hasn't been tried on a real one. Start with a small job at low power, and stay with the laser.": "PiLight 对此二极管激光头的支持是新功能,尚未在真机上试过。请先用低功率做一个小任务,并守在激光机旁。",
+ "PiLight's support for this diode head is new. An owner has engraved with it. Start with a small job at low power, and stay with the laser.": "PiLight 对此二极管激光头的支持是新功能。已有一位机主用它雕刻过。请先用低功率做一个小任务,并守在激光机旁。",
  "Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all": "双指捏合或 ⌘ / Ctrl + 滚动缩放，拖动平移，双击查看全部",
  "Place it": "放置",
  "Plain": "普通",

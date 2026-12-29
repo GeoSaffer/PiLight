@@ -1,11 +1,11 @@
 {
   "pidev": 1,
   "id": "com.wecreat.lumos-diode-10w",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "WeCreat",
   "model": "Lumos 10W Diode Head",
   "author": "PiLight",
-  "about": "The Lumos with its 10 W blue diode head on, instead of the fiber head. It works as the Lumos Fiber does: Wi-Fi or USB, and the laser's button starts a job sent over Wi-Fi. The start and end G-code are from a file WeCreat MakeIt made for this head. Not tried with PiLight yet.",
+  "about": "The Lumos with its 10 W blue diode head on, instead of the fiber head. It works as the Lumos Fiber does: Wi-Fi or USB, and the laser's button starts a job sent over Wi-Fi. The start and end G-code are from a file WeCreat MakeIt made for this head. An owner ran a fill, an outline and a frame with this head, with a slightly different start block; this one hasn't been tried yet.",
   "laser": {
     "kind": "diode",
     "motion": "galvo",

@@ -116,7 +116,8 @@ same laser as before, for every power. Where the data came from:
   whose controller moves its own mirrors and takes G-code. The Lumos Fiber is on PiLight's WeCreat driver since 2026-12-24
   (its own connection on Wi-Fi; an owner ran a fill, an outline and a frame with 1.3.0 on 2026-12-28). The Lumos 10W Diode
   Head (2026-12-28) is the same laser with its other head on: start / end G-code from a file WeCreat MakeIt 3.0.7 made for
-  that head (M18S1, no M38), not yet tried from PiLight. The Flex is on the GRBL driver (1000000 baud, 116 mm field from
+  that head (M18S1, no M38). An owner ran a fill, an outline and a frame with the head on 2026-12-29, but with the
+  Flex's start block, so this one is still to be tried. The Flex is on the GRBL driver (1000000 baud, 116 mm field from
   the rear-left corner, as LightBurn lays it out). Start / end G-code from the files; the Flex's macros pick the 455 nm or
   1064 nm laser and vector or image mode. `WeCreat-Lumos-v1.5.lbdev` (a renamed Lumos copy whose start code differs:
   M16, a 60 mm offset) wasn't used; the bundle was. Their LightBurn layer lists are blank defaults, so there are no material settings to take.

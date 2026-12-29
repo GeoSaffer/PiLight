@@ -29,7 +29,7 @@ your laser uses decides how it connects and which settings you see.
 - **Aliencell lasers.** Connect by Wi-Fi or USB.
 - **WeCreat Lumos Fiber.** Connects by Wi-Fi or USB. An owner has engraved with it. If you put the 10 W diode head on,
   add a second laser, **WeCreat ▸ Lumos 10W Diode Head**, and choose the one that matches the head before each job.
-  The diode head hasn't been tried with PiLight yet.
+  An owner has engraved with the diode head too. It's new in PiLight, so start with a small job at low power.
 - **Ruida CO2 lasers (first version).** Many CO2 lasers have a Ruida controller (RDC6442, RDC6445 and others).
   PiLight connects to them by Ethernet or the laser's USB cable, or saves the job as an `.rd` file to carry to the
   laser on a USB stick. Ethernet is the steadier of the two for big jobs. Over USB PiLight can't find the controller's

@@ -2567,7 +2567,7 @@
  "PiLight's sheet, printed at 100 %: the most exact": "Лист PiLight, распечатанный в масштабе 100 %: самый точный",
  "PiLight's Smoothieware support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser.": "Поддержка Smoothieware в PiLight новая и пока опробована на немногих лазерах. Начните с небольшого задания на малой мощности и не отходите от лазера.",
  "PiLight's sound": "Звук PiLight",
- "PiLight's support for this diode head is new and hasn't been tried on a real one. Start with a small job at low power, and stay with the laser.": "Поддержка этой диодной головки в PiLight новая и ещё не проверена на настоящем лазере. Начните с небольшого задания на малой мощности и оставайтесь рядом с лазером.",
+ "PiLight's support for this diode head is new. An owner has engraved with it. Start with a small job at low power, and stay with the laser.": "Поддержка этой диодной головки в PiLight новая. Один владелец уже гравировал с ней. Начните с небольшого задания на малой мощности и оставайтесь рядом с лазером.",
  "Pinch or ⌘ / Ctrl + scroll to zoom, drag to move around, double-click to see it all": "Сведите пальцы или Cmd / Ctrl + прокрутка для масштаба, перетаскивайте для перемещения, двойной щелчок — показать всё",
  "Place it": "Разместить",
  "Plain": "Обычный",

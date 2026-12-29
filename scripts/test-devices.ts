@@ -870,7 +870,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const dm = fromCatalog(profiles, "WeCreat", dx, 10)!;
   ok(driverOf(dm)?.id === "wecreat" && dm.kind === "diode" && dm.motion === "galvo" && dm.watts === 10 && dm.family === "wecreat" && dm.bedW === 116 && dm.origin === "rearLeft" && dm.baud === 1000000, "the Lumos diode head is on the WeCreat driver");
   ok(dm.gcode!.start.includes("M18S1") && !/M18S0|M38/.test(dm.gcode!.start) && m.gcode!.start.includes("M18S0"), "each Lumos head picks its own source");
-  ok(same(connKindsFor(dm), connKindsFor(m)) && !!capsFor(dm).note && !capsFor(m).note, "the diode head connects the same way, and only it says it's untried");
+  ok(same(connKindsFor(dm), connKindsFor(m)) && !!capsFor(dm).note && !capsFor(m).note, "the diode head connects the same way, and only it says it's new");
   const flex = LASER_CATALOG.find((c) => c.maker === "WeCreat")!.models.filter((y) => y !== x && y !== dx).map((y) => fromCatalog(profiles, "WeCreat", y, y.powers[0])!);
   ok(flex.length > 3 && flex.every((y) => driverOf(y)?.id === "grbl"), "WeCreat's other lasers stay on GRBL");
 }
