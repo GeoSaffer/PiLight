@@ -540,8 +540,8 @@ export function CameraAlign() {
               </div>
               {big && <div className="muted-text">{t("Is a square cut off by the picture's edge? Don't guess where its centre is: go back, make the width or height smaller and engrave the squares again.")}</div>}
               <div className="pic-holder">
-                <canvas ref={pic} className="pic" style={{ cursor: CROSS_CURSOR }} onClick={onPicClick} onMouseMove={(e) => setHover(toImage(e))} onMouseLeave={() => setHover(null)} />
-                {hover && <Loupe frame={frame} at={hover} />}
+                <canvas ref={pic} className="pic" style={{ cursor: hover ? "none" : CROSS_CURSOR }} onClick={onPicClick} onMouseMove={(e) => setHover(toImage(e))} onMouseLeave={() => setHover(null)} />
+                {hover && <Loupe frame={frame} at={hover} marks={clicks} over={pic.current} />}
               </div>
             </div>
           )}
@@ -591,14 +591,19 @@ export function CameraAlign() {
   );
 }
 
-/** Magnifier so square centers can be hit precisely. It sits on the side away from the pointer, so it never covers the
- *  square being clicked (#232), and shows more of a large picture, so a whole square fits in it. */
+/** The pointer on the picture is a magnifier (the user, 2026-12-29; #232): it's centered on the point a click takes, so it
+ *  never hides the square being marked. A picture pixel is as large in it whatever the picture's size. */
 const loupeCache = new WeakMap<ImageData, HTMLCanvasElement>();
+const LOUPE_ZOOM = 10 / 3;
 
-function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {
+function Loupe({ frame, at, marks, over }: { frame: ImageData; at: Pt; marks: Pt[]; over: HTMLElement | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const w = over?.clientWidth || 640, h = over?.clientHeight || 480;
+  const size = Math.round(Math.max(160, Math.min(0.32 * w, 0.6 * h)));
+  const x = (at.x / frame.width) * w, y = (at.y / frame.height) * h;
   useEffect(() => {
-    const c = ref.current!;
+    const c = ref.current;
+    if (!c) return;
     const g = c.getContext("2d")!;
     let src = loupeCache.get(frame);
     if (!src) {
@@ -608,12 +613,18 @@ function Loupe({ frame, at }: { frame: ImageData; at: Pt }) {
       src.getContext("2d")!.putImageData(frame, 0, 0);
       loupeCache.set(frame, src);
     }
-    const R = 24 * Math.max(1, Math.max(frame.width, frame.height) / 1920);
+    const R = size / 2 / LOUPE_ZOOM, mid = size / 2;
     g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, 160, 160);
-    g.drawImage(src, at.x - R, at.y - R, R * 2, R * 2, 0, 0, 160, 160);
-    g.strokeStyle = "#ff00aa";
-    g.beginPath(); g.moveTo(80, 60); g.lineTo(80, 100); g.moveTo(60, 80); g.lineTo(100, 80); g.stroke();
-  }, [frame, at]);
-  return <canvas ref={ref} width={160} height={160} className={`loupe${at.x > frame.width / 2 ? " at-left" : ""}`} />;
+    g.clearRect(0, 0, size, size);
+    g.drawImage(src, at.x - R, at.y - R, R * 2, R * 2, 0, 0, size, size);
+    g.strokeStyle = g.fillStyle = "#ff00aa";
+    g.font = "600 14px system-ui, sans-serif";
+    marks.forEach((q, i) => { // the ones already placed
+      const u = mid + (q.x - at.x) * LOUPE_ZOOM, v = mid + (q.y - at.y) * LOUPE_ZOOM;
+      g.beginPath(); g.arc(u, v, 6, 0, Math.PI * 2); g.stroke();
+      g.fillText(String(i + 1), u + 10, v - 8);
+    });
+    g.beginPath(); g.moveTo(mid, mid - 20); g.lineTo(mid, mid + 20); g.moveTo(mid - 20, mid); g.lineTo(mid + 20, mid); g.stroke();
+  }, [frame, at, marks, size]);
+  return <canvas ref={ref} width={size} height={size} className="loupe" style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }} />;
 }

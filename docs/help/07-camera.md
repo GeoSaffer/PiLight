@@ -79,7 +79,7 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
    **Run**. PiLight engraves nine small squares; your own design isn't touched. When they're done, press
    **Squares are engraved — take picture**.
 3. **Find squares**: PiLight finds the squares in the picture by itself. If it can't, click the centre of each
-   square in order, as the window asks (a magnifier helps you hit the middle). **Undo last** takes back a click and
+   square in order, as the window asks (the pointer is a magnifier: put its cross on the middle). **Undo last** takes back a click and
    **Retake** takes a new picture. Then press **Check alignment**.
 4. **Check**: the window shows how accurate the fit is (excellent, good or poor). Leave
    **Correct lens distortion automatically** on unless you know better, then press
