@@ -47,6 +47,7 @@ import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { crossingsOn, nearestOn, pieceAt, splitPiece, type Piece } from "../lib/trim";
 import { heldBack } from "../lib/settle";
+import { cropMoves, inMask, isCropped } from "../lib/mask";
 import { setByParam, tiedOut } from "../lib/sketch";
 import { clearSizes, deleteSize, hoverSize, pickSize } from "../lib/sizes";
 import { ParamsPopup } from "./ParamsPanel";
@@ -397,7 +398,12 @@ export function DesignCanvas() {
     for (const it of inBurnOrder(drawn).reverse()) { // the one drawn on top first
       if (!pickable(it, doc) || !filter(it)) continue;
       const m = modes.get(it.layerId);
-      const d = hitDist(it, p, tol, m === "fill" || m === "image");
+      let d = hitDist(it, p, tol, m === "fill" || m === "image");
+      if (d != null && it.kind === "image" && it.mask?.length) {
+        // what's cropped away can't be clicked, and the outline of the shape that crops it comes before the picture
+        if (!inMask(it, p)) continue;
+        if (isCropped(it)) d = tol;
+      }
       if (d != null && (!best || d < best.d - 1e-9)) best = { it, d };
     }
     return best?.it ?? null;
@@ -625,6 +631,18 @@ export function DesignCanvas() {
         // masked: show only what will be engraved (the mask is in design space, so clip before turning)
         const mask = it.mask?.filter((p) => p.closed && p.pts.length >= 3) ?? [];
         if (mask.length) {
+          // while the picture or its crop's shape is dragged, what falls outside shows faintly, to find the best part
+          if (isCropped(it) && drag.current && drag.current.kind !== "pan" && img?.complete) {
+            ctx.save();
+            ctx.globalAlpha = baseAlpha * 0.2;
+            ctx.translate(c.x, c.y);
+            ctx.rotate(((it.rotation ?? 0) * Math.PI) / 180);
+            ctx.transform(1, 0, it.skew ?? 0, 1, 0, 0);
+            ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
+            ctx.filter = "grayscale(1)";
+            ctx.drawImage(img, -w / 2, -h / 2, w, h);
+            ctx.restore();
+          }
           ctx.beginPath();
           for (const p of mask) {
             p.pts.forEach((q, i) => { const v = toPx({ x: q.x + mdx, y: q.y + mdy }); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
@@ -1653,6 +1671,11 @@ export function DesignCanvas() {
       return;
     }
     const hit = pickAt(p);
+    // inside the selected shape a picture is cropped to: dragging moves the shape, a plain click picks the picture
+    if (hit && isCropped(hit) && !e.shiftKey && !packed && !sel.includes(hit.id) && hit.maskBy.some((id) => sel.includes(id))) {
+      drag.current = { kind: "move", start: p, before: doc, ids: sel, box: unionBox(doc.items.filter((i) => picked.has(i.id))), dx: 0, dy: 0, moved: false, pick: withGroups([hit.id], doc.items, levelOf(doc.items, [hit.id], pathTo(doc.items, inGroup))) };
+      return;
+    }
     if (hit) {
       let ids = sel;
       // a click outside the group being edited leaves it (for the group round it, if that's where the click was)
@@ -1707,7 +1730,7 @@ export function DesignCanvas() {
           const cur = drag.current;
           // shapes that rules tie to others outside the selection: those come along, as the engine says
           if (cur?.kind === "move" && cur.moved) {
-            cur.tied ??= tiedOut(cur.before.items, cur.ids);
+            cur.tied ??= tiedOut(cur.before.items, cur.ids) || cropMoves(cur.before.items, cur.ids);
             if (cur.tied) preview(movedBy(cur.before, new Set(cur.ids), cur.dx, cur.dy));
             else setDragOffset({ dx: cur.dx, dy: cur.dy });
           }

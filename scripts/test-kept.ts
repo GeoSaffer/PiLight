@@ -1,6 +1,6 @@
 // Checks that a removed laser's calibration comes back when the same model is added again (src/lib/keptLaser.ts,
 // machineSettings.ts), and a laser's backup file (laserBackup.ts, actions/backup.ts). Tauri's calls are stood in for. Run with `npm run test-kept`.
-let file = "";
+let file = "", diskFull = false;
 const disk: Record<string, string> = {};
 const pics: Record<string, string> = {};
 const invoke = async (cmd: string, a: any) => {
@@ -12,7 +12,7 @@ const invoke = async (cmd: string, a: any) => {
   if (cmd === "material_photo_delete") delete pics[a.id];
   if (cmd === "material_photo_load") { if (!pics[a.id]) throw "gone"; return pics[a.id]; }
   if (cmd === "appdata_load") return a.name === "machines.json" ? file : "";
-  if (cmd === "appdata_save" && a.name === "machines.json") file = a.json;
+  if (cmd === "appdata_save" && a.name === "machines.json") { if (diskFull) throw "disk full"; file = a.json; }
   return null;
 };
 Object.assign(globalThis, {
@@ -225,6 +225,16 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
   check(!pics.two && !pics.one, "deleting the setting deletes its photos");
   const set: any = { mode: "line", speed: 10, powerMax: 50, passes: 1, interval: 0.1 };
   check(!P.changedSince({ ...ph("q"), shows: P.showsOf(set) }, { ...set, interval: 0.2 }) && P.changedSince({ ...ph("q"), shows: P.showsOf(set) }, { ...set, speed: 12 }), "a setting changed since its photo is told, by what matters to its type");
+
+  // a save that fails says so, and is tried again with the next change (PiLight#152)
+  {
+    const mine: any = base("keep", { bedW: 150 });
+    setState({ machines: [mine], machine: mine, toast: null } as any);
+    diskFull = true; M.saveMachine({ ...mine, bedW: 160 }); await new Promise((r) => setTimeout(r, 5));
+    check(/disk full/.test(JSON.stringify(getState())) , "a failed save is told");
+    diskFull = false; M.saveMachine({ ...getState().machine!, bedW: 160 }); await new Promise((r) => setTimeout(r, 5));
+    check(JSON.parse(file).custom.find((x: any) => x.id === "keep")?.bedW === 160, "and the same settings are saved the next time");
+  }
 
   console.log(failed ? `${failed} of ${checks} checks failed` : `${checks} checks passed`);
   process.exit(failed ? 1 : 0);

@@ -12,6 +12,7 @@ import { getPrefs } from "./prefs";
 import { DEFAULT_ANCHOR } from "./anchor";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
 import { followed } from "./sketch";
+import { followMasks } from "./mask";
 import { keepsSizes, settle, settleLive, stopLive } from "./settle";
 
 // The app was called SME-Burn: carry its saved preferences over to the new names, once.
@@ -580,6 +581,7 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
   const before = state.doc, rules = doc === ruled ? null : followed(before.items, doc.items);
   if (rules?.refused !== undefined) { toast(keepsSizes(rules.refused), "error"); return; }
   if (rules) doc = { ...doc, items: rules.items };
+  doc = masked(before, doc);
   doc = withUniqueColors(doc); // no two layers on a page share a color
   // what's made while editing inside a group goes into it
   const inside = state.inGroup;
@@ -596,6 +598,7 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
   setState({ doc, dirty: true, ...extra });
   if (rules) settle(rules.moved, before);
 }
+const masked = (from: Doc, doc: Doc): Doc => { const items = followMasks(from.items, doc.items); return items === doc.items ? doc : { ...doc, items }; };
 let ruled: Doc | null = null;
 /** A change the rules on its shapes are met in already. */
 export function commitRuled(doc: Doc, extra: Partial<AppState> = {}, pages?: Map<string, Doc>) {
@@ -617,6 +620,7 @@ export function commitRuled(doc: Doc, extra: Partial<AppState> = {}, pages?: Map
 /** The design with its rules met takes the place of what a change left of it, in the same undo step. */
 export function swapDoc(from: Doc, to: Doc) {
   if (state.doc !== from) return;
+  to = masked(from, to);
   const sp = spreads.get(from);
   if (sp) spreads.set(to, sp);
   setState({ doc: to });
@@ -645,7 +649,7 @@ export function preview(doc: Doc) {
   if (rules?.refused !== undefined) return;
   if (rules?.moved.held.size) return settleLive(from, { ...doc, items: rules.items }, rules.moved);
   stopLive();
-  setState({ doc: rules ? { ...doc, items: rules.items } : doc });
+  setState({ doc: masked(from, rules ? { ...doc, items: rules.items } : doc) });
 }
 /** the design as it was when what's being dragged now began */
 let dragFrom: Doc | null = null;

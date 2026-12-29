@@ -3,6 +3,7 @@ import { clearRecent, recentFiles } from "../recent";
 import { activeDoc } from "../panelsWindow";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { closePane, getLayout, paneInfo, placeOf, setDetached, showPane, type PaneId } from "../dock";
+import { croppedBy } from "../mask";
 import { pickable, getState, redo, selectItems, setState, toast, undo, type Tool } from "../store";
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { isIn } from "../groups";
@@ -17,7 +18,7 @@ import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, fram
 import { exportArtworkSvg } from "./printAndCut";
 import { chooseLanguage, importLightBurnDialog, newProject, openProject, openRecent, requestClose, saveProject, startWithoutPlugins } from "./project";
 import { startTangentCircles } from "./tangent";
-import { breakApart, cleanUp, combineSelection, convertToPath, maskImage, ungroupOrBreakApart } from "./shapes";
+import { breakApart, cleanUp, combineSelection, convertToPath, keepCrop, maskImage, ungroupOrBreakApart } from "./shapes";
 
 // ---------------------------------------------------------------- units
 
@@ -130,7 +131,7 @@ export function handleMenu(id: string) {
     "tools.boxMaker": () => setState({ boxMakerOpen: true }),
     "tools.barcode": () => setState({ barcodeOpen: true }),
     "tools.join": () => cleanUp("join"),
-    "tools.mask": maskImage,
+    "tools.mask": () => (croppedBy(getState().doc.items, getState().selection).length ? keepCrop() : maskImage()),
     "tools.artLibrary": () => setState({ artLibraryOpen: true }),
     "arrange.breakApart": breakApart,
     "arrange.combine": combineSelection,

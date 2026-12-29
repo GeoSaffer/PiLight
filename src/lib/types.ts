@@ -288,6 +288,8 @@ export interface ImageItem {
   sharpenRadius?: number;
   /** only engrave inside these closed outlines (design mm) */
   mask?: Path[];
+  /** the shapes in the design the mask follows (lib/mask.ts); none: it goes with the picture */
+  maskBy?: string[];
   /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
   /** how far it leans before it's turned: mm along its width for each mm down its height (none: a rectangle) */

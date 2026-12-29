@@ -11,8 +11,9 @@ import { freshParts } from "../lib/groups";
 import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
+import { croppedBy } from "../lib/mask";
 import {
-  booleanSelection, clearBooleanPreview, previewBoolean, breakApart, cleanUp, combineSelection, handleMenu, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, clearBooleanPreview, previewBoolean, breakApart, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { takesGcode } from "../lib/macros";
@@ -317,7 +318,7 @@ function ShapeBar() {
   const ids = new Set(sel);
   const picked = items.filter((i) => ids.has(i.id));
   const vecs = picked.filter((i) => i.kind === "vector").length;
-  const canMask = !!maskPair(picked);
+  const canMask = !!maskPair(picked), cropped = croppedBy(items, sel).length > 0;
   const canOnPath = !!textAndGuide(picked);
   const [tol, setTol] = useState(0.05);
   const tip = useKeyTip();
@@ -351,7 +352,9 @@ function ShapeBar() {
         )}
       </PopButton>
       <span className="tb-sep" />
-      {btn("tools.mask", t("Mask image to shape"), t(": engrave the selected image only inside the selected shape"), maskImage, canMask)}
+      {cropped
+        ? btn("tools.mask", t("Keep Crop, Remove Shape"), t(": the picture stays cropped as it is now, and the shape goes"), keepCrop, true)
+        : btn("tools.mask", t("Mask image to shape"), t(": engrave the selected image only inside the selected shape"), maskImage, canMask)}
       {btn("tools.textOnPath", t("Put text on path"), t(": lay the text along the other selected shape"), putTextOnPath, canOnPath)}
     </>
   );

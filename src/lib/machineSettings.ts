@@ -4,7 +4,8 @@
 // lasers added from scratch in full, and edits to catalog profiles as
 // differences, so improved defaults in later versions still come through.
 import { invoke } from "@tauri-apps/api/core";
-import { getState, setState } from "./store";
+import { getState, setState, toast } from "./store";
+import { t } from "./i18n";
 import type { Machine } from "./types";
 import { knownFacts } from "./knownLasers";
 import { connKindsFor } from "./connKinds";
@@ -111,7 +112,11 @@ function persist() {
   const json = JSON.stringify(saved);
   if (json === lastJson) return;
   lastJson = json;
-  invoke("appdata_save", { name: "machines.json", json }).catch(() => {});
+  invoke("appdata_save", { name: "machines.json", json }).catch((e) => {
+    // tried again with the next change
+    if (lastJson === json) lastJson = "";
+    toast(t("Couldn't save the device settings: {e}", { e: String(e) }), "error");
+  });
 }
 
 /** Remember a machine's settings (called whenever it changes). */

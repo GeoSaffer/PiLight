@@ -8,13 +8,14 @@ import { Image } from "@tauri-apps/api/image";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import ICONS from "../lib/icons.json";
+import { croppedBy } from "../lib/mask";
 import { allPages, commit, getState, selectedItems, setState, toast } from "../lib/store";
 import { guidesOf, placeGuide } from "../lib/guides";
 import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/layerSettings";
 import { findLayer } from "../lib/subLayers";
 import {
   breakAtNode, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
-  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
+  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, keepCrop, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
@@ -213,7 +214,8 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     if (onPath) items.push({ text: t("Edit Path"), action: () => editTextPath(one.id), ...ic("tools.textOnPath") }, { text: t("Remove Path"), action: () => takeTextOffPath(one.id) });
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
-    if (maskPair(sel)) items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask") });
+    if (croppedBy(st.doc.items, st.selection).length) items.push({ text: t("Keep Crop, Remove Shape"), action: () => keepCrop(), ...ic("tools.mask") });
+    else if (maskPair(sel)) items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask") });
     // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
     if (images.length) {
       items.push(

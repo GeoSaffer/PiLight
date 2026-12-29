@@ -825,8 +825,13 @@ The picture stays; the outlines are added on top of it.
 
 To engrave a picture only inside a shape (a photo in a heart, for example), select the picture and one or more closed
 shapes, then click {{tools.mask}} **Mask image to shape** on the Shape Tools toolbar or choose **Tools ▸ Mask Image to Shape**. The
-shape stays, so you can cut the piece out round the photo. Right-click the picture and choose **Remove Mask** to undo
-it.
+crop follows the shape: move, resize, turn or node-edit the shape, or move the picture under it, and you see the result at
+once. While you drag, the rest of the picture shows faintly.
+
+- **Keep the shape** to cut the piece out round the photo. Move the picture and the shape together by selecting both.
+- **Keep Crop, Remove Shape** (right-click, or {{tools.mask}} again) keeps the picture as it's cropped now and takes the
+  shape away. The crop then moves with the picture. Deleting the shape does the same.
+- **Remove Mask** (right-click the picture) brings the whole picture back.
 
 ## Art Library
 

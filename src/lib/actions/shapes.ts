@@ -8,6 +8,7 @@ import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type NestOptions, type NestPlacement } from "../api";
+import { closedOf, croppedBy } from "../mask";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, shapePaths, translate, unionBox } from "../geom";
 import { commit, commitWithPages, finishEdit, getState, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { freeLayerColor } from "../layerColors";
@@ -169,15 +170,26 @@ export function maskPair(items: Item[] = selectedItems()) {
 export function maskImage() {
   const pair = maskPair();
   if (!pair) return toast(t("Select one image and the closed shape to mask it with."), "error");
-  const mask = pair.shapes.flatMap((s) => s.paths.filter((p) => p.closed).map((p) => ({ closed: true, pts: p.pts.map((q) => ({ ...q })) })));
-  updateItems([pair.image.id], (it) => ({ ...(it as ImageItem), mask }));
-  setState({ selection: [pair.image.id] });
-  toast(t("Masked — only the part inside the shape will engrave. The shape is still there if you want to cut it out."));
+  const by = pair.shapes.map((s) => s.id);
+  updateItems([pair.image.id], (it) => ({ ...(it as ImageItem), mask: pair.shapes.flatMap((s) => closedOf(s.paths)), maskBy: by }));
+  // the shape is what's moved next, to find the best crop
+  setState({ selection: withGroups(by) });
+  toast(t("Masked. Move or change the shape, or move the picture, and see the crop change. When it's right, Keep Crop, Remove Shape takes the shape away."));
 }
+
+/** The crop stays as it is and goes with the picture; its shapes leave the design. */
+export function keepCrop() {
+  const { doc, selection } = getState();
+  const pics = croppedBy(doc.items, selection);
+  if (!pics.length) return;
+  const gone = new Set(pics.flatMap((p) => p.maskBy)), ids = new Set(pics.map((p) => p.id));
+  commit({ ...doc, items: doc.items.flatMap((it) => (gone.has(it.id) ? [] : ids.has(it.id) ? [uncropped(it as ImageItem)] : [it])) }, { selection: [...ids] });
+}
+const uncropped = ({ maskBy: _b, ...rest }: ImageItem): ImageItem => rest;
 
 export function removeMask(id: string) {
   updateItems([id], (it) => {
-    const { mask: _m, ...rest } = it as ImageItem;
+    const { mask: _m, maskBy: _b, ...rest } = it as ImageItem;
     return rest as ImageItem;
   });
 }

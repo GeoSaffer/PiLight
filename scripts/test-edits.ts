@@ -2076,6 +2076,48 @@ function check(ok: unknown, what: string) {
     check(maxClamped.w === 984 && maxClamped.h === 684, "modal resize: clamps to viewport bounds");
   }
 
+  // a picture's crop follows its shape until it's kept (PiLight#229)
+  {
+    const G = await import("../src/lib/geom"), K = await import("../src/lib/mask");
+    const pic: any = { kind: "image", id: "pic", layerId: "L1", name: "p", imageId: "i", x: 0, y: 0, w: 100, h: 80, brightness: 0, contrast: 0, gamma: 1, invert: false };
+    const im = (id = "pic") => getState().doc.items.find((i) => i.id === id) as any;
+    const at = (id = "pic") => im(id).mask?.[0].pts[0].x;
+    const move = (set: string[], dx: number) => S.commit({ ...getState().doc, items: getState().doc.items.map((i) => (set.includes(i.id) ? G.translate(i, dx, 0) : i)) });
+    const start = () => { reset([pic, sq("a", 10)], ["pic", "a"]); C.maskImage(); };
+    start();
+    check(im().maskBy?.join() === "a" && at() === 10 && getState().selection.join() === "a", "masked, and its shape is selected");
+    move(["a"], 7);
+    check(at() === 17, "the crop follows the shape");
+    S.undo();
+    check(at() === 10, "and comes back with Undo");
+    move(["pic"], 5);
+    check(at() === 10 && im().x === 5, "moving the picture leaves the crop at the shape");
+    move(["pic", "a"], 5);
+    check(at() === 15 && im().x === 10, "both together");
+    const still = getState().doc;
+    S.preview({ ...still, items: still.items.map((i) => (i.id === "a" ? G.translate(i, 3, 0) : i)) });
+    check(at() === 18, "live while dragging");
+    S.preview(still);
+    check(K.cropMoves(still.items, ["a"]) && K.cropMoves(still.items, ["pic"]) && !K.cropMoves(still.items, ["pic", "a"]), "only one of them moving is a live drag");
+    // copies: with the shape it's a crop of its own; without, it goes with the picture
+    S.commit({ ...still, items: [...still.items, { ...G.translate(im(), 200, 0), id: "pic2" } as any, { ...G.translate(still.items.find((i) => i.id === "a")!, 200, 0), id: "a2" } as any] });
+    check(im("pic2").maskBy?.join() === "a2" && im().maskBy.join() === "a", "a copy of both follows the copied shape");
+    S.commit({ ...getState().doc, items: [...getState().doc.items, { ...G.translate(im(), 0, 0), id: "pic3" } as any] });
+    check(!im("pic3").maskBy && at("pic3") === 15, "a copy of the picture alone keeps its crop");
+    start();
+    S.setState({ selection: ["a"] });
+    C.keepCrop();
+    check(ids().join() === "pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Keep Crop, Remove Shape");
+    move(["pic"], 5);
+    check(at() === 15, "a kept crop goes with the picture");
+    start();
+    S.commit({ ...getState().doc, items: getState().doc.items.filter((i) => i.id !== "a") });
+    check(!im().maskBy && at() === 10, "deleting the shape keeps the crop");
+    start();
+    C.removeMask("pic");
+    check(!im().mask && !im().maskBy && ids().length === 2, "Remove Mask");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

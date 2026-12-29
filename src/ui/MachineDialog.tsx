@@ -6,7 +6,7 @@ import { BladeMachineFields } from "./BladeFields";
 import { PlasmaMachineFields } from "./PlasmaFields";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bidi, t } from "../lib/i18n";
-import { save as saveFile } from "@tauri-apps/plugin-dialog";
+import { ask, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { api, events } from "../lib/api";
 import { ShareLaserDialog } from "./ShareLaser";
 import { unverifiedModel } from "../lib/laserCatalog";
@@ -74,6 +74,17 @@ export function MachineDialog() {
   }, [editing]);
   if (!draft || !m) return null;
   const close = () => setState({ machineDraft: null });
+  const save = () => {
+    saveMachine({ ...m, name: m.name.trim() });
+    toast(isNew ? t("Added “{v}”.", { v: String(m.name.trim()) }) : t("Device settings saved."));
+    close();
+  };
+  // only Cancel drops changes without a question: a click beside the window used to (PiLight#152)
+  const changed = JSON.stringify(m) !== JSON.stringify(draft);
+  const leave = async () => {
+    if (changed && m.name.trim() && (await ask(t("Save your changes to “{name}”?", { name: m.name.trim() }), { title: t("Device Settings"), kind: "warning", okLabel: t("Save"), cancelLabel: t("Don't Save") }))) return save();
+    close();
+  };
   const up = (p: Partial<Machine>) => setM({ ...m, ...p });
   const custom = isCustom(m.id);
   const isNew = !getState().machines.some((x) => x.id === m.id);
@@ -81,11 +92,11 @@ export function MachineDialog() {
   const cur = tabs.find((t) => t.id === tab) ?? tabs[0];
 
   return (
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && !changed && close()}>
       <div className="modal machine-dialog" data-no-esc>
         <header>
           <h2>{isNew ? t("New device") : t("Device Settings")}</h2>
-          <button className="icon-btn" onClick={close}>✕</button>
+          <button className="icon-btn" onClick={() => void leave()}>✕</button>
         </header>
         {!isNew && unverifiedModel(m) && !m.worksSent && <VerifyBanner m={m} set={setM} close={close} />}
         <div className="prefs-panel">
@@ -126,11 +137,7 @@ export function MachineDialog() {
           <button
             className="btn primary"
             disabled={!m.name.trim()}
-            onClick={() => {
-              saveMachine({ ...m, name: m.name.trim() });
-              toast(isNew ? t("Added “{v}”.", { v: String(m.name.trim()) }) : t("Device settings saved."));
-              close();
-            }}
+            onClick={save}
           >
             {isNew ? t("Add machine") : t("Save")}
           </button>

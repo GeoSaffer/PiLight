@@ -275,7 +275,8 @@ presets. Untick the box there to start fresh, or if it's a different laser of th
 
 Device Settings holds everything about the laser picked in the **Laser** panel. Open it with the {{app.settings}} **Device Settings…**
 button in the **Laser** panel, or **PiLight ▸ Device Settings…** on a Mac (**⇧⌘,**), **File ▸ Device Settings…** on
-Windows and Linux (**Ctrl+Shift+,**). Press **Save** to keep your changes or **Cancel** to drop them.
+Windows and Linux (**Ctrl+Shift+,**). Press **Save** to keep your changes or **Cancel** to drop them. Closing
+the window with ✕ asks first if you changed anything, and a click beside the window doesn't close it then.
 
 Lasers added from PiLight's list already have the right values. Most people only change the name, the connection
 and the features. Speeds show in mm/s; you can choose inches and per-minute speeds in Preferences.

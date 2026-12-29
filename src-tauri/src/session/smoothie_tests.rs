@@ -136,7 +136,8 @@ fn pause_ends_with_the_beam_off_and_carrying_on_finishes_the_job() {
     r.wait("engraving", |r| r.burned() > 5.0);
     r.tx.send(Cmd::Realtime(b'!')).unwrap();
     r.wait("paused", |r| r.said("laser-console", "Paused, with the laser off"));
-    assert_eq!(r.state(), "Hold");
+    // the message comes just before the status that says so
+    r.wait("held", |r| r.state() == "Hold");
     let at = |r: &Run| { let l = r.board.lock().unwrap(); (l.pos(), l.beam(), l.moving(), l.burned_mm) };
     let before = at(&r);
     assert_eq!((before.1, before.2), (0.0, false));
