@@ -27,6 +27,7 @@ import { MenuIcon } from "./MenuIcon";
 import { useKeyTip } from "./keyTip";
 import { buttonsFor, getPlugins, hasUpdates, usePlugins } from "../lib/plugins/host";
 import { AskBar } from "./AskBar";
+import { MacrosBar } from "./Macros";
 import { aiReady } from "../lib/ask";
 import { PluginIcon } from "./PluginsDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
@@ -491,6 +492,7 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   props: () => <PropsBar />,
   plugins: () => null,
   ask: () => <AskBar />,
+  macros: () => <MacrosBar />,
 };
 
 /** The buttons plugins put at the start or the end of a place, after `before` and before `after` if there are any. `pressed`: called as well */
@@ -536,8 +538,9 @@ function targetAt(area: HTMLElement, x: number, y: number): Target | null {
   return { row: rows.length, index: 0 };
 }
 
-/** toolbars with nothing to show keep their place but aren't there: Plugins without a button, the prompt line without a service */
-const emptyBars = (plugged = getPlugins(), prefs = getPrefs()) => TOOLBAR_IDS.filter((id) => (id === "plugins" && !buttonsFor(plugged, "plugins").length) || (id === "ask" && !aiReady(prefs)));
+/** toolbars with nothing to show keep their place but aren't there: Plugins without a button, the prompt line without a service,
+ *  macros on a laser that takes none */
+const emptyBars = (plugged = getPlugins(), prefs = getPrefs(), gcode = takesGcode(getState().machine)) => TOOLBAR_IDS.filter((id) => (id === "plugins" && !buttonsFor(plugged, "plugins").length) || (id === "ask" && !aiReady(prefs)) || (id === "macros" && !gcode));
 
 async function areaMenu() {
   const shown = getToolbars();
@@ -661,10 +664,11 @@ export function Toolbars({ lead, trail }: { lead?: ReactNode; trail?: ReactNode 
   const saved = useToolbars();
   const plugged = usePlugins();
   const prefs = usePrefs();
+  const gcode = useStore((s) => takesGcode(s.machine));
   const layout = useMemo(() => {
-    const none = emptyBars(plugged, prefs);
+    const none = emptyBars(plugged, prefs, gcode);
     return none.length ? { ...saved, rows: saved.rows.map((r) => r.filter((id) => !none.includes(id))).filter((r) => r.length) } : saved;
-  }, [saved, plugged, prefs]);
+  }, [saved, plugged, prefs, gcode]);
   const area = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: ToolbarId; x: number; y: number; target: Target | null } | null>(null);
   useEffect(() => () => document.body.classList.remove("dock-dragging"), []);

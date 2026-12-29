@@ -286,7 +286,7 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .size-layer .size.target .label text { fill: var(--panel); }
 .size-layer .dot { fill: var(--accent); stroke: none; }
 .size-layer .size > path { fill: none; stroke: var(--accent); stroke-width: 1.2; }
-.size-layer .thin { stroke: var(--accent); stroke-width: 0.8; opacity: 0.55; }
+.size-layer .size > path.thin { stroke: var(--accent); stroke-width: 0.8; opacity: 0.55; }
 .size-layer .label { pointer-events: auto; cursor: pointer; }
 .size-layer .label rect { fill: var(--panel); stroke: var(--line); }
 .size-layer .label text { fill: var(--text); font-size: 11px; text-anchor: middle; direction: ltr; user-select: none; }
@@ -744,6 +744,20 @@ input[type="color"] { width: 32px; height: 28px; padding: 1px; }
 .macro-colors { display: flex; gap: 6px; }
 .macro-swatch { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; padding: 0; }
 .macro-swatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.macro-icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.macro-pic { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; padding: 0; }
+.macro-pic.name { width: auto; padding: 0 8px; font-size: 12px; }
+.macro-pic.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+/* the Macros toolbar */
+.macro-new.tb-btn > svg { width: 15px; height: 15px; }
+.macro-tb { position: relative; }
+.macro-tb.named { width: auto; padding: 0 8px; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.macro-tb.off { opacity: 0.45; }
+.macro-tb.moving { opacity: 0.4; }
+.macro-tb.drop-before::before, .macro-tb.drop-after::after { content: ""; position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--accent); border-radius: 1px; pointer-events: none; }
+.macro-tb.drop-before::before { inset-inline-start: -2px; }
+.macro-tb.drop-after::after { inset-inline-end: -2px; }
+.macro-add.macro-bar { color: var(--muted); }
 .macro-note { font-size: 12px; color: var(--muted); }
 .macro-note.warn { color: var(--accent-2); }
 

@@ -90,6 +90,15 @@ const addGuide = (axis: "x" | "y", at: number) => {
 };
 const removeGuides = (): Entry => ({ text: t("Remove All Guidelines"), action: () => commit({ ...getState().doc, guides: undefined }) });
 
+/** Right-click on a holding tab with its tool: remove it, or all of its shape's. */
+export async function showTabMenu(one: () => void, all: () => void) {
+  const menu = await Menu.new({ items: [
+    { text: t("Remove Tab"), action: one },
+    { text: t("Remove All Tabs from This Shape"), action: all },
+  ] });
+  await popupMenu(menu);
+}
+
 /** Right-click on guideline `i` of the page. */
 export async function showGuideMenu(i: number) {
   const g = guidesOf(getState().doc)[i];

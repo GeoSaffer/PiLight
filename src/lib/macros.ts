@@ -12,6 +12,9 @@ export interface Macro {
   gcode: string;
   /** button color (one of MACRO_COLORS); none = plain */
   color?: string;
+  /** its picture on the Macros toolbar (one of MACRO_ICONS); "" = its name; unset = the ready-made macro's with the same
+   *  commands, if there is one (`macroIcon`) */
+  icon?: string;
   /** ask "Run …?" before sending. Macros that turn the laser on always ask */
   confirm?: boolean;
   /** starts the laser's own auto focus: it's the Focus button in the Job pane (the user, 2026-12-27) */
@@ -20,6 +23,9 @@ export interface Macro {
 
 /** Button colors: muted enough for text on top in light and dark themes. */
 export const MACRO_COLORS = ["", "#3d7fc1", "#2f9b8f", "#5b9b3a", "#c48a1c", "#c2562f", "#b0436e", "#7a55b3"];
+
+/** Pictures for the Macros toolbar: "macro.<name>" in icons.json (PiLight#211) */
+export const MACRO_ICONS = ["home", "unlock", "origin", "center", "airOn", "airOff", "laserOn", "laserOff", "dot", "focus", "up", "down", "left", "right", "turn", "frame", "play", "pause", "stop", "power", "settings", "info", "list", "light", "water", "camera", "timer", "star", "1", "2", "3", "4"];
 
 export const DEFAULT_MACROS: Macro[] = [
   { id: "m-unlock", name: "Unlock", gcode: "$X ; clear an alarm" },
@@ -66,6 +72,17 @@ const SMOOTHIE_MACROS: Macro[] = SMOOTHIE_STARTERS.map((s, i) => ({ id: `m-smoot
 export const macrosFor = (m: Machine | null) => (!m || !capsFor(m).typedGcode ? null : m.family === "smoothie" ? SMOOTHIE_MACROS : MARLIN_MACROS);
 
 export const startersFor = (m: Machine | null) => (m && capsFor(m).typedGcode ? (m.family === "smoothie" ? SMOOTHIE_STARTERS : MARLIN_STARTERS) : STARTERS);
+
+/** the ready-made macros' pictures, by what they send */
+const READY: Record<string, string> = {
+  "$X": "unlock", "$H": "home", "G28 X Y": "home", "G90 G0 X0 Y0": "origin", "G90 G0 X0 Y0 F3000": "origin", "M8": "airOn", "M9": "airOff",
+  "$32=1": "settings", "$$": "list", "M503": "list", "$I": "info", "M115": "info", "M5": "laserOff", "G91 M3 S10 G1 X0.1 F100 M5 G90": "dot",
+};
+/** A macro's picture on the toolbar; none: its name is shown. */
+export function macroIcon(m: Omit<Macro, "id">): string | undefined {
+  if (m.icon !== undefined) return MACRO_ICONS.includes(m.icon) ? m.icon : undefined;
+  return READY[macroLines(m.gcode).join(" ")] ?? (m.focus ? "focus" : undefined);
+}
 
 /** The lines a macro sends: comments stripped, blanks dropped. */
 export function macroLines(gcode: string): string[] {

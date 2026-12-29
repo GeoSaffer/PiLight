@@ -16,7 +16,7 @@ const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
 import { closesAt, nearestLine, nearestSpot, snapPoint, spotsOf, type SnapLines, type Snapped } from "../lib/snap";
-import { showCanvasMenu, showGuideMenu, showNodeMenu } from "./contextMenu";
+import { showCanvasMenu, showGuideMenu, showTabMenu, showNodeMenu } from "./contextMenu";
 import { guideNear, guidesOf, placeGuide, rulerAt } from "../lib/guides";
 import { TextInPlace } from "./TextInPlace";
 import { PathBadge, TextBadge } from "./TextBadge";
@@ -386,6 +386,7 @@ export function DesignCanvas() {
   const outside = new Set(inGroup ? doc.items.filter((i) => !isIn(i, inGroup)).map((i) => i.id) : []);
   // zooming or panning under a mouse that stays put: it's over another place now
   const mouse = useRef<{ clientX: number; clientY: number } | null>(null);
+  const dropHovered = useRef(() => {});
   useEffect(() => { if (mouse.current) setCursor(toMm(mouse.current)); }, [view]);
   useEffect(() => { setPastePointer(() => (mouse.current ? toMm(mouse.current) : null)); return () => setPastePointer(() => null); }, [view]);
   const toPx = (p: Pt) => ({ x: p.x * view.scale + view.ox, y: p.y * view.scale + view.oy });
@@ -1114,7 +1115,8 @@ export function DesignCanvas() {
     // the holding tabs tool: every tab there is (a ring: put there by the layer), and where a click would put one
     if (tool === "tabs") {
       ctx.save();
-      const gap = (it: VectorItem, q: Pt, size: number, own: boolean, ghost = false) => {
+      const under = cursor && !drag.current ? tabUnder(cursor) : null;
+      const gap = (it: VectorItem, q: Pt, size: number, own: boolean, ghost = false, red = false) => {
         const n = onOutline(it, q);
         if (!n) return;
         ctx.globalAlpha = ghost ? 0.55 : 1;
@@ -1123,6 +1125,13 @@ export function DesignCanvas() {
         stretch(n.path.pts, n.s, size).forEach((z, i) => { const v = toPx(z); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
         ctx.stroke();
         const v = toPx(n.at);
+        if (red) { // what a click takes away
+          ctx.beginPath(); ctx.arc(v.x, v.y, 7.5, 0, Math.PI * 2);
+          ctx.fillStyle = CUT_RED; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(v.x - 3, v.y - 3); ctx.lineTo(v.x + 3, v.y + 3); ctx.moveTo(v.x + 3, v.y - 3); ctx.lineTo(v.x - 3, v.y + 3);
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.75; ctx.lineCap = "round"; ctx.stroke();
+          return;
+        }
         ctx.beginPath(); ctx.arc(v.x, v.y, 5, 0, Math.PI * 2);
         ctx.fillStyle = own ? col("--accent") : col("--bed"); ctx.fill();
         ctx.strokeStyle = own ? col("--canvas-ink") : col("--accent"); ctx.lineWidth = own ? 1 : 2; ctx.stroke();
@@ -1130,9 +1139,9 @@ export function DesignCanvas() {
       for (const it of doc.items) {
         if (it.kind !== "vector" || !shown(it, doc)) continue;
         const { at, own, size } = tabsOf(doc, it);
-        at.forEach((q) => gap(it, q, size, own));
+        at.forEach((q, i) => gap(it, q, size, own, false, under?.id === it.id && under.i === i));
       }
-      if (cursor && !drag.current && !tabUnder(cursor)) {
+      if (cursor && !drag.current && !under) {
         const to = tabSpot(cursor);
         if (to && "it" in to) gap(to.it, to.at, tabLayer(doc, to.it)!.layer.tabSize, true, true);
       }
@@ -1511,6 +1520,11 @@ export function DesignCanvas() {
     }
     return best;
   };
+
+  const dropTab = (on: { id: string; at: Pt[]; i: number }) => commit(withTabs(getState().doc, on.id, on.at.filter((_, i) => i !== on.i)));
+
+  /** Delete takes the one under the mouse (the key handler keeps an older view of the page) */
+  dropHovered.current = () => { const on = cursor && !drag.current && tabUnder(cursor); if (on) dropTab(on); };
 
   /** Where a click would put a holding tab, or why it can't have one; null: no line there. */
   const tabSpot = (p: Pt): { it: VectorItem; at: Pt } | { why: string } | null => {
@@ -1968,7 +1982,7 @@ export function DesignCanvas() {
     if (d.kind === "corner" || d.kind === "scale" || d.kind === "rotate") force((n) => n + 1); // its label goes
     if (d.kind === "tab") {
       if (d.moved) pushHistory(d.before);
-      else commit(withTabs(d.before, d.id, d.at.filter((_, i) => i !== d.i))); // a click takes it away
+      else dropTab(d); // a click takes it away
       force((n) => n + 1);
     }
     if (d.kind === "guide") {
@@ -2185,7 +2199,11 @@ export function DesignCanvas() {
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         // a size on the design goes first; while the parameters are open the shapes are never deleted
-        if (deleteSize() || getState().tool === "size" || getState().tool === "tabs") return;
+        if (getState().tool === "tabs") {
+          dropHovered.current();
+          return;
+        }
+        if (deleteSize() || getState().tool === "size") return;
         if (nodeMode) { if (getState().nodeSel.length) deleteNodes(); }
         else deleteSelection();
       }
@@ -2249,7 +2267,7 @@ export function DesignCanvas() {
   // on the handles: what they do; a side does two things, until the drag says which. 8 turns
   const way = drag.current?.kind === "scale" ? drag.current.way : null, upright = sided === 1 || sided === 5;
   const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
-  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : CROSS_CURSOR;
+  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : tool === "tabs" && cursor && !drag.current && tabUnder(cursor) ? "pointer" : CROSS_CURSOR;
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -2262,8 +2280,13 @@ export function DesignCanvas() {
           // Ctrl-drag on a corner's dot: on a Mac Ctrl-click also asks for the menu
           if (drag.current?.kind === "corner") return;
           // while drawing (shapes, line, pen, text) a right-click does nothing
-          if (tool !== "select" && !nodeTool && tool !== "measure") return;
+          if (tool !== "select" && !nodeTool && tool !== "measure" && tool !== "tabs") return;
           const p = toMm(e);
+          if (tool === "tabs") {
+            const on = tabUnder(p);
+            if (on) showTabMenu(() => dropTab(on), () => commit(withTabs(getState().doc, on.id, []))).catch(() => {});
+            return;
+          }
           if (nodeTool && nodeMenuAt(p)) return;
           const line = guideAt(p);
           if (line && line.i != null) return void showGuideMenu(line.i).catch(() => {});

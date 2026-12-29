@@ -51,6 +51,9 @@ Out of the box there are two rows of toolbars:
 
 Buttons that need a selection stay greyed out until you select something.
 
+On a laser that takes G-code there is also a **Macros** toolbar, hidden at first, with a button for each of your
+[macros](06-running-jobs.md#macros).
+
 There is also a **Zoom** toolbar, hidden at first: {{view.zoomIn}} zoom in, {{view.zoomOut}} zoom out,
 {{view.zoomFit}} zoom to the work area and {{view.zoomSel}} zoom to the selection.
 

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "plugins" | "ask";
+export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "plugins" | "ask" | "macros";
 export const TOOLBARS: Record<ToolbarId, string> = {
   file: t("File"),
   edit: t("Edit"),
@@ -17,11 +17,13 @@ export const TOOLBARS: Record<ToolbarId, string> = {
   plugins: t("Plugins"),
   /** the prompt line: only once an AI service is connected (ask.ts) */
   ask: t("Ask PiLight"),
+  /** a button for each of the laser's macros: only on lasers that take G-code (PiLight#211) */
+  macros: t("Macros"),
 };
 export const TOOLBAR_IDS = Object.keys(TOOLBARS) as ToolbarId[];
 /** not added by themselves to a saved layout that never had them (right-click the toolbar area to show
  * them): the ones a first start hides too */
-const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view"];
+const HIDDEN_BY_DEFAULT: ToolbarId[] = ["view", "macros"];
 
 /** `known`: toolbars the saved layout has heard of; newer ones get added to it */
 export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
@@ -113,5 +115,6 @@ export function setToolbars(t: ToolbarLayout) {
   subs.forEach((f) => f());
 }
 export const toggleToolbar = (id: ToolbarId) =>
-  setToolbars(isShown(layout, id) ? hideToolbar(layout, id) : placeToolbar(layout, id, Math.max(0, layout.rows.length - 1), 99));
+  // (macros on a row of their own, as there can be many)
+  setToolbars(isShown(layout, id) ? hideToolbar(layout, id) : placeToolbar(layout, id, Math.max(0, layout.rows.length - (id === "macros" ? 0 : 1)), 99));
 export const resetToolbars = () => setToolbars(clone(DEFAULT_TOOLBARS));

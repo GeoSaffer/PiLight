@@ -116,6 +116,13 @@ go to origin, air on or off, and so on.
   a **Color**, and **Try it** before you save.
 - Drag a macro up or down to change the order, for example to keep the ones that belong together next to each other.
 - Right-click a macro to run, edit, duplicate, move or delete it.
+- **Show as a toolbar**, at the bottom of the list, puts your macros in the toolbar area at the top of the window.
+
+On the **Macros** toolbar each macro is a button: click it to send it, drag it to change the order, and right-click it
+for the same menu as in the list. **+** makes a new one. Under **Picture on the Macros toolbar** in the macro's editor,
+pick one of the pictures or **Name** to show its name. The ready-made ones have a picture already. The buttons are dimmed
+until the laser is connected and while a job runs. The toolbar moves and hides like the
+[other toolbars](02-interface.md#the-toolbars).
 
 Some lasers come with macros of their own. The TwoTrees TS2, for example, has **Autofocus**. It's also the **Focus**
 button under **Start**: move the head over the material first, then press it. An xTool S1 needs its lid closed for it.

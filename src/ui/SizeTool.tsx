@@ -103,7 +103,8 @@ export function SizeLayer({ view, moving }: { view: View; moving: boolean }) {
         const arc = l.arc && { a: px({ x: l.arc.c.x + Math.cos(l.arc.a) * l.arc.r, y: l.arc.c.y + Math.sin(l.arc.a) * l.arc.r }), b: px({ x: l.arc.c.x + Math.cos(l.arc.b) * l.arc.r, y: l.arc.c.y + Math.sin(l.arc.b) * l.arc.r }), r: l.arc.r * view.scale };
         return (
           <g key={`${nameOf(l.id)} ${k}`} className={`size ${red ? "red" : mine ? "mine" : ""} ${s.drop?.onto && nameOf(s.drop.onto) === nameOf(l.id) ? "target" : ""} ${l.by ? "by" : ""}`}>
-            {l.thin.map(([a, b], i) => { const p = px(a), q = px(b); return <line key={i} className="thin" x1={p.x} y1={p.y} x2={q.x} y2={q.y} />; })}
+            {/* one shape for both: a level line of its own, with no height at all, went missing on a Mac (the user, 2026-12-29) */}
+            {l.thin.length > 0 && <path className="thin" d={l.thin.map(([a, b]) => { const p = px(a), q = px(b); return `M${p.x} ${p.y}L${q.x} ${q.y}`; }).join("")} />}
             {l.arrows.map(([a, b], i) => { const p = px(a), q = px(b); return <path key={i} d={`M${p.x} ${p.y}L${q.x} ${q.y}${arrow(p, q)}`} />; })}
             {arc && <path d={`M${arc.a.x} ${arc.a.y}A${arc.r} ${arc.r} 0 0 1 ${arc.b.x} ${arc.b.y}`} />}
             <g className="label" data-size={sized ? id : undefined} data-rule={id} onPointerEnter={() => setOver(id)} onPointerLeave={() => setOver((o) => (o === id ? null : o))} onPointerDown={(e) => down(e, l, rule)} onPointerMove={(e) => move(e, sized)} onPointerUp={up} onDoubleClick={(e) => { e.stopPropagation(); chooseRule(l.id, true); }}>

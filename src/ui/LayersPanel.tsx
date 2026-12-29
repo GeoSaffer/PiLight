@@ -771,7 +771,7 @@ export function LayersPanel() {
                   <Toggle label={t("Skip inner shapes")} value={layer.tabsSkipInner} onChange={(tabsSkipInner) => up({ tabsSkipInner })} hint={t("Holes and cut-outs inside a part drop free")} />
                   <div className="row">
                     <button className={`btn small ${tool === "tabs" ? "on" : ""}`} title={t("Click a cut on the design to add a tab, drag a tab to move it, click it to remove it")} onClick={() => setState({ tool: tool === "tabs" ? "select" : "tabs" })}>{t("Place by Hand")}</button>
-                    {placed > 0 && <button className="link-btn" title={t("Shapes on this layer have tabs placed by hand. This gives them the layer's automatic ones again")} onClick={() => commit(automatic(getState().doc, splitKey(layer.id)[0]))}>{t("Make automatic ({n})", { n: placed })}</button>}
+                    {placed > 0 && <button className="link-btn" title={layer.tabCount > 0 ? t("Shapes on this layer have tabs placed by hand. This gives them the layer's automatic ones again") : t("Remove every tab placed by hand on this layer")} onClick={() => commit(automatic(getState().doc, splitKey(layer.id)[0]))}>{layer.tabCount > 0 ? t("Make automatic ({n})", { n: placed }) : t("Remove all")}</button>}
                   </div>
                 </>
               )}

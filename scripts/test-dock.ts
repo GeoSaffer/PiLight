@@ -104,5 +104,20 @@ check(loadLastRuidaSendName() === "TEST01", "persists and reloads sanitized last
 saveLastRuidaSendName("");
 check(loadLastRuidaSendName() === "TEST01", "empty save does not overwrite stored last sent name");
 
+// the Macros toolbar (PiLight#211)
+{
+  const T = await import("../src/lib/toolbars"), M = await import("../src/lib/macros"), icons = (await import("../src/lib/icons.json")).default as Record<string, unknown>;
+  T.resetToolbars();
+  check(!T.isShown(T.getToolbars(), "macros") && !T.isShown(T.sanitizeToolbars({ rows: [["file"]], known: ["file"] }), "macros"), "macros are hidden until they're asked for");
+  const rows = T.getToolbars().rows.length;
+  T.toggleToolbar("macros");
+  check(T.getToolbars().rows[rows].join() === "macros" && T.isShown(T.sanitizeToolbars(JSON.parse(localStorage.getItem("pilight.toolbars")!)), "macros"), "then on a row of their own, and remembered");
+  T.toggleToolbar("macros");
+  check(T.getToolbars().rows.length === rows, "and hidden again");
+  check(M.MACRO_ICONS.every((i) => icons[`macro.${i}`]), "every picture is there");
+  check([...M.DEFAULT_MACROS, ...M.STARTERS, ...M.MARLIN_STARTERS, ...M.SMOOTHIE_STARTERS].every((m) => M.macroIcon(m)), "every ready-made macro has one");
+  check(!M.macroIcon({ name: "a", gcode: "M8", icon: "" }) && M.macroIcon({ name: "a", gcode: "G4 P1", icon: "star" }) === "star" && !M.macroIcon({ name: "a", gcode: "G4 P1" }), "the chosen one, or the name");
+}
+
 console.log(failed ? `${failed} of ${checks} dock checks failed` : `${checks} dock checks passed`);
 process.exit(failed ? 1 : 0);

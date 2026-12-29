@@ -21,6 +21,7 @@ import { PluginButtons, Toolbars } from "./ui/Toolbars";
 import { DiscordButton } from "./ui/DiscordButton";
 import { CoffeeButton } from "./ui/CoffeeButton";
 import { MenuIcon } from "./ui/MenuIcon";
+import { MacroEditorHost } from "./ui/Macros";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
@@ -508,6 +509,7 @@ export default function App() {
       <EditItemDialog />
       <LaserTestWizard />
       <PreferencesDialog />
+      <MacroEditorHost />
       <AboutDialog />
       <IconsDialog />
       <UpdateDialog />
