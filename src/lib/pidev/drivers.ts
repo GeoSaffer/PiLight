@@ -77,6 +77,8 @@ export interface DriverCaps {
   /** its lasers correct their own lens, size and position, so Calibrate Laser has nothing to do, unless the laser's
    *  profile says otherwise (`laser.features.calibration`; the user, 2026-12-22) */
   selfCalibrated?: boolean;
+  /** a scanning offset works on it (Rust `LaserPlugin::scan_offset`): its engraved rows are sent as moves */
+  scanOffset?: boolean;
   /** it takes GRBL commands: its $ settings (read on connect, Machine Settings ▸ Read), $H to home, macros, the
    *  G-code tab, and a USB speed PiLight can find */
   grblCommands?: boolean;
@@ -215,7 +217,7 @@ export const DRIVERS: DriverDescriptor[] = [
     // galvos too, when their controller takes G-code and moves its own mirrors (WeCreat Lumos)
     motion: ["gantry", "galvo"], kinds: ["diode", "co2", "fiber"], links: ["usb", "wifi", "ethernet", "file"],
     baseByKind: { diode: "diode-10w", co2: "co2-60w", fiber: "fiber-30w" },
-    caps: { jog: true, grblCommands: true, gcodeJobs: true, recorder: "grbl" },
+    caps: { jog: true, grblCommands: true, gcodeJobs: true, recorder: "grbl", scanOffset: true },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
       optional: [...Z, "airLevel"],
@@ -235,7 +237,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "marlin", version: 1, name: "Marlin", controller: "grbl", label: "Marlin",
     motion: ["gantry"], kinds: ["diode", "co2", "fiber"], links: ["usb", "wifi", "ethernet", "file"],
     baseByKind: { diode: "marlin", co2: "marlin", fiber: "marlin" },
-    caps: { jog: true, typedGcode: true, gcodeJobs: true, recorder: "grbl" },
+    caps: { jog: true, typedGcode: true, gcodeJobs: true, recorder: "grbl", scanOffset: true },
     note: t("PiLight's Marlin support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser."),
     options: {
       laserPower: {
@@ -262,7 +264,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "smoothie", version: 1, name: "Smoothieware", controller: "grbl", label: "Smoothieware",
     motion: ["gantry"], kinds: ["diode", "co2", "fiber"], links: ["usb", "ethernet", "file"],
     baseByKind: { diode: "smoothie", co2: "smoothie", fiber: "smoothie" },
-    caps: { jog: true, typedGcode: true, gcodeJobs: true, recorder: "grbl" },
+    caps: { jog: true, typedGcode: true, gcodeJobs: true, recorder: "grbl", scanOffset: true },
     note: t("PiLight's Smoothieware support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser."),
     options: {
       fullPower: {
@@ -294,7 +296,7 @@ export const DRIVERS: DriverDescriptor[] = [
     id: "aliencell", version: 1, name: "Aliencell", controller: "grbl", label: "Aliencell", makerApp: "Aliencell Space",
     motion: ["gantry"], kinds: ["diode"], links: ["usb", "wifi"],
     profiles: { x1: { base: "diode-10w", family: "aliencell" } },
-    caps: { gcodeJobs: true, buttonStart: true, recorder: "grbl", cameras: true },
+    caps: { gcodeJobs: true, buttonStart: true, recorder: "grbl", cameras: true, scanOffset: true },
     connect: { kinds: [["aliencell", "Wi-Fi"], ["serial", "USB"]], links: { usb: "serial", wifi: "aliencell" } },
     layerFields: {
       default: ["speed", "power", "powerMin", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
@@ -452,7 +454,7 @@ export const DRIVERS: DriverDescriptor[] = [
     note: t("Ruida support is new: it has cut and engraved on real lasers, but framing and the current position may not work right yet. Stay at the laser, and try a small job at low power first."),
     motion: ["gantry"], kinds: ["co2"], links: ["usb", "ethernet", "wifi", "file"],
     baseByKind: { co2: "co2-ruida" },
-    caps: { jog: true, noRotary: true, autoFocus: true, jogZ: true },
+    caps: { jog: true, noRotary: true, autoFocus: true, jogZ: true, scanOffset: true },
     options: {
       tubes: {
         values: ["1", "2"], default: "1", hint: t("Two: each layer picks laser 1, laser 2 or both, with a power for each"),
@@ -495,7 +497,7 @@ export const DRIVERS: DriverDescriptor[] = [
     note: t("TopWisdom support is untested: no job from PiLight has run on one yet. Stay at the laser, and try a small job at low power on scrap first. Over USB, PiLight can stop a job but not pause it. A saved job file starts from the origin you set at the laser's panel, not from where the design is."),
     motion: ["gantry"], kinds: ["co2"], links: ["usb", "file"],
     baseByKind: { co2: "co2-topwisdom" },
-    caps: { jog: true, noRotary: true },
+    caps: { jog: true, noRotary: true, scanOffset: true },
     connect: { kinds: [["topwisdom", "USB"], ["file", "Save job file"]], links: { usb: "topwisdom" } },
     layerFields: {
       default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],
@@ -511,7 +513,7 @@ export const DRIVERS: DriverDescriptor[] = [
     note: "Trocen support is untested: no job from PiLight has run on one yet. Stay at the laser, and try a small job at low power on scrap first. Where the job starts depends on the origin mode set at the laser's panel, so frame it there before you start.",
     motion: ["gantry"], kinds: ["co2"], links: ["file"],
     baseByKind: { co2: "co2-trocen" },
-    caps: { noRotary: true },
+    caps: { noRotary: true, scanOffset: true },
     connect: { kinds: [["file", "Save job file"]], links: {} },
     layerFields: {
       default: ["speed", "power", "passes", "interval", "scanAngle", "overscan", "bidir", "dither", "airAssist", "tabs", "overcut", "leadIn", "perforate"],

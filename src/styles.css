@@ -1478,6 +1478,20 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
 .delay-cell.on .hit { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 1.5; }
 .delay-cell text { fill: var(--muted); font-size: 10px; text-anchor: middle; }
 .delay-cell.cur text { fill: var(--text); font-weight: 700; }
+.scan-card.idle .delay-cell { cursor: default; }
+.scan-card.idle .delay-cell:hover .hit { fill: transparent; }
+.scan-card .delay-cell .bar { fill: var(--text); stroke: none; }
+.scan-card .delay-cell text { font-size: 8.5px; }
+.scan-card .scan-num { fill: var(--muted); font-size: 10px; text-anchor: middle; }
+.scan-card .scan-speed { fill: var(--text); font-size: 11px; text-anchor: end; }
+.scan-looks { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; }
+.scan-looks span { display: flex; align-items: center; gap: 8px; }
+.scan-looks svg { width: 48px; height: 34px; }
+.scan-looks line { stroke: var(--text); stroke-width: 2; }
+.scan-pic + .calibrate-steps .segmented button { white-space: nowrap; }
+.scan-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; }
+/* the headings stand over the first line only; the others keep theirs for screen readers */
+.scan-row + .scan-row .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .delay-rows { display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
 
 /* Laser Settings: an unverified catalog laser asks whether it works */

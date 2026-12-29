@@ -57,6 +57,8 @@ export interface Layer {
   wobbleStep: number;
   /** galvo delays for this layer alone (µs; unset = the laser's): only the delay test sets them */
   galvoDelays?: { laserOn?: number; laserOff?: number; polygon?: number };
+  /** this layer's own scanning offset, mm (unset = the laser's table): only the scanning offset test sets it */
+  scanShift?: number;
   /** holding tabs on closed cut shapes (line mode) */
   tabs: boolean;
   tabCount: number;
@@ -402,6 +404,11 @@ export interface CustomField {
   send: { gcodeBefore?: string; gcodeAfter?: string };
 }
 
+/** One line of a laser's scanning offset table (Rust `scan_offset::ScanPoint`): mm/s, and mm. */
+export interface ScanPoint { speed: number; /** + starts each row earlier */ shift: number; /** + moves all rows to the right */ initial: number }
+/** `points2`: the second tube's, on a laser with two */
+export interface ScanOffset { on: boolean; points: ScanPoint[]; points2: ScanPoint[] }
+
 export interface Machine {
   id: string;
   name: string;
@@ -418,6 +425,8 @@ export interface Machine {
    *  towards the front), before the scale; set by Calibrate Laser… */
   offsetX?: number;
   offsetY?: number;
+  /** how far engraved rows are moved for each speed, so both directions line up (lib/scanOffset.ts) */
+  scanOffset?: ScanOffset;
   sMax: number;
   maxRate: number;
   accel: number;

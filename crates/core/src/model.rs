@@ -202,6 +202,9 @@ pub struct Layer {
     /// galvo delays for this layer alone (µs; unset = the laser's). Only the delay test burns with these.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub galvo_delays: Option<GalvoDelays>,
+    /// this layer's own scanning offset, mm (unset = the laser's table). Only the scanning offset test burns with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scan_shift: Option<f64>,
     // ---- holding tabs (line mode) ----
     /// leave small uncut bridges so parts stay in the sheet
     pub tabs: bool,
@@ -327,6 +330,7 @@ impl Default for Layer {
             wobble_size: 0.3,
             wobble_step: 0.1,
             galvo_delays: None,
+            scan_shift: None,
             tabs: false,
             tab_count: 4,
             tab_size: 0.5,

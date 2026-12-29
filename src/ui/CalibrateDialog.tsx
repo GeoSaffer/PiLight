@@ -5,6 +5,7 @@
 //     to change), run them, measure them in a new photo, save the laser's Offset X / Y and Scale X / Y.
 //   • Scale: a gantry with no camera burns one square to measure with a ruler (Scale X / Y); a galvo burns three, for
 //     the two mirrors' Scale (Steve, 2026-12-18).
+//   • Scanning offset (ScanOffsetTab.tsx): gantries whose engraved rows are sent as moves.
 //   • Galvo lens: the 81-point lens test (GalvoCalibrate.tsx). Red dot (RedDotAlign.tsx) and Laser timing (DelayTest.tsx,
 //     JCZ / BSL cards) beside it. Galvo tabs show only on galvo-card lasers. All of them save to the laser as they go;
 //     Device Settings ▸ Advanced keeps the numbers and opens this dialog at a tab (and takes what it saved into its own
@@ -14,7 +15,7 @@
 import { rotarySteps, rotaryStepsPatch } from "../lib/rotarySteps";
 import { useEffect, useRef, useState } from "react";
 import { addPage, allPages, commit, getState, removePage, setState, switchPage, toast, useStore } from "../lib/store";
-import { canCalibrate, capsFor, galvoCard, linkCaps } from "../lib/caps";
+import { canCalibrate, capsFor, galvoCard, linkCaps, takesScanOffset } from "../lib/caps";
 import { findSquares, laserCorrection, squareLayout } from "../lib/camSquares";
 import { ROTARY_LAYER, RULER_LAYER, SQUARES_LAYER, rotaryCorrected, rotaryFix, rotaryLayer, rotarySide, rulerLayer, rulerScale, rulerSide, squaresLayer, withRotarySquare, scaleSides, withRulerSquare, withScaleSquares, withOnlySquares, withSquares } from "../lib/alignSquares";
 import * as cam from "../lib/cameraRuntime";
@@ -29,12 +30,14 @@ import { MenuIcon } from "./MenuIcon";
 import { GalvoCalibrate } from "./GalvoCalibrate";
 import { HeadDotAlign, RedDotAlign } from "./RedDotAlign";
 import { DelayTest } from "./DelayTest";
+import { ScanOffsetTab } from "./ScanOffsetTab";
+import { SCAN_LAYER } from "../lib/scanOffset";
 import { CalSteps, type CalStep } from "./CalSteps";
 import { DEFAULT_GALVO } from "./MachineDialog";
 import type { GalvoSettings, Layer, Machine, Pt } from "../lib/types";
 
 type Measured = NonNullable<ReturnType<typeof laserCorrection>>;
-export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary" | "rotaryLine";
+export type CalibrateTab = "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary" | "rotaryLine" | "scan";
 type Tab = CalibrateTab;
 
 /** What kind of camera a laser has, for calibrating. */
@@ -56,6 +59,8 @@ export function tabsFor(m: Machine, hasCalib: boolean): Tab[] {
   if (m.motion === "gantry" && (c === "field" || c === "x1")) tabs.push("position");
   // a gantry with no camera that measures the burn: a square and a ruler (the user, 2026-12-08)
   else if (m.motion === "gantry") tabs.push("ruler");
+  // rows engraved back and forth, lined up (the user, 2026-12-28)
+  if (takesScanOffset(m)) tabs.push("scan");
   if (galvoCard(m)) tabs.push("lens", "redDot");
   // a gantry's red dot or crosshair on the head: how far from the beam it shines (the user, 2026-12-20)
   else if (m.motion === "gantry" && m.redDot?.on) tabs.push("redDot");
@@ -90,6 +95,7 @@ const TAB_ABOUT: Record<Tab, () => string> = {
   lens: () => t("Burns a grid of dots on a printed sheet and measures them, so the whole field burns true: the right size, square, and without bowing toward the edges."),
   redDot: () => t("Lines the red pointer up with the beam, so a frame shows exactly where the job will burn."),
   timing: () => t("Burns small squares at different delays, so lines start and stop cleanly and corners stay sharp."),
+  scan: () => t("Engraves small blocks back and forth at several speeds, so you can pick the ones whose rows meet, and fast engraving gets sharp edges (the scanning offset table)."),
   camera: () => t("Lines a camera over the bed up with the laser, so its photos show exactly where things will burn."),
   rotary: () => t("Burns a square round the object for you to measure, so designs come out the right size around it (the rotary's steps per rotation)."),
   rotaryLine: () => t("Frames a red line where rotary jobs burn, so you can set the rotary under it: the object's axis right below the line."),
@@ -101,6 +107,7 @@ const TAB_LABEL: Record<Tab, () => string> = {
   lens: () => t("Galvo lens"),
   redDot: () => t("Red dot"),
   timing: () => t("Laser timing"),
+  scan: () => t("Scanning offset"),
   camera: () => t("Camera"),
   rotary: () => t("Rotary"),
   rotaryLine: () => t("Rotary position"),
@@ -160,6 +167,7 @@ export function CalibrateDialog() {
           {cur === "timing" && <DelayTest m={m} set={saveGalvo} />}
           {cur === "camera" && cameraKind(m, !!calib) === "x1" && <BedCameraTab ready={!!calib?.x1} />}
           {cur === "camera" && cameraKind(m, !!calib) !== "x1" && <CameraTab m={m} page={page} hasCalib={!!calib} rms={calib?.rmsMm} />}
+          {cur === "scan" && <ScanTab m={m} page={page} />}
           {cur === "rotary" && <RotaryTab m={m} page={page} />}
           {cur === "rotaryLine" && <RotaryLineTab m={m} />}
         </div>
@@ -192,12 +200,18 @@ function useCalibrationPage(page: PageRef, firstLayer: () => Layer) {
     }
     // one left over from a calibration PiLight was closed during (autosave brought it back): use it again
     const s0 = getState();
-    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER || l.name === RULER_LAYER || l.name === ROTARY_LAYER));
+    const left = allPages().find((p) => p.name === t("Calibration") && p.doc.layers.every((l) => l.name === SQUARES_LAYER || l.name === RULER_LAYER || l.name === ROTARY_LAYER || l.name.startsWith(SCAN_LAYER)));
     const back = left && left.id === s0.pageId ? (s0.pages.find((p) => p.id !== left.id)?.id ?? s0.pageId) : s0.pageId;
     if (left) switchPage(left.id);
     else addPage(t("Calibration"), { layers: [firstLayer()], items: [] });
     page.current = { mine: getState().pageId, back };
   }, []);
+}
+
+/** The scanning offset test, on the calibration page. */
+function ScanTab({ m, page }: { m: Machine; page: PageRef }) {
+  useCalibrationPage(page, () => rulerLayer(m));
+  return <ScanOffsetTab key={m.id} m={m} onPage={() => { if (page.current && getState().pageId !== page.current.mine) switchPage(page.current.mine); }} />;
 }
 
 function PositionTab({ m, page }: { m: Machine; page: PageRef }) {

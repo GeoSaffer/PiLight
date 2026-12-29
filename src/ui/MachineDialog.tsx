@@ -16,7 +16,8 @@ import { backUpLaser, canJogZ, openLaserTest, readDollars, readSensor } from "..
 import { FRAME_POWER_MAX, finishOf, framePowerPct, frameSpeedMax, frameSpeedOf } from "../lib/frame";
 import { controllerPatch } from "../lib/controllerPatch";
 import { takesGcode } from "../lib/macros";
-import { capsFor, galvoCard, leftoverOffset, NO_OFFSET } from "../lib/caps";
+import { canCalibrate, capsFor, galvoCard, leftoverOffset, NO_OFFSET, takesScanOffset } from "../lib/caps";
+import { ScanOffsetFields } from "./ScanOffsetTab";
 import { driverOf, driverOptions } from "../lib/pidev/drivers";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
@@ -358,6 +359,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
         </section>
       </div>
       <div className="prefs-col">
+        {takesScanOffset(m) && <ScanOffsetFields m={m} up={up} calibrate={canCalibrate(m) && !m.fileOnly ? () => openCalibrate("scan") : undefined} />}
         {isPlasma(m) && <PlasmaMachineFields m={m} up={up} />}
         {isBlade(m) && <BladeMachineFields m={m} up={up} />}
         {!isCutter(m) && <section>
@@ -715,7 +717,7 @@ export const DEFAULT_GALVO: GalvoSettings = {
 function withCalibration(m: Machine, newLens: boolean): Machine {
   const saved = getState().machines.find((x) => x.id === m.id);
   if (!saved) return m;
-  const out: Machine = { ...m, offsetX: saved.offsetX, offsetY: saved.offsetY, scaleXPct: saved.scaleXPct, scaleYPct: saved.scaleYPct };
+  const out: Machine = { ...m, offsetX: saved.offsetX, offsetY: saved.offsetY, scaleXPct: saved.scaleXPct, scaleYPct: saved.scaleYPct, scanOffset: saved.scanOffset };
   if (saved.galvo) {
     const sg = saved.galvo;
     out.galvo = {

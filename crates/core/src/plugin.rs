@@ -132,6 +132,11 @@ pub trait LaserPlugin: Send + Sync {
 
     // discovery (§4.9)
 
+    /// Whether a scanning offset (`crate::scan_offset`) works on it: its jobs hold engraved rows as moves, and nothing
+    /// else lines them up already.
+    fn scan_offset(&self) -> bool {
+        false
+    }
     /// USB devices it drives directly (not serial ports).
     fn usb_ids(&self) -> &'static [UsbId] {
         &[]
@@ -145,6 +150,9 @@ pub trait LaserPlugin: Send + Sync {
 struct Grbl;
 
 impl LaserPlugin for Grbl {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "grbl"
     }
@@ -349,6 +357,9 @@ fn now_utc() -> (String, String) {
 }
 
 impl LaserPlugin for Aliencell {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "aliencell"
     }
@@ -385,6 +396,9 @@ impl LaserPlugin for Aliencell {
 struct Marlin;
 
 impl LaserPlugin for Marlin {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "marlin"
     }
@@ -407,6 +421,9 @@ impl LaserPlugin for Marlin {
 struct Smoothie;
 
 impl LaserPlugin for Smoothie {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "smoothie"
     }
@@ -472,6 +489,9 @@ pub const ALIENCELL_PORT: u16 = 6688;
 struct Ruida;
 
 impl LaserPlugin for Ruida {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "ruida"
     }
@@ -511,6 +531,9 @@ impl LaserPlugin for Ruida {
 struct Topwisdom;
 
 impl LaserPlugin for Topwisdom {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "topwisdom"
     }
@@ -552,6 +575,9 @@ impl LaserPlugin for Topwisdom {
 struct Trocen;
 
 impl LaserPlugin for Trocen {
+    fn scan_offset(&self) -> bool {
+        true
+    }
     fn id(&self) -> &'static str {
         "trocen"
     }

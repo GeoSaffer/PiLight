@@ -5,6 +5,7 @@ import { ownDriver, type DriverCaps, type MeasureKind } from "./pidev/drivers";
 import type { LaserKind } from "./types";
 import { deviceModelOf } from "./pidev/layerFields";
 import { connKindsFor } from "./connKinds";
+import { isCutter } from "./blade";
 import { xtoolProfileFor } from "./laserCatalog";
 import type { Machine } from "./types";
 import type { XtoolProfile } from "./xcamAlign";
@@ -196,6 +197,10 @@ export const holdsRedDot = (m: Machine) => galvoCard(m) && !(m.controller === "b
 /** Whether PiLight can calibrate the laser itself (lens, size, position): what its profile says (`features.calibration`),
  *  else its driver. A camera to line up and the rotary are apart from this (the user, 2026-12-22). */
 export const canCalibrate = (m: Machine) => deviceModelOf(m)?.device?.calibration ?? !driverCaps(m).selfCalibrated;
+
+/** Whether a scanning offset does anything on a laser (Rust `scan_offset::takes`): a head on rails whose engraved rows
+ *  are sent as moves, and which doesn't line them up itself. */
+export const takesScanOffset = (m: Machine) => m.motion === "gantry" && !isCutter(m) && !!driverCaps(m).scanOffset;
 
 /** A laser's offset and scale as one value, "" when all are 0. */
 export const offsetKey = (m: Machine) => {

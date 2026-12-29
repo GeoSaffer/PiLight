@@ -208,7 +208,7 @@ export interface AppState {
   cameraAlignOpen: boolean;
   /** the Calibrate dialog (CalibrateDialog.tsx): laser offset and scale, galvo lens test, a camera over the bed */
   /** Tools ▸ Calibrate Laser…: open, or open at a tab */
-  calibrateOpen: boolean | "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary" | "rotaryLine";
+  calibrateOpen: boolean | "position" | "ruler" | "lens" | "redDot" | "timing" | "camera" | "rotary" | "rotaryLine" | "scan";
   /** bumps whenever a new overlay image is ready */
   cameraFrameSeq: number;
   /** preview outlines (e.g. array copies) drawn dashed on the canvas */

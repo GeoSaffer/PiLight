@@ -3,6 +3,7 @@
 // offers it back on its last step. It comes back under its old id, so what's filed under the id (camera alignment,
 // materials, setup checklist) is its again too. Pure, tested in scripts/test-kept.ts.
 import { t } from "./i18n";
+import { hasScanOffset, scanOffsetOf } from "./scanOffset";
 import type { GalvoSettings, Machine, Rotary } from "./types";
 
 /** A laser taken off the list, whole, and when (ISO). */
@@ -47,6 +48,7 @@ export function whatComesBack(old: Machine, fresh: Machine, filed: { camera: boo
   if (differ(TIMING)) out.push("laser timing");
   const offset = (m: Machine) => [m.offsetX ?? 0, m.offsetY ?? 0, m.scaleXPct ?? 0, m.scaleYPct ?? 0];
   if (!same(offset(old), offset(fresh))) out.push(t("position and scale"));
+  if (hasScanOffset(old) && !same(scanOffsetOf(old), scanOffsetOf(fresh))) out.push(t("scanning offset"));
   if (filed.camera) out.push("camera alignment");
   if (old.rotary && !same(rotaryOf(old.rotary), fresh.rotary && rotaryOf(fresh.rotary))) out.push("rotary settings");
   if (old.macros && !same(old.macros, fresh.macros)) out.push("macros");
@@ -61,6 +63,7 @@ export function giveBack(fresh: Machine, old: Machine): Machine {
   const out: Machine = {
     ...fresh, id: old.id,
     offsetX: old.offsetX, offsetY: old.offsetY, scaleXPct: old.scaleXPct, scaleYPct: old.scaleYPct,
+    scanOffset: old.scanOffset ?? fresh.scanOffset,
     // off, as on any laser just added: a flat job would be burned in strips
     rotary: old.rotary ? { ...fresh.rotary, ...old.rotary, enabled: false } : fresh.rotary,
     macros: old.macros ?? fresh.macros,

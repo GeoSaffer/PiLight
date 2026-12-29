@@ -33,6 +33,8 @@ import { fillMachine, ownConnection } from "../src/lib/machineSettings";
 import { makerAppFor, xtoolProfileFor } from "../src/lib/laserCatalog";
 import { pageSendsFor, type MakerPage } from "../src/lib/deviceTabs";
 import { parseLbdev } from "../src/lib/lbdev";
+import * as scan from "../src/lib/scanOffset";
+import { takesScanOffset } from "../src/lib/caps";
 import { parseLbrn } from "../src/lib/lbrn";
 import { expandSubLayers, findLayer, fullName, moveSub, pictureOutline } from "../src/lib/subLayers";
 import { DEFAULT_SETTINGS, differences, normalizeEntry, settingsOf, summary } from "../src/lib/library";
@@ -954,6 +956,44 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
   const none = { library: { entries: [] }, cameraCalibs: {} };
   const cal = { ...g, galvo: { ...g.galvo!, correction: { date: "2026-12-20" } as never } };
   ok(!!seenDone(cal, none).field && !seenDone(cal, none).scale, "a lens calibration alone doesn't tick the scale off");
+}
+
+// the scanning offset (the user, 2026-12-28): its table, its test card, and which lasers have it
+{
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const pt = (speed: number, shift: number, initial = 0) => ({ speed, shift, initial });
+  const table = [pt(400, 0.15), pt(100, 0.05), pt(200, 0.1)];
+  ok([[100, 0.05], [150, 0.075], [300, 0.125], [800, 0.3], [50, 0.025]].every(([v, want]) => near(scan.atSpeed(table, v).shift, want)), "scanning offset: speeds between and past the table, as the engine has them");
+  ok(same(scan.nextPoint([]), pt(100, 0)) && same(scan.nextPoint(table), pt(500, 0.188)), "Add a Speed goes on from the table");
+  ok(same(scan.cardSpeeds(100, 500), [100, 200, 300, 400, 500]) && same(scan.cardSpeeds(20, 100), [20, 40, 60, 80, 100]) && same(scan.cardSpeeds(200, 200), [200]), "the card's speeds");
+  ok(same(scan.usualSpeeds({ maxRate: 60000 }), [100, 500]) && same(scan.usualSpeeds({ maxRate: 6000 }), [20, 100]), "no faster than the laser goes");
+  const first = scan.firstRows([100, 500], []);
+  ok(scan.trial(first[0], 0) === -0.2 && scan.trial(first[0], 2) === 0 && scan.trial(first[0], 8) === 0.6, "the first card tries -0.2 to 0.6 mm");
+  const second = scan.nextRows(first, [3, 8]);
+  ok(second[0].step === scan.FINE && second[0].middle === 0.1 && second[1].step === scan.COARSE && second[1].middle === 0.6, "then finer round the best, or further on from the end");
+  ok(scan.canGoOn(first, [3]) && !scan.canGoOn(second.slice(0, 1), [4]) && scan.canGoOn(second.slice(0, 1), [0]) && !scan.canGoOn(first, []), "a finer card only while it tells more");
+  ok(same(scan.pickedPoints([second[1], second[0]], [4, 5], [pt(100, 1, 0.3)]), [pt(100, 0.125, 0.3), pt(500, 0.6, 0.3)]), "the picks make the table, slowest first, and keep its initial offset");
+  const bed = { accel: 3000, bedW: 600, bedH: 400 };
+  const card = scan.cardItems(bed, scan.firstRows([100, 200, 300, 400, 500], []), 25);
+  const pts = card.flatMap((c) => c.paths.flatMap((p) => p.pts));
+  ok(card.length === 46 && card.slice(1).every((c) => c.layer.mode === "fill" && c.layer.bidir && c.layer.scanShift !== undefined) && card[0].layer.scanShift === undefined, "a block and a layer for each speed and trial, and the numbers");
+  ok(pts.every((p) => p.x > 200 && p.x < 400 && p.y > 150 && p.y < 250), "in the middle of the bed");
+  ok(card.at(-1)!.layer.overscan === 43.7 && scan.runUp({ accel: 500, bedW: 300 }, 500) === 97, "enough run-up to reach the speed, as far as the bed allows", scan.runUp({ accel: 500, bedW: 300 }, 500));
+  const check = scan.cardItems(bed, first, 25, { check: true, source: "2" });
+  ok(check.length === 5 && check[1].layer.scanShift === 0 && check[2].layer.scanShift === undefined && check[2].layer.laserSource === "2", "the check: without the table, and with it");
+  ok(same(scan.readTable([{ Speed: 200, LineShift: 0.1, InitialOffset: 0 }, { Speed: 100, LineShift: 0.05, InitialOffset: 0.2 }]), [pt(100, 0.05, 0.2), pt(200, 0.1)]), "a LightBurn table by its fields' names");
+  ok([null, [], [[100, 0.1]], [{ Speed: 100 }], [{ Speed: 100, Offset: 40 }], [{ a: 1, b: 2 }]].every((x) => scan.readTable(x) === null), "and none when it isn't clear");
+  const lb = (ReverseIntervals: unknown) => parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "R", Name: "Ruida", Width: 600, Height: 400, ReverseIntervalCompensation: true, ReverseIntervals }] }))[0];
+  ok(lb([{ Speed: 100, Offset: 0.05 }]).patch.scanOffset?.on === false && lb([{ Speed: 100, Offset: 0.05 }]).patch.scanOffset?.points.length === 1 && !lb([{ x: 1 }]).patch.scanOffset && lb([{ x: 1 }]).notes.length > 0, "from a device file it's copied but off");
+  const has = (maker: string, model: string) => { const g = fromCatalog(profiles, maker, LASER_CATALOG.find((c) => c.maker === maker)!.models.find((x) => x.model.startsWith(model))!)!; return tabsFor(g, false).includes("scan"); };
+  ok(!has("xTool", "X1") && !has("ComMarker", "B4"), "not on an xTool or a galvo");
+  // any gantry (the user, 2026-12-28), diodes too; only the xTools, which need no calibration, do without
+  for (const c of LASER_CATALOG) for (const x of c.models) {
+    const g = fromCatalog(profiles, c.maker, x);
+    if (g && g.motion === "gantry" && ["co2", "diode"].includes(g.kind)) ok(takesScanOffset(g) === (c.maker !== "xTool"), `${c.maker} ${x.model}: ${c.maker === "xTool" ? "no " : "a "}scanning offset`, g.family);
+  }
+  const of = (id: string) => profiles.find((p) => p.id === id)!;
+  ok(["co2-60w", "co2-ruida", "co2-topwisdom", "co2-trocen", "marlin", "smoothie", "diode-10w"].every((id) => takesScanOffset(of(id))), "on GRBL, Ruida, TopWisdom, Trocen, Marlin and Smoothieware gantries");
 }
 
 // no calibration on any xTool (the user, 2026-12-22): only a camera to line up, and the rotary while it's on

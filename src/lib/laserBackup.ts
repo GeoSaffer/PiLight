@@ -4,6 +4,7 @@
 // else and leaves those out. Never in it: xTool pairing tokens (xtool-pairing.json), which aren't the laser's settings.
 // Pure, tested in scripts/test-kept.ts; `restoreLaser` in actions/backup.ts carries it out.
 import { t } from "./i18n";
+import { hasScanOffset } from "./scanOffset";
 import type { CameraCalib } from "./camera";
 import { suitsLaser, type MaterialEntry } from "./library";
 import type { Machine } from "./types";
@@ -62,6 +63,7 @@ export function backupHolds(b: LaserBackup): string[] {
   const out = ["laser settings"];
   if (m.galvo?.correction) out.push("lens calibration");
   if (m.offsetX || m.offsetY || m.scaleXPct || m.scaleYPct) out.push(t("position and scale"));
+  if (hasScanOffset(m)) out.push(t("scanning offset"));
   out.push("rotary settings");
   if (b.camera) out.push("camera alignment");
   if (m.macros?.length) out.push(`${m.macros.length} macro${m.macros.length === 1 ? "" : "s"}`);

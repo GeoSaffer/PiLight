@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::plan::Mv;
 use crate::scan::{PictureScan, ScanRun};
+use crate::scan_offset::{Slide, Slider};
 
 #[derive(Clone)]
 struct Part {
@@ -69,6 +70,8 @@ impl Sum {
 pub struct Moves {
     parts: Vec<Part>,
     sum: Sum,
+    /// engraved rows moved along themselves (`crate::scan_offset`), after everything else
+    slide: Option<Slide>,
 }
 
 impl std::fmt::Debug for Moves {
@@ -108,7 +111,7 @@ impl Moves {
     /// All of them as one list: for readers that go back and forth (never for a job past `plan::MAX_MOVES`).
     pub fn list(&self) -> std::borrow::Cow<'_, [Mv]> {
         match &self.parts[..] {
-            [Part { source: Source::List(l), places }] if places.is_empty() => std::borrow::Cow::Borrowed(l),
+            [Part { source: Source::List(l), places }] if places.is_empty() && self.slide.is_none() => std::borrow::Cow::Borrowed(l),
             _ => std::borrow::Cow::Owned(self.iter().collect()),
         }
     }
@@ -153,8 +156,16 @@ impl Moves {
         self.place(Place::HalfTurn(w, h));
     }
 
+    /// Move the engraved rows along themselves, the last thing done to a section.
+    pub(crate) fn slide(&mut self, how: Slide) {
+        self.slide = Some(how);
+        let mut it = self.iter();
+        let first = it.next();
+        (self.sum.first, self.sum.last) = (first, it.last().or(first));
+    }
+
     pub fn iter(&self) -> Iter<'_> {
-        Iter { parts: self.parts.iter(), places: &[], now: Now::Done }
+        Iter { made: Made { parts: self.parts.iter(), places: &[], now: Now::Done }, slider: self.slide.map(Slider::new) }
     }
 }
 
@@ -173,12 +184,28 @@ enum Now<'a> {
 }
 
 pub struct Iter<'a> {
+    made: Made<'a>,
+    slider: Option<Slider>,
+}
+
+impl Iterator for Iter<'_> {
+    type Item = Mv;
+    fn next(&mut self) -> Option<Mv> {
+        match &mut self.slider {
+            None => self.made.next(),
+            Some(s) => s.next(&mut self.made),
+        }
+    }
+}
+
+/// The moves as they were planned and placed.
+struct Made<'a> {
     parts: std::slice::Iter<'a, Part>,
     places: &'a [Place],
     now: Now<'a>,
 }
 
-impl Iterator for Iter<'_> {
+impl Iterator for Made<'_> {
     type Item = Mv;
     fn next(&mut self) -> Option<Mv> {
         loop {

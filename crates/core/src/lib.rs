@@ -15,6 +15,7 @@ pub mod machine;
 pub mod model;
 pub mod moves;
 mod scan;
+pub mod scan_offset;
 pub mod kerf;
 pub mod nest;
 pub mod marlin;
@@ -112,7 +113,7 @@ impl Hull {
 }
 
 pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Output, String> {
-    let (job, notes, moved) = plan::plan_noted(doc, machine, images)?;
+    let (mut job, notes, moved) = plan::plan_noted(doc, machine, images)?;
     // everything that takes going through the moves, in one go: a big picture's are made each time they're read
     let total: usize = job.sections.iter().map(|s| s.moves.len()).sum();
     let mut stats = gcode::Stats::new();
@@ -149,6 +150,8 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     }
     let mut warnings = notes;
     let mut binary = false;
+    // the preview above shows the design as it should come out; the rows are moved only in what the laser gets
+    scan_offset::apply(&mut job, machine);
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.
     let listed = if plugin.pages_jobs(machine) && total > MAX_LISTING { LISTED } else { total };
@@ -276,13 +279,15 @@ fn fewer_passes(doc: &Doc, moves: usize) -> Option<Doc> {
 /// GRBL G-code, which is all the simulation takes. No driver's own format (the X1's is a file), none of the
 /// manufacturer's G-code, and full power is the simulation's S1000. True with it when a long job got fewer passes.
 pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(String, bool), String> {
-    let mut job = plan::plan(doc, machine, images)?;
+    // simulated as the design should come out; only a scanning offset test shows its squares as they're sent
+    let still = Machine { scan_offset: Default::default(), ..machine.clone() };
+    let mut job = plan::plan(doc, &still, images)?;
     let count = |job: &plan::Job| job.sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum::<usize>();
     let mut all = count(&job);
     let mut fewer = false;
     if all > MAX_SIMULATED {
         if let Some(d) = fewer_passes(doc, all) {
-            job = plan::plan(&d, machine, images)?;
+            job = plan::plan(&d, &still, images)?;
             all = count(&job);
             fewer = true;
         }

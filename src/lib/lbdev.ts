@@ -2,6 +2,7 @@
 // laser settings. Pure functions, so they can be tested in node.
 import { t } from "./i18n";
 import { knownFactsByName } from "./knownLasers";
+import { readTable } from "./scanOffset";
 import type { Controller, GcodeBlocks, Machine } from "./types";
 
 export interface LbDevice {
@@ -160,8 +161,14 @@ function readDevice(d: Record<string, unknown>): LbDevice {
   // what the file leaves out and PiLight knows from the name (the kind of laser, mirrors instead of a gantry)
   Object.assign(patch, knownFactsByName(name));
   if (d.EnableProcessOffset === true) notes.push(t("Its laser / pointer offset isn't carried over."));
-  if (d.ReverseIntervalCompensation === true && Array.isArray(d.ReverseIntervals) && d.ReverseIntervals.length)
-    notes.push(t("Its scan offset table (lining up back-and-forth engraving) isn't used yet."));
+  if (d.ReverseIntervalCompensation === true && Array.isArray(d.ReverseIntervals) && d.ReverseIntervals.length) {
+    // off until it has been looked at: which way + goes isn't the same on every laser, and the wrong way doubles the error
+    const points = readTable(d.ReverseIntervals);
+    if (points) patch.scanOffset = { on: false, points, points2: [] };
+    notes.push(points
+      ? t("Its scanning offset table was copied but is off. Turn it on in Device Settings ▸ Work Area & Motion, then engrave something small: if edges get more ragged, change the sign of the line shifts.")
+      : t("Its scanning offset table couldn't be read. Tools ▸ Calibrate Laser… ▸ Scanning offset can find the values again."));
+  }
   return { name, patch, found, notes };
 }
 

@@ -37,6 +37,7 @@ while the rotary is on. If a burn does land to one side, set **Offset X / Y** by
 | --- | --- | --- |
 | **Position and scale** | Gantry lasers with a camera that can measure the bed | **Offset X / Y** and **Scale X / Y** |
 | **Scale** | Other gantry lasers | **Scale X / Y** |
+| **Scanning offset** | Gantry lasers, CO2 and diode (not xTool's) | How far engraved rows are moved at each speed, so edges are sharp |
 | **Galvo lens** | Galvo lasers on JCZ (EZCAD) and BSL cards | A correction for the whole field, and each mirror's **Scale** |
 | **Red dot** | The same galvo lasers | The red pointer's offset and scale |
 | **Laser timing** | The same galvo lasers | Laser on, laser off and corner delays |
@@ -84,6 +85,29 @@ A reading more than 10 % from the square's size is refused as a likely misread: 
 A ruler can only measure size, not where the laser burns on the bed, so this tab doesn't set an offset. **Scale X**,
 **Scale Y**, **Offset X** and **Offset Y** are also in **Device Settings ▸ Work Area & Motion** if you want to type
 them yourself.
+
+## Scanning offset
+
+For gantry lasers. PiLight engraves back and forth, one row to the left and the next to the right. At speed, a laser fires
+a moment late, so the two directions don't quite meet and upright edges come out ragged. The faster it engraves, the more
+it shows. This test finds how far to move the rows at each speed.
+
+1. Put a flat piece of scrap that shows fine detail (card or plywood) in the middle of the bed and focus. Check the
+   **Slowest** and **Fastest** speed you engrave at and the **Power**, and press **Frame** to see where the card goes. On
+   a laser with two tubes, pick the tube first: each has its own table.
+2. Press **Engrave the Card**. It has a row for each of five speeds, and nine blocks in a row, each with a different offset.
+3. In each row, find the block whose upright bars have the sharpest, straightest edges, and click it in the picture. The
+   numbers 1 to 9 are engraved above the columns too. Leave a row out if you can't tell.
+4. For fine work, press **Make a Finer Card**, engrave it and pick again. If the best block was the first or last in its
+   row, the button says **Go Further** and the next card goes on from there.
+5. Press **Save Scanning Offset**.
+6. **Engrave the Check** engraves two blocks for each speed: 1 without the offset, 2 with it. Block 2 should be the sharper.
+
+It works on engraved fills and pictures. Cuts, outlines and offset fills stay where they are. The preview shows the design
+as it should come out, not the moved rows. If no block in a row is sharp, check the belts and the lens first.
+
+You can see and change the table in **Device Settings ▸ Work Area & Motion** (see
+[Scanning offset](03-lasers.md#scanning-offset)).
 
 ## Galvo lens
 

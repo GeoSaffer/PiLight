@@ -186,8 +186,11 @@ pub const MAX_PAGED_MOVES: usize = 1_000_000_000;
 /// Picture moves a job holds as lists before the rest are made as they're read (80 MB of them).
 const HELD_MOVES: usize = 2_000_000;
 
+/// The job as the laser gets it, its engraved rows moved by the laser's scanning offset.
 pub fn plan(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Job, String> {
-    plan_noted(doc, machine, images).map(|(job, ..)| job)
+    let mut job = plan_noted(doc, machine, images)?.0;
+    crate::scan_offset::apply(&mut job, machine);
+    Ok(job)
 }
 
 /// The job, what the user should know about it (cuts the kerf couldn't be made up for), and how far "Start From" moved

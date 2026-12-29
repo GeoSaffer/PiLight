@@ -371,6 +371,19 @@ shows the manufacturer's value; press it to go back to that. When a newer device
 - **Beam spot**: how wide a burned line is. Used when simulating and for the default line spacing when
   engraving.
 
+### Scanning offset
+
+For gantry lasers that aren't xTool's. Turn on **Line up back-and-forth engraving** to move engraved rows by a table, so
+fast engraving has sharp edges. **Find It with a Test…** fills the table in for you (see
+[Scanning offset](10-calibration.md#scanning-offset)), or press **Add a Speed** and type it in:
+
+- **Speed**: the layer speed this line is for. PiLight works out the speeds in between.
+- **Line shift**: how much earlier each row starts. If edges get twice as ragged, change its sign.
+- **Initial offset**: moves all the engraving to the right (to the left with −), to line it up with cuts. Usually 0.
+
+A laser with two tubes has a table for each. A table in a LightBurn device file is copied when PiLight can read it, but
+stays off until you turn it on: which way + goes differs between lasers, so check it on scrap first.
+
 ### Z axis
 
 - **Motorized Z (head or bed)**: switch on if a motor can move the head or the bed up and down. Layers can then set a
