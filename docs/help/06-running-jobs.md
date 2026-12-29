@@ -126,6 +126,10 @@ focus**. The laser then gets a **Focus** button too.
 On a Ruida laser with auto focus, **Focus** starts the controller's own. Put the material under the nozzle first, stay at
 the laser, and press **Stop** if the bed or head comes too close.
 
+On a BSL galvo with auto focus (ComMarker COX and Omni X), put the material under the left red dot and press **Focus**.
+PiLight raises or lowers the head, checks each move with the height sensor, and says whether it focused, was in focus
+already, or why it couldn't.
+
 Each laser keeps its own macros. The same **Macros ▾** button is in the **Console** pane.
 
 ### Frame

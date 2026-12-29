@@ -29,6 +29,8 @@ struct Card {
     never_done: bool,
     /// "up" goes down on this card
     wrong_way: bool,
+    /// it takes the head's move, and nothing moves
+    stuck: bool,
 }
 
 struct Wire(Arc<Mutex<Card>>);
@@ -74,7 +76,7 @@ impl Pipe for Wire {
                     let up = d[1] == 1;
                     c.did.push(if up { Did::Up(steps) } else { Did::Down(steps, was) });
                     let um = steps as i64 * 1000 / 800;
-                    c.height += if c.height == 0 { 0 } else if up != c.wrong_way { um } else { -um };
+                    c.height += if c.height == 0 || c.stuck { 0 } else if up != c.wrong_way { um } else { -um };
                     c.busy_until = Some(from + Duration::from_millis(200));
                 }
                 _ => {}
@@ -103,7 +105,7 @@ fn rig() -> Rig {
     let app = tauri::test::mock_app();
     let h = app.handle().clone();
     let log: Log = Default::default();
-    for n in ["laser-console", "laser-alert"] {
+    for n in ["laser-console", "laser-alert", "laser-all-clear"] {
         let log = log.clone();
         h.listen_any(n, move |e| log.lock().unwrap().push(format!("{n} {}", e.payload())));
     }
@@ -222,15 +224,60 @@ fn a_job_at_one_depth_is_as_before() {
     r.end();
 }
 
-/// Focus goes to the lens's own distance, a short move first, and never away from the material or too far in one go
+/// Focus goes to the lens's own distance, down or up, a short move down first, and never too far in one go
 #[test]
 fn focus_goes_to_the_lens_distance() {
     assert_eq!(focus_step(225.6, 210.0, false), Ok(Some(2.0)), "tried with a short move");
     assert_eq!(focus_step(223.5, 210.0, true), Ok(Some(13.5)));
     assert_eq!(focus_step(211.0, 210.0, false), Ok(Some(1.0)));
     assert_eq!(focus_step(300.1, 300.0, true), Ok(None), "in focus, on a longer lens");
+    assert_eq!(focus_step(225.6, 250.0, true), Ok(Some(-10.0)), "up, a bit at a time");
+    assert_eq!(focus_step(205.0, 210.0, false), Ok(Some(-5.0)));
     assert!(focus_step(225.6, 300.0, true).unwrap_err().contains("too close"));
     assert!(focus_step(225.6, 120.0, true).unwrap_err().contains("too far"));
+}
+
+/// However Focus ends, it's said over the app: a head that stays where it is looks like a button that does nothing
+#[test]
+fn focus_says_how_it_ended() {
+    for (height, stuck, says, did) in [
+        (215_000, false, "laser-all-clear {\"session\":0,\"data\":\"Focused", vec![Did::Down(1600, false), Did::Down(2400, false)]),
+        (210_100, false, "laser-all-clear {\"session\":0,\"data\":\"Already in focus", vec![]),
+(205_000, false, "laser-all-clear {\"session\":0,\"data\":\"Focused", vec![Did::Up(800), Did::Up(3200)]),
+        // the way up is known after the first 1 mm; then 10 mm at most between looks at the sensor
+        (185_000, false, "laser-all-clear {\"session\":0,\"data\":\"Focused", vec![Did::Up(800), Did::Up(7200), Did::Up(8000), Did::Up(4000)]),
+        (205_000, true, "laser-alert {\"session\":0,\"data\":\"PiLight told the head to go 1.0 mm up", vec![Did::Up(800)]),
+        (145_000, false, "laser-alert {\"session\":0,\"data\":\"The material is 65 mm too close", vec![]),
+        (0, false, "laser-alert {\"session\":0,\"data\":\"The height sensor didn't answer", vec![]),
+        (215_000, true, "laser-alert {\"session\":0,\"data\":\"PiLight told the head to go 2.0 mm closer", vec![Did::Down(1600, false)]),
+    ] {
+        let r = rig();
+        {
+            let mut c = r.card.lock().unwrap();
+            (c.height, c.stuck) = (height, stuck);
+        }
+        r.tx.send(Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0) } }).unwrap();
+        r.wait(says);
+        assert_eq!(r.did(), did, "{says}");
+        r.end();
+    }
+}
+
+/// "Up" that goes down is caught after 1 mm, and Focus doesn't try it again
+#[test]
+fn focus_never_goes_on_the_wrong_way() {
+    let r = rig();
+    {
+        let mut c = r.card.lock().unwrap();
+        (c.height, c.wrong_way) = (205_000, true);
+    }
+    let focus = || Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0) } };
+    r.tx.send(focus()).unwrap();
+    r.wait("instead of up");
+    r.tx.send(focus()).unwrap();
+    r.wait("can't raise");
+    assert_eq!(r.did(), [Did::Up(800)]);
+    r.end();
 }
 
 fn z(up: &str) -> Cmd {

@@ -326,7 +326,7 @@ impl<R: Runtime> Session<R> for Bsl {
     /// Focus: the head's distance sensor, as ComMarker Studio does (see bsl.rs)
     fn measure(&mut self, h: &Host<R>, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, how: MeasureHow) {
         if self.run.is_some() {
-            h.console("error", "The laser is busy; focus when it's idle.".into());
+            h.alert("The laser is busy; focus when it's idle.".into());
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
@@ -335,17 +335,19 @@ impl<R: Runtime> Session<R> for Bsl {
             let r = read_height(&mut self.link, &mut self.screen);
             match &r {
                 Ok(d) => h.console("info", format!("The height sensor reads {d:.1} mm.")),
-                Err(e) => h.console("error", e.clone()),
+                Err(e) => h.alert(e.clone()),
             }
             crate::session::emit(&h.app, "xtool-height", serde_json::json!({ "height": null, "ok": r.is_ok(), "distance": r.ok() }));
             self.last_poll = Instant::now();
             return;
         };
         h.console("info", "Focusing… (the head moves; the laser stays off)".into());
-        let r = focus(&mut self.link, &mut self.screen, &mut self.seq, target, &|d, t| h.console(d, t));
+        let r = self.focus(h, target);
         match &r {
-            Ok(d) => h.console("info", format!("Focused ✓ (the sensor reads {d:.1} mm)")),
-            Err(e) => h.console("error", e.clone()),
+            // shown over the app, not only in the Console: a head that doesn't move looks like a button that doesn't work
+            Ok((d, true)) => h.all_clear(format!("Focused ✓ (the sensor reads {d:.1} mm)")),
+            Ok((d, false)) => h.all_clear(format!("Already in focus, so the head didn't move (the sensor reads {d:.1} mm).")),
+            Err(e) => h.alert(e.clone()),
         }
         crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: r.is_ok() });
         self.last_poll = Instant::now();
@@ -374,7 +376,7 @@ impl<R: Runtime> Session<R> for Bsl {
             return h.console("error", "The laser is busy; move the head when it's idle.".into());
         }
         if let Err(e) = self.move_z(h, up.clamp(-Z_JOG_MM, Z_JOG_MM), k) {
-            h.console("error", e);
+            h.alert(e);
         }
         self.last_poll = Instant::now();
     }
@@ -690,6 +692,9 @@ impl Bsl {
             }
             // too small a step to tell: it's looked at again next time
             if first >= 0.5 {
+                if rose.abs() < 0.25 * first {
+                    return Err(format!("PiLight told the head to go {first:.1} mm up, but the height sensor says it didn't move. This laser's lift may need another command: use its own up and down buttons, and please report it."));
+                }
                 if rose < 0.5 * first || rose > 1.5 * first + 0.5 {
                     return Err(format!("The head moved {rose:.1} mm, not the {first:.1} mm expected, so PiLight stopped. Use the laser's own up and down buttons."));
                 }
@@ -715,8 +720,6 @@ impl Bsl {
     }
 }
 
-/// Auto focus: move the head closer until the sensor reads Studio's 210.0 mm. Only moves closer
-/// (a move away was never recorded); checks each move went the expected way before the next.
 /// The height sensor's reading, when it makes sense, mm.
 fn read_height(link: &mut BslLink, n: &mut u8) -> Result<f64, String> {
     let d = read_distance(link, n)?;
@@ -726,55 +729,64 @@ fn read_height(link: &mut BslLink, n: &mut u8) -> Result<f64, String> {
     Err(format!("The sensor read {d:.1} mm, which can't be right. Is the material under the left red dot? (Clear material: lay paper on it.)"))
 }
 
-/// How far to move the head closer now, mm, with the sensor at `d` and the lens in focus at `target`; None: it's there.
+/// One move up while focusing goes no further than this before the sensor is read again, mm.
+const UP_MM: f64 = 10.0;
+
+/// How far to move the head now to focus, mm (+ closer to the material, - away from it), with the sensor at `d` and the
+/// lens in focus at `target`; None: it's there. `tried`: a move closer has gone as it should on this press.
 fn focus_step(d: f64, target: f64, tried: bool) -> Result<Option<f64>, String> {
     let off = d - target;
     if off.abs() <= bsl::FOCUS_TOLERANCE_MM {
         return Ok(None);
     }
-    if off < 0.0 {
-        return Err(format!(
-            "The material is {:.1} mm too close to the head. Raise the head with the laser's up button (about {:.0} mm), then press Focus again.",
-            -off,
-            -off + 1.0
-        ));
+    if off.abs() > bsl::FOCUS_MAX_MOVE_MM {
+        let (far, button) = if off > 0.0 { ("far away", "Lower the head with the laser's down button") } else { ("close", "Raise the head with the laser's up button") };
+        return Err(format!("The material is {:.0} mm too {far} for one move. {button}, then press Focus again.", off.abs()));
     }
-    if off > bsl::FOCUS_MAX_MOVE_MM {
-        return Err(format!("The material is {off:.0} mm too far away for one move. Lower the head with the laser's down button, then press Focus again."));
-    }
-    Ok(Some(if tried { off } else { off.min(bsl::FOCUS_TRY_MM) }))
+    Ok(Some(if off < 0.0 { off.max(-UP_MM) } else if tried { off } else { off.min(bsl::FOCUS_TRY_MM) }))
 }
 
-fn focus(link: &mut BslLink, n: &mut u8, seq: &mut u8, target: f64, console: &dyn Fn(&'static str, String)) -> Result<f64, String> {
-    if !bsl::FOCUS_RANGE_MM.contains(&target) {
-        return Err(format!("A focus distance of {target:.1} mm can't be right. Check it in Device Settings."));
-    }
-    let mut d = read_height(link, n)?;
-    console("info", format!("The sensor reads {d:.1} mm; this lens is in focus at {target:.1} mm."));
-    // the short first move, then up to three to get there
-    for i in 0..4 {
-        let Some(off) = focus_step(d, target, i > 0)? else { return Ok(d) };
-        link.status(&bsl::status_cmd(0x10, &[0, 1]))?;
-        link.status(&bsl::status_cmd(0x10, &[0, 3]))?;
-        let p = bsl::packet(bump(seq), &bsl::z_closer(off));
-        link.command(&p)?;
-        // ~2 s for the recorded 15.6 mm move
-        wait_idle(link, Duration::from_secs(5 + off as u64 / 3), &mut |_| {})?;
-        let before = d;
-        d = read_distance(link, n)?;
-        let moved = before - d;
-        // it must have come closer by about the amount asked
-        if moved < off * 0.5 || moved > off * 1.5 + 1.0 {
-            return Err(format!(
-                "The head moved {moved:.1} mm, not the {off:.1} mm expected, so PiLight stopped. Use the laser's up and down buttons, then try again."
-            ));
+impl Bsl {
+    /// Auto focus: move the head, down or up, until the sensor reads the lens's own distance. Each move is checked with
+    /// the sensor before the next. Gives what the sensor reads in the end, and whether the head had to move.
+    fn focus<R: Runtime>(&mut self, h: &Host<R>, target: f64) -> Result<(f64, bool), String> {
+        if !bsl::FOCUS_RANGE_MM.contains(&target) {
+            return Err(format!("A focus distance of {target:.1} mm can't be right. Check it in Device Settings."));
         }
-    }
-    let off = d - target;
-    if off.abs() <= bsl::FOCUS_TOLERANCE_MM * 2.0 {
-        Ok(d)
-    } else {
-        Err(format!("Focus ended {off:.1} mm away from the best height. Press Focus again."))
+        let mut d = read_height(&mut self.link, &mut self.screen)?;
+        h.console("info", format!("The sensor reads {d:.1} mm; this lens is in focus at {target:.1} mm."));
+        let mut tried = false;
+        // the longest way up is seven moves; the rest are for closing in
+        for i in 0..10 {
+            let Some(closer) = focus_step(d, target, tried)? else { return Ok((d, i > 0)) };
+            if closer < 0.0 {
+                // (the first way up on a connection is a short one, checked there)
+                self.move_z(h, -closer, bsl::Z_STEPS_PER_MM)?;
+            } else {
+                self.step_z(-closer, bsl::Z_STEPS_PER_MM)?;
+                tried = true;
+            }
+            let before = d;
+            d = read_height(&mut self.link, &mut self.screen)?;
+            // it must have gone the right way, by about the amount asked
+            let (asked, moved) = (closer.abs(), (before - d) * closer.signum());
+            let way = if closer > 0.0 { "closer" } else { "up" };
+            if asked < 0.5 {
+                continue; // too small a step to tell
+            }
+            if moved.abs() < asked * 0.25 {
+                return Err(format!("PiLight told the head to go {asked:.1} mm {way}, but the height sensor says it didn't move. This laser's lift may need another command: use its own up and down buttons, and please report it."));
+            }
+            if moved < asked * 0.5 || moved > asked * 1.5 + 1.0 {
+                return Err(format!("The head moved {moved:.1} mm {way}, not the {asked:.1} mm expected, so PiLight stopped. Use the laser's up and down buttons, then try again."));
+            }
+        }
+        let off = d - target;
+        if off.abs() <= bsl::FOCUS_TOLERANCE_MM * 2.0 {
+            Ok((d, true))
+        } else {
+            Err(format!("Focus ended {off:.1} mm away from the best height. Press Focus again."))
+        }
     }
 }
 

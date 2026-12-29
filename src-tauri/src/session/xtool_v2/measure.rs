@@ -9,7 +9,7 @@ impl XtoolV2 {
     pub(super) fn measure_bed_lift(&mut self, h: &Host, x: f64, y: f64, bed_w: f64) {
         use pilight_core::xtool_p3 as p3;
         if self.busy() {
-            h.console("error", "The laser is busy with a job; measure when it's idle.".into());
+            h.alert("The laser is busy with a job; measure when it's idle.".into());
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
@@ -53,7 +53,7 @@ impl XtoolV2 {
                 crate::session::emit(&h.app, "xtool-height", HeightMsg { height: Some(h_mm), ok: true });
             }
             Err(e) => {
-                h.console("error", format!("Measuring failed: {e}"));
+                h.alert(format!("Measuring failed: {e}"));
                 crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             }
         }
@@ -64,7 +64,7 @@ impl XtoolV2 {
     /// to focus and reports where. Material height = z − the lift on the bare bed.
     pub(super) fn measure_center(&mut self, h: &Host, bed_z: f64) {
         if self.busy() {
-            h.console("error", "The laser is busy with a job; measure when it's idle.".into());
+            h.alert("The laser is busy with a job; measure when it's idle.".into());
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
@@ -79,7 +79,7 @@ impl XtoolV2 {
             Err(e) => {
                 // it may have stopped anywhere
                 self.measured_lift = None;
-                h.console("error", format!("Measuring failed: {e}"));
+                h.alert(format!("Measuring failed: {e}"));
                 crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             }
         }
@@ -89,7 +89,7 @@ impl XtoolV2 {
     /// X1: the red dot at a point, against the laser's own focus calibration
     pub(super) fn measure_at_point(&mut self, h: &Host, x: f64, y: f64, bed_w: f64, bed_h: f64, bed_below_focus: f64) {
         let fail = |e: String| {
-            h.console("error", e);
+            h.alert(e);
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
         };
         if self.busy() {

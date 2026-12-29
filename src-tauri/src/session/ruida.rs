@@ -1026,7 +1026,7 @@ impl<R: Runtime> Session<R> for RuidaSession {
     fn measure(&mut self, h: &Host<R>, _x: f64, _y: f64, _bed_w: f64, _bed_h: f64, how: MeasureHow) {
         let why = if !matches!(how, MeasureHow::Own) { Some("This laser finds its focus itself: press Focus.".into()) } else { self.not_ready() };
         if let Some(why) = why {
-            h.console("error", why);
+            h.alert(why);
             return super::emit(h.app, "xtool-height", HeightMsg { height: None, ok: false });
         }
         if !self.order(h, &ruida::FOCUS, "Focus") {

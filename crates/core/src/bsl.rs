@@ -609,7 +609,8 @@ pub fn hello_jump() -> Vec<u8> {
 // card relays to over the status channel (`aa c1 0c <n> <request>`, then `aa c1 04 <n>` fetches the
 // answer). It read 225.600 mm; Studio sent one head move of 12,480 steps (15.6 mm: 800 steps/mm) and a
 // 2000 wait, then read 210.000 mm and stopped. So the target is 210.0 mm with that lens (140 mm; each
-// lens has its own, Device Settings ▸ Focus distance) and a positive move brings the head closer. A move away was never recorded, so PiLight only moves closer.
+// lens has its own, Device Settings ▸ Focus distance) and a positive move brings the head closer. A move away was
+// never recorded: see `z_up`, whose first use on a connection is a short one checked with the sensor.
 
 /// Head motor steps per mm.
 pub const Z_STEPS_PER_MM: f64 = 800.0;
