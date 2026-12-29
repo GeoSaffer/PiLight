@@ -1396,7 +1396,9 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(moved?.port.name === "/dev/cu.wchusbserial1410" && moved.renamed === true, "the saved port under WCH's driver, not the other laser");
   ok(pickSerialPort("/dev/cu.wchusbserial1410", [usb("/dev/cu.usbserial-1410")])?.renamed === true, "and back under Apple's");
   ok(pickSerialPort("COM3", [usb("COM5", "wch.cn USB-SERIAL CH340")])?.port.name === "COM5", "a new COM port: the first USB one");
-  ok(pickSerialPort("", [debug]) === null, "built-in ports are never a laser");
+  const own = { name: "/dev/ttyS1", desc: "" };
+  ok(pickSerialPort("/dev/ttyS1", [usb("/dev/ttyUSB0"), own])?.port === own, "a computer's own serial port, once it's the laser's (PiLight#269)");
+  ok(pickSerialPort("/dev/ttyS1", [{ name: "/dev/ttyS0", desc: "" }]) === null && pickSerialPort("", [debug, own]) === null, "but one is never guessed");
 }
 
 // ---- galvos step Z in jobs only where PiLight can move it

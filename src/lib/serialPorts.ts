@@ -12,13 +12,13 @@ export function socketOf(name: string): string | null {
   return m ? m[1] : null;
 }
 
-/** The port to use: the saved one if it's there, else the same socket under another driver's name, else the
- *  first USB serial port (built-in ports, which have no `desc`, are never a laser). `renamed` when the saved
- *  port came back under a new name. */
+/** The port to use: the saved one if it's there, a computer's own serial port too (Find my Laser found a laser on a
+ *  board's /dev/ttyS1, PiLight#269); else the same socket under another driver's name, else the first USB serial port.
+ *  Built-in ports have no `desc` and are never guessed. `renamed` when the saved port came back under a new name. */
 export function pickSerialPort(saved: string, ports: Port[]): { port: Port; renamed?: boolean } | null {
-  const usb = ports.filter((p) => p.desc);
-  const same = usb.find((p) => p.name === saved);
+  const same = ports.find((p) => p.name === saved);
   if (same) return { port: same };
+  const usb = ports.filter((p) => p.desc);
   const sock = saved ? socketOf(saved) : null;
   const moved = sock ? usb.find((p) => socketOf(p.name) === sock) : undefined;
   if (moved) return { port: moved, renamed: true };
