@@ -223,19 +223,24 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     if (onPath) items.push({ text: t("Edit Path"), action: () => editTextPath(one.id), ...ic("tools.textOnPath") }, { text: t("Remove Path"), action: () => takeTextOffPath(one.id) });
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
-    if (croppedBy(st.doc.items, st.selection).length) items.push({ text: t("Keep Crop, Remove Shape"), action: () => keepCrop(), ...ic("tools.mask") });
-    else if (maskPair(sel)) items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask") });
+    const cropped = croppedBy(st.doc.items, st.selection).map((p) => p.id);
+    // on a picture alone too, gray until a shape lies on it; Remove Mask right below, from the shape as well as the
+    // picture (the user, 2026-12-29)
+    const canMask = !cropped.length && !!maskPair(sel);
+    if (canMask || cropped.length || one?.kind === "image") items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask"), enabled: canMask });
+    const masked = cropped.length ? cropped : images.filter((i) => i.kind === "image" && i.mask?.length).map((i) => i.id);
+    if (masked.length) items.push({ text: t("Remove Mask"), action: () => removeMask(masked) });
+    if (cropped.length) items.push({ text: t("Apply Mask"), action: () => keepCrop() });
     // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
     if (images.length) {
-      items.push(
-        { text: t("Trace Image Simple"), action: () => traceSelection(true) },
-        { text: t("Trace Image Centerlines"), action: () => traceSelection(true, true) },
-        { text: t("Trace Image Exact"), action: () => traceSelection(false) },
-      );
-    }
-    if (images.length === 1 && images[0].kind === "image" && images[0].mask?.length) {
-      const im = images[0];
-      items.push({ text: t("Remove Mask"), action: () => removeMask(im.id) });
+      items.push({
+        text: t("Trace"), // a submenu, to keep the menu short (the user, 2026-12-29)
+        items: [
+          { text: t("Simple"), action: () => traceSelection(true), ...key("tools.trace") },
+          { text: t("Centerlines"), action: () => traceSelection(true, true) },
+          { text: t("Exact"), action: () => traceSelection(false) },
+        ],
+      });
     }
     // Shape Tools: the outline operations together, Combine beside its opposite Break Apart (the user, 2026-12-05).
     // Text isn't broken apart (its letters would lose their settings); Offset is on the toolbar.

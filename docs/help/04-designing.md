@@ -813,25 +813,26 @@ the changes (one step to undo); **Cancel** throws them away.
 
 Tracing turns a picture into outlines you can cut or mark along. Right-click a picture and choose:
 
-- **Trace Image Simple** (also **Tools ▸ Trace Image Simple**, **⌥T**, Alt+T): smooth outlines round the dark areas.
-- **Trace Image Centerlines**: one line down the middle of each stroke, for line drawings and handwriting. Put the
+- **Trace ▸ Simple** (also **Tools ▸ Trace Image Simple**, **⌥T**, Alt+T): smooth outlines round the dark areas.
+- **Trace ▸ Centerlines**: one line down the middle of each stroke, for line drawings and handwriting. Put the
   result on a line layer to mark each stroke once.
-- **Trace Image Exact**: stays as close to the picture as it can, with more nodes. In a picture that is only black and
+- **Trace ▸ Exact**: stays as close to the picture as it can, with more nodes. In a picture that is only black and
   white, such as pixel art or a QR code, it follows the pixels themselves.
 
 The picture stays; the outlines are added on top of it.
 
 ### Masking a picture to a shape
 
-To engrave a picture only inside a shape (a photo in a heart, for example), select the picture and one or more closed
-shapes, then click {{tools.mask}} **Mask image to shape** on the Shape Tools toolbar or choose **Tools ▸ Mask Image to Shape**. The
-crop follows the shape: move, resize, turn or node-edit the shape, or move the picture under it, and you see the result at
-once. While you drag, the rest of the picture shows faintly.
+To engrave a picture only inside a shape (a photo in a heart, for example), put a closed shape on the picture, right-click the
+picture and choose {{tools.mask}} **Mask Image to Shape**. It's also on the Shape Tools toolbar and in the **Tools** menu. With several
+shapes on the picture, the top one is used; to use others, select them together with the picture first. The crop follows the shape:
+move, resize, turn or node-edit the shape, or move the picture under it, and you see the result at once. While you drag, the rest of
+the picture shows faintly.
 
 - **Keep the shape** to cut the piece out round the photo. Move the picture and the shape together by selecting both.
-- **Keep Crop, Remove Shape** (right-click, or {{tools.mask}} again) keeps the picture as it's cropped now and takes the
+- **Apply Mask** (right-click, or {{tools.mask}} again) keeps the picture as it's cropped now and takes the
   shape away. The crop then moves with the picture. Deleting the shape does the same.
-- **Remove Mask** (right-click the picture) brings the whole picture back.
+- **Remove Mask** (right-click the picture or the shape) brings the whole picture back.
 
 ## Art Library
 
@@ -930,7 +931,8 @@ On an object (right-clicking something that isn't selected selects it first):
   and **Nest Parts…**.
 - **Move to Layer**.
 - Depending on what's selected: **Edit Nodes**, **Edit Path**, **Remove Path**, **Edit Barcode…**, **Put Text on Path**,
-  **Mask Image to Shape**, the three **Trace** commands and **Remove Mask**.
+  **Mask Image to Shape**, **Remove Mask** and **Apply Mask**.
+- **Trace**: **Simple**, **Centerlines** and **Exact**.
 - **Shape Tools**: **Weld / Union**, **Subtract**, **Intersect**, **Exclude**, **Combine**, **Break Apart**,
   **Auto-join** and **Delete Duplicates**.
 - **Convert to Path** and **Convert to Bitmap**.

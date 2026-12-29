@@ -14,12 +14,14 @@ plugin, but not to use it.
 
 A plugin is locked to the computer you install it on. To use it on another computer, install it there too.
 
-The first three are free:
+These are in the registry now, and all of them are free:
 
 - **Jigsaw Maker** cuts any shape or picture into a jigsaw puzzle, with pieces that lock together and special pieces in shapes of
   your own.
 - **Voronoi Panel** fills any shape with cells, natural like those of a leaf or in a regular pattern, with even walls and a solid
   border.
+- **Map Maker** makes a map of any place to cut or engrave: mountains and islands in layers, cities with land, water, parks and roads
+  on sheets of their own, or a flat map. It needs PiLight 1.4.0 or newer, and the internet while you make the map.
 - **Background Remover** (Mac only) leaves only what you want engraved: the subject of a photo, or a logo or drawing without its
   paper. It does everything on your computer.
 

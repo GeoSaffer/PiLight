@@ -354,7 +354,7 @@ function ShapeBar() {
       </PopButton>
       <span className="tb-sep" />
       {cropped
-        ? btn("tools.mask", t("Keep Crop, Remove Shape"), t(": the picture stays cropped as it is now, and the shape goes"), keepCrop, true)
+        ? btn("tools.mask", t("Apply Mask"), t(": the picture stays cropped as it is now, and the shape goes"), keepCrop, true)
         : btn("tools.mask", t("Mask image to shape"), t(": engrave the selected image only inside the selected shape"), maskImage, canMask)}
       {btn("tools.textOnPath", t("Put text on path"), t(": lay the text along the other selected shape"), putTextOnPath, canOnPath)}
     </>

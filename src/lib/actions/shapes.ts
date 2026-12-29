@@ -10,7 +10,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, type NestOptions, type NestPlacement } from "../api";
 import { closedOf, croppedBy } from "../mask";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, shapePaths, translate, unionBox } from "../geom";
-import { commit, commitWithPages, finishEdit, getState, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
+import { commit, commitWithPages, finishEdit, getState, inBurnOrder, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { freeLayerColor } from "../layerColors";
 import { getPrefs } from "../prefs";
 import { cacheImage } from "./importing";
@@ -159,7 +159,29 @@ export async function convertToBitmap() {
 // ---------------------------------------------------------------- image masks
 
 /** The selected image and the closed shape(s) to mask it with, if that's what's selected. */
+/** What a picture on its own is masked to: the closed shape (with its group) lying highest on it. One all around the
+ *  picture would crop nothing, so it isn't meant. */
+function shapesOn(im: ImageItem): VectorItem[] {
+  const { doc } = getState(), b = itemBox(im), can = (i: Item): i is VectorItem => i.kind === "vector" && pickable(i, doc) && closedOf(i.paths).length > 0;
+  const drawn = inBurnOrder(doc);
+  for (let n = drawn.length - 1; n >= 0; n--) {
+    const it = drawn[n];
+    if (!can(it)) continue;
+    const o = itemBox(it);
+    if (o.maxX <= b.minX || o.minX >= b.maxX || o.maxY <= b.minY || o.minY >= b.maxY) continue;
+    if (o.minX <= b.minX && o.maxX >= b.maxX && o.minY <= b.minY && o.maxY >= b.maxY) continue;
+    const all = new Set(withGroups([it.id]));
+    return all.has(im.id) ? [it] : doc.items.filter((i): i is VectorItem => all.has(i.id) && can(i));
+  }
+  return [];
+}
+
 export function maskPair(items: Item[] = selectedItems()) {
+  const one = items.length === 1 ? items[0] : null;
+  if (one?.kind === "image") {
+    const on = one.mask?.length ? [] : shapesOn(one);
+    return on.length ? { image: one, shapes: on } : null;
+  }
   const imgs = items.filter((i): i is ImageItem => i.kind === "image");
   const shapes = items.filter((i): i is VectorItem => i.kind === "vector" && i.paths.some((p) => p.closed));
   if (imgs.length !== 1 || !shapes.length || imgs.length + shapes.length !== items.length) return null;
@@ -169,12 +191,12 @@ export function maskPair(items: Item[] = selectedItems()) {
 /** Engrave the selected photo only inside the selected shape. The shape stays — handy for cutting the piece out round the photo. */
 export function maskImage() {
   const pair = maskPair();
-  if (!pair) return toast(t("Select one image and the closed shape to mask it with."), "error");
+  if (!pair) return toast(t("Put a closed shape on the picture, then select the picture."), "error");
   const by = pair.shapes.map((s) => s.id);
   updateItems([pair.image.id], (it) => ({ ...(it as ImageItem), mask: pair.shapes.flatMap((s) => closedOf(s.paths)), maskBy: by }));
   // the shape is what's moved next, to find the best crop
   setState({ selection: withGroups(by) });
-  toast(t("Masked. Move or change the shape, or move the picture, and see the crop change. When it's right, Keep Crop, Remove Shape takes the shape away."));
+  toast(t("Masked. Move or change the shape, or move the picture, and see the crop change. When it's right, Apply Mask keeps the crop and takes the shape away."));
 }
 
 /** The crop stays as it is and goes with the picture; its shapes leave the design. */
@@ -187,8 +209,8 @@ export function keepCrop() {
 }
 const uncropped = ({ maskBy: _b, ...rest }: ImageItem): ImageItem => rest;
 
-export function removeMask(id: string) {
-  updateItems([id], (it) => {
+export function removeMask(ids: string[]) {
+  updateItems(ids, (it) => {
     const { mask: _m, maskBy: _b, ...rest } = it as ImageItem;
     return rest as ImageItem;
   });

@@ -2107,15 +2107,24 @@ function check(ok: unknown, what: string) {
     start();
     S.setState({ selection: ["a"] });
     C.keepCrop();
-    check(ids().join() === "pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Keep Crop, Remove Shape");
+    check(ids().join() === "pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Apply Mask");
     move(["pic"], 5);
     check(at() === 15, "a kept crop goes with the picture");
     start();
     S.commit({ ...getState().doc, items: getState().doc.items.filter((i) => i.id !== "a") });
     check(!im().maskBy && at() === 10, "deleting the shape keeps the crop");
     start();
-    C.removeMask("pic");
+    C.removeMask(["pic"]);
     check(!im().mask && !im().maskBy && ids().length === 2, "Remove Mask");
+    // the picture on its own: the shape highest on it, not one all around it or beside it
+    const on = (...items: any[]) => { reset([pic, ...items], ["pic"]); return C.maskPair()?.shapes.map((i) => i.id).join() ?? ""; };
+    const big: any = { ...sq("big", 0), paths: [{ closed: true, pts: [{ x: -5, y: -5 }, { x: 105, y: -5 }, { x: 105, y: 85 }, { x: -5, y: 85 }] }] };
+    check(on(sq("a", 10), sq("b", 20)) === "b" && on(sq("a", 10), big) === "a" && on(sq("a", 300)) === "" && on(big) === "" && on() === "", "a picture alone: the shape on it");
+    check(on({ ...sq("a", 10), paths: [{ ...sq("a", 10).paths[0], closed: false }] }) === "", "an open line can't crop");
+    on(sq("a", 10)); C.maskImage();
+    check(im().maskBy?.join() === "a" && getState().selection.join() === "a", "masked from the picture alone");
+    S.setState({ selection: ["pic"] }); C.keepCrop();
+    check(C.maskPair() === null, "a cropped picture isn't cropped again by itself");
   }
 
   // ---- holding tabs placed by hand (PiLight#166)
