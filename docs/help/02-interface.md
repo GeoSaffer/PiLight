@@ -78,7 +78,7 @@ The column down the left side holds the drawing tools. Click one, or press its k
 | {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.eraser}} Eraser | **M**, **X** (Eraser) | Drag between two points to measure them; click a line to cut it out of a shape; or swipe over shapes to erase them. One button: it shows the one you used last, click it again for the others |
 
 Below them are {{tools.array}} **Arrays & nesting** (copies in a grid, round a circle or along a path, and packing parts tightly
-onto the bed) and {{tools.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's corner radius, sides,
+onto the bed) and {{tools.apps}} **Apps** (QR code / barcode, Box Maker and your art library). A shape's sides,
 points or teeth are changed with the small {{edit.pencil}} pencil button by the selected shape
 ([Designing](04-designing.md#shapes)).
 

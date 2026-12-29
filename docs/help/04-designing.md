@@ -115,35 +115,38 @@ Below them is the shape library:
 Each is drawn to fill the box you drag out.
 
 A selected shape that has settings shows a small {{edit.pencil}} pencil button at its top-right corner. Click it for a panel with
-everything that shape can change: **Corner radius** for a rectangle, **Sides** for a polygon, **Points** and **Inner
-radius** for a star, **Teeth**, **Root depth** and **Corner radius** for a gear, and so on. The changes show on the
-design as you make them. Click elsewhere or press **Esc** to close it. An ellipse or a heart has nothing to change, so
-it has no button.
+everything that shape can change: **Sides** for a polygon, **Points** and **Inner radius** for a star, **Teeth** and
+**Root depth** for a gear, and so on. The changes show on the design as you make them. Click elsewhere or press **Esc**
+to close it. A rectangle, an ellipse or a heart has nothing to change there, so it has no button. Corners are rounded
+right on the shape; see [Rounded corners](#rounded-corners).
 
 <!-- screenshot: the Shapes flyout open, with the basic shapes on top and the shape library below -->
 
 #### Rounded corners
 
-Select a rectangle, polygon, star, closed line shape or a library shape whose tooltip says "corners can be rounded",
-click its pencil button and set **Corner radius**, in mm. This rounds every corner. Circles, open lines, text and pictures
-can't take a corner radius this way.
-
-Next to it, **Corners** chooses **Round** or **Cove**. A cove curves inward instead, as if a quarter circle were cut out
-of the corner; the radius is the cove's.
-
-**To round a single corner**, select the shape with the {{tools.select}} **Select** tool. A small dot sits just inside each corner:
+Select a shape with the {{tools.select}} **Select** tool. A small dot sits just inside each corner:
 drag it inward. The corner becomes a true arc, and its radius shows as you drag, in steps of 0.1 mm. Hold **Alt**
 for a slower drag and finer steps. Drag the dot back out to the corner to make it sharp again.
 
-**To make a single cove**, hold **Shift** while you drag a corner's dot. A drag without Shift always makes it round,
-also on a shape whose **Corners** is set to **Cove**.
+Keys you hold while dragging a dot choose the style, and whether the other corners go along:
+
+| Drag | What it does |
+| --- | --- |
+| Drag | Rounds this corner |
+| **Ctrl** + drag | Makes this corner a cove |
+| **Shift** + drag | Rounds all corners together, with the same radius |
+| **Ctrl** + **Shift** + drag | Makes all corners coves together, with the same radius |
+
+You can press or let go of the keys during the drag. On a Mac, **⌘** works as well as **Ctrl**. A drag without **Ctrl**
+always makes corners round, also ones that were coves. A cove curves inward, as if a quarter circle were cut out of the
+corner; the radius is the cove's.
 
 - It works on corners between two straight lines, also on imported art, turned shapes and open lines. For a shape in a group,
   [enter the group](#groups) first.
-- The arc can use as much of the two lines as the neighboring corners leave.
-- Rectangles, polygons, stars and other shapes with a **Corner radius** setting keep true arcs when you resize them.
-- Setting **Corner radius** with the pencil button gives all corners the same radius again, and choosing **Round** or
-  **Cove** there gives them all the same style.
+- The arc can use as much of the two lines as the neighboring corners leave. When all corners move together, each stops at
+  half of a line it shares with another corner.
+- Rectangles, polygons, stars and library shapes whose tooltip says "corners can be rounded" keep true arcs when you resize them.
+- To give corners with different radii the same one again, drag any of their dots with **Shift**.
 - No dots? Zoom in: they only show where the lines are long enough on screen.
 
 ### Freehand pen
@@ -171,7 +174,7 @@ A curve that starts or ends right on the end of an open line on the same layer b
 ### Line / polyline
 
 {{tools.line}} **Line / polyline** (**L**) draws straight segments. Click to add each point. Click the first point to close it into a
-shape (its pencil button then rounds the corners), or press **Esc**, **Enter** or double-click to finish an
+shape (the dots in its corners then round them), or press **Esc**, **Enter** or double-click to finish an
 open line. Hold Shift for straight lines.
 
 A line that starts or ends right on the end of an open line on the same layer becomes part of it. Draw from one end of a line to

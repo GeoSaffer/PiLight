@@ -1,32 +1,31 @@
 // A small edit badge at the top-right corner of a selected shape, like the "A" badge on text (the user,
-// 2026-12-10). Click it for what that shape can change: corner radius, sides / points / teeth / scallops / turns,
-// and its own size ratio (a star's inner radius, a gear's root depth, an arrow's shaft width…), in a pop-up over
-// the design. Shapes with nothing to change (an ellipse, a heart) get no badge.
+// 2026-12-10). Click it for what that shape can change: sides / points / teeth / scallops / turns, and its own size
+// ratio (a star's inner radius, a gear's root depth, an arrow's shaft width…), in a pop-up over the design. Corners are
+// rounded with the dots on the shape (corners.ts), so a shape with only those, a rectangle say, has no badge (the user,
+// 2026-12-29); nor has one with nothing to change (an ellipse, a heart).
 import { MenuIcon } from "./MenuIcon";
 import { useEffect, useRef, useState } from "react";
 import { countRange, hasCount, updateShape } from "../lib/actions";
-import { itemBox, radiusCapable } from "../lib/geom";
+import { itemBox } from "../lib/geom";
 import { libInfo } from "../lib/shapeLibrary";
 import { useStore } from "../lib/store";
 import type { ShapeSpec, VectorItem } from "../lib/types";
 import { t } from "../lib/i18n";
-import { Num, Segmented } from "./fields";
+import { Num } from "./fields";
 import { FloatPanel } from "./TextBadge";
 
 type View = { scale: number; ox: number; oy: number };
 
-const BASIC_NAME: Record<string, string> = { rect: t("Rectangle"), polygon: t("Polygon"), star: t("Star"), path: t("Shape") };
+const BASIC_NAME: Record<string, string> = { polygon: t("Polygon"), star: t("Star") };
 const COUNT_NAME: Record<string, string> = { polygon: t("Sides"), star: t("Points") };
 
 /** What a shape lets you change, or null when nothing. */
-export function shapeFields(sh: ShapeSpec) {
+function shapeFields(sh: ShapeSpec) {
   const lib = libInfo(sh.type);
-  // a line shape rounds only where it's closed
-  const radius = radiusCapable(sh.type) && (sh.type !== "path" || !!sh.base?.some((p) => p.closed));
   const count = hasCount(sh.type) ? (lib?.sidesLabel ?? COUNT_NAME[sh.type]) : null;
   const inner = lib ? lib.innerLabel ?? null : sh.type === "star" ? t("Inner radius") : null;
-  if (!radius && !count && !inner) return null;
-  return { name: lib?.name ?? BASIC_NAME[sh.type] ?? t("Shape"), radius, count, inner };
+  if (!count && !inner) return null;
+  return { name: lib?.name ?? BASIC_NAME[sh.type] ?? t("Shape"), count, inner };
 }
 
 // the tools that leave a just-drawn shape selected
@@ -66,12 +65,6 @@ export function ShapeBadge({ view }: { view: View }) {
       {open && (
         <FloatPanel anchor={badge} onClose={() => setOpen(false)} className="text-options shape-options">
           <div className="shape-fields">
-            {fields.radius && (
-              <>
-                <Num label={t("Corner radius")} unit="mm" pick="shape.radius" value={it.shape.radius} min={0} step={0.5} onChange={(radius) => updateShape(it.id, { radius })} />
-                <CornerStyle item={it} />
-              </>
-            )}
             {fields.count && (
               <Num
                 label={fields.count}
@@ -88,20 +81,5 @@ export function ShapeBadge({ view }: { view: View }) {
         </FloatPanel>
       )}
     </>
-  );
-}
-
-/** Rounded corners or coves (the user, 2026-12-21): the radius and any single corners stay as they are. */
-export function CornerStyle({ item }: { item: VectorItem }) {
-  const cove = !!item.shape?.cove;
-  return (
-    <div className="field">
-      <span className="field-label">{t("Corners")}</span>
-      <Segmented<"round" | "cove">
-        value={cove ? "cove" : "round"}
-        onChange={(v) => updateShape(item.id, { cove: v === "cove" ? true : undefined })}
-        options={[["round", t("Round"), t("Corners curve outward")], ["cove", t("Cove"), t("Corners curve inward, as a quarter circle cut out")]]}
-      />
-    </div>
   );
 }

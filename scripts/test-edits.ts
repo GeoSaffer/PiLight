@@ -836,6 +836,31 @@ function check(ok: unknown, what: string) {
     const hex = make({ ...spec, type: "polygon", w: 60, h: 60, sides: 6 }), h0 = cornersOf(hex)[0], round = roundCorner(hex, h0, 20);
     const dot = handleOf(h0, 4, 20), line = round.paths[0].pts, gap = Math.min(...line.map((q: any, i: number) => distSeg(dot, q, line[(i + 1) % line.length])));
     check(Math.abs(gap - 4) < 0.05, "Corner: the handle moves only as far as the curve");
+    // all corners together (Shift-drag; the user, 2026-12-29)
+    {
+      const { asStyle, inSync, roundAll } = await import("../src/lib/corners");
+      const rs = (it: any) => cornersOf(it).map((c) => c.r);
+      const all = roundAll(one, 12, false) as any;
+      check(all.shape.radius === 12 && !all.shape.radii && rs(all).length === 4 && rs(all).every((r) => near(r, 12)), "All corners: a shape's one radius, single ones go", rs(all));
+      const cv = roundAll(all, 9, true) as any;
+      check(cv.shape.cove === true && cornersOf(cv).every((c) => c.cove && near(c.r, 9)) && !(roundAll(cv, 9, false) as any).shape.cove, "All corners: coves, and round again");
+      check(near(inSync(rect, cs[0]).max, 30) && near(rs(roundAll(rect, 30, false))[0], 30), "All corners: they stop at half of the shorter side");
+      const st = make({ ...spec, type: "star", sides: 5, inner: 0.5 }), s0 = cornersOf(st)[0], top = inSync(st, s0);
+      check(cornersOf(st).length === 10 && near(cornersOf(roundAll(st, top.max, false))[0].r, top.max, 1e-3), "All corners: the dragged one reaches its own end, on a star");
+      const outline = roundAll(turned, 8, false) as any;
+      check(rs(outline).length === 4 && rs(outline).every((r) => near(r, 8, 0.01)), "All corners: a turned outline, one rounded already", rs(outline));
+      const oc = roundAll(outline, 8, true) as any, full = roundAll(outline, 500, false) as any;
+      check(cornersOf(oc).length === 4 && cornersOf(oc).every((c) => c.cove && near(c.r, 8, 0.01)), "All corners: an outline's coves");
+      check(rs(full).length === 4 && rs(full).every((r) => near(r, 30, 0.01)) && near(inSync(outline, cornersOf(outline)[0]).max, 30, 0.01), "All corners: an outline as far as it goes, and still known", rs(full));
+      check((roundAll(full, 0, false) as any).paths[0].pts.length === 4, "All corners: an outline sharp again");
+      const ns = outline.paths[0].nodes, wrap = { ...outline, paths: [{ ...outline.paths[0], nodes: [...ns.slice(1), ns[0]] }] } as any;
+      check(rs(roundAll(wrap, 5, false)).length === 4 && rs(roundAll(wrap, 5, false)).every((r) => near(r, 5, 0.01)), "All corners: also where the outline starts in an arc");
+      const ob = roundAll(open, 10, false) as any;
+      check(ob.paths[0].pts.at(-1)!.y === 50 && ob.paths[0].pts[0].x === 0 && near(cornersOf(ob)[0].r, 10, 0.01) && near(inSync(open, cornersOf(open)[0]).max, 50, 0.01), "All corners: an open line's ends stay");
+      const zig = make((await import("../src/lib/geom")).pathSpec([{ closed: false, pts: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }, { x: 100, y: 50 }] }])!);
+      check(rs(roundAll(zig, 10, false)).length === 2 && rs(roundAll(zig, 10, false)).every((r) => near(r, 10, 0.01)), "All corners: an open line shape", rs(roundAll(zig, 10, false)));
+      check(asStyle(cs[0], true).cove === true && near(inSync(rect, asStyle(cs[0], true)).max, 30), "All corners: coves stop at half too");
+    }
     // one radius for all still comes out as before
     const tri = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 10 }];
     check(filletNodes(tri, 50).length === 6 && near(filletNodes(tri, 50)[1].x, 5), "Corner: one radius for all still stops at half of each line");

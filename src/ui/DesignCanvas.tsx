@@ -42,11 +42,10 @@ import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopT
 import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, pointCount, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
-import { useLengthUnit } from "./fields";
 import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
-import { asStyle, cornersOf, handleOf, radiusAt, roundCorner, type Corner } from "../lib/corners";
+import { asStyle, cornersOf, handleOf, inSync, radiusAt, roundAll, roundCorner, type Corner } from "../lib/corners";
 import { attach, attachDrawn, freeEnds, mergesWith, pullTo, strokePath } from "../lib/freehand";
 import { eraseAlong, erasedItems, resizeEraser } from "../lib/actions/erase";
 import { libInfo } from "../lib/shapeLibrary";
@@ -76,7 +75,7 @@ type Drag =
   | { kind: "guide"; axis: "x" | "y"; i: number | null; at: number | null; sx: number; sy: number; moved: boolean }
   /** with a plugin's tool */
   | { kind: "plugin"; tool: Tool; from: Pt; to: Pt; shift: boolean }
-  | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean; cove?: boolean }
+  | { kind: "corner"; before: Doc; it: VectorItem; corner: Corner; at: Pt; last: Pt; r: number; moved: boolean; begun?: boolean; cove?: boolean; all?: boolean }
 
 type Guide = { axis: "x" | "y"; at: number };
 
@@ -170,7 +169,6 @@ export function DesignCanvas() {
   const bedSeen = useRef("");
   const guides = useRef<Guide[]>([]);
   const units = useStore((s) => s.units);
-  const radiusUnits = useLengthUnit("shape.radius"); // the radius shown at a corner being dragged
   const nodeSel = useStore((s) => s.nodeSel);
   const ghosts = useStore((s) => s.ghosts);
   const boolPreview = useStore((s) => s.boolPreview);
@@ -843,17 +841,20 @@ export function DesignCanvas() {
     // a dot inside each corner, to drag for that corner's radius
     const turning = drag.current?.kind === "corner" ? drag.current : null;
     const over = turning || drag.current ? null : cursor && cornerAt(cursor);
-    for (const c of turning ? [asStyle(turning.corner, turning.cove ?? !!turning.corner.cove)] : roundable()) {
-      const v = toPx(handleOf(c, CORNER_GAP / view.scale, turning?.r));
-      const on = !!turning || c === over;
+    const held = turning && asStyle(turning.corner, turning.cove ?? !!turning.corner.cove);
+    // all corners moving together: the others' dots go along
+    const others = !held ? roundable() : turning.all ? roundable().filter((c) => Math.hypot(c.at.x - held.at.x, c.at.y - held.at.y) > 1e-3) : [];
+    for (const c of held ? [...others, held] : others) {
+      const v = toPx(handleOf(c, CORNER_GAP / view.scale, c === held ? turning!.r : c.r));
+      const on = c === held || c === over;
       ctx.beginPath(); ctx.arc(v.x, v.y, on ? 5 : 4, 0, Math.PI * 2);
       ctx.fillStyle = on ? col("--accent") : col("--panel");
       ctx.strokeStyle = col("--accent");
       ctx.lineWidth = 1.5;
       ctx.fill(); ctx.stroke();
       ctx.lineWidth = 1;
-      if (turning) {
-        const label = `R ${fmtLenU(turning.r, radiusUnits, radiusUnits === "in" ? 3 : 2)}`;
+      if (turning && c === held) {
+        const label = `R ${fmtLenU(turning.r, units, units === "in" ? 3 : 2)}`;
         ctx.font = "12px system-ui, sans-serif";
         const w = ctx.measureText(label).width;
         ctx.fillStyle = col("--panel");
@@ -1599,7 +1600,7 @@ export function DesignCanvas() {
       drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: anchorOf(its) ?? DEFAULT_ANCHOR };
       return;
     }
-    // a Shift-click on a corner dot grabs it (Shift-drag makes a cove), it doesn't add to the selection
+    // a Shift-click on a corner dot grabs it (Shift-drag moves all corners), it doesn't add to the selection
     const corner = cornerAt(p);
     if (corner) {
       const at = handleOf(corner, CORNER_GAP / view.scale);
@@ -1707,21 +1708,26 @@ export function DesignCanvas() {
       }
       measure.current = { ...measure.current, b };
     } else if (d.kind === "corner") {
+      // a click that slips a little changes nothing: with Shift it would make all corners alike
+      if (!d.begun && Math.hypot(p.x - d.last.x, p.y - d.last.y) * view.scale < 3) return;
+      d.begun = true;
       // in whole tenths of a mm (hundredths of an inch), finer with Alt
-      const step = (radiusUnits === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
+      const step = (units === "in" ? 0.254 : 0.1) / (e.altKey ? 10 : 1);
       // on a wide corner a little movement is a lot of radius: Alt also slows the handle down
       const slow = e.altKey ? 0.1 : 1;
       d.at = { x: d.at.x + (p.x - d.last.x) * slow, y: d.at.y + (p.y - d.last.y) * slow };
       d.last = p;
-      // Shift while dragging: this one corner in the other style, a cove instead of round (the user, 2026-12-21)
-      // with Shift a cove, without it round, whatever the corner or the shape was before (the user, 2026-12-21)
-      const c = asStyle(d.corner, e.shiftKey);
-      const was = d.cove ?? !!d.corner.cove;
-      d.cove = !!c.cove;
+      // Ctrl: a cove, without it round, whatever the corner or the shape was before. Shift: all the shape's corners
+      // together (the user, 2026-12-29). ⌘ does the same as Ctrl on a Mac
+      const cove = e.ctrlKey || e.metaKey, all = e.shiftKey;
+      const styled = asStyle(d.corner, cove), c = all ? inSync(d.it, styled) : styled;
+      const changed = (d.cove ?? !!d.corner.cove) !== cove || !!d.all !== all;
+      d.cove = cove;
+      d.all = all;
       const r = radiusAt(c, d.at, CORNER_GAP / view.scale);
       d.r = r >= c.max ? r : Math.min(c.max, Math.round(r / step) * step);
-      d.moved ||= Math.abs(d.r - d.corner.r) > 1e-6 || was !== d.cove;
-      if (d.moved) preview({ ...d.before, items: d.before.items.map((it) => (it.id === d.it.id ? roundCorner(d.it, c, d.r) : it)) });
+      d.moved ||= Math.abs(d.r - d.corner.r) > 1e-6 || changed;
+      if (d.moved) preview({ ...d.before, items: d.before.items.map((it) => (it.id === d.it.id ? (all ? roundAll(d.it, d.r, cove) : roundCorner(d.it, c, d.r)) : it)) });
       force((n) => n + 1);
     } else if (d.kind === "scale") {
       const ids = new Set(d.ids);
@@ -2105,6 +2111,8 @@ export function DesignCanvas() {
         onPointerDown={onDown}
         onContextMenu={(e) => {
           e.preventDefault();
+          // Ctrl-drag on a corner's dot: on a Mac Ctrl-click also asks for the menu
+          if (drag.current?.kind === "corner") return;
           // while drawing (shapes, line, pen, text) a right-click does nothing
           if (tool !== "select" && !nodeTool && tool !== "measure") return;
           const p = toMm(e);
@@ -2168,7 +2176,7 @@ export function DesignCanvas() {
         {tool === "select" && !onCorner && editsPath && <span> · {t("editing a text's path, which isn't engraved · double-click for its nodes · Esc to finish")}</span>}
         {onGuide && <span> · {onGuide.i == null ? t("drag from the ruler onto the work area for a guideline") : t("drag to move this guideline · off the work area removes it · Alt = don't snap")}</span>}
         {onSide && <span> · {drag.current?.kind === "scale" && drag.current.way === "skew" ? t("skewing · Shift = 15° steps") : t("drag in or out to resize, along the side to skew · Shift = keep the proportions")}</span>}
-        {onCorner && <span> · {t("drag inward to round this corner · Alt = fine")}</span>}
+        {onCorner && <span> · {t("drag inward to round this corner · Ctrl = cove · Shift = all corners · Alt = fine")}</span>}
         {tool.startsWith("plugin:") && <span> · {[toolHint(tool), getToolView()?.problem || getToolView()?.note].filter(Boolean).join(" · ")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
