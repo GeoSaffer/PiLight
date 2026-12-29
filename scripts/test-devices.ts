@@ -1029,12 +1029,12 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   ok(ids.length > 0 && !ids.includes("field") && !ids.includes("redDot") && !ids.includes("scale"), `xTool ${name}: a setup checklist without it (${ids.join(", ")})`);
 }
 
-// the Sculpfun V5: a UV galvo among the GRBL Sculpfuns, its 150 mm lens confirmed by an owner (2026-12-20)
+// the Sculpfun V5: a UV galvo among the GRBL Sculpfuns, its 150 mm lens confirmed by an owner (2026-12-20), its 70 mm lens by another (2026-12-29)
 {
   const v = LASER_CATALOG.find((c) => c.maker === "Sculpfun")!.models.filter((x) => x.model.startsWith("V5"));
   const [a, b] = ["150", "70"].map((l) => v.find((x) => x.model.includes(l))!);
   const m = fromCatalog(profiles, "Sculpfun", a, 5)!;
-  ok(v.length === 2 && a.verified && !b.verified && !!a.first && !b.first, "Sculpfun V5: the 150 mm lens verified and picked first");
+  ok(v.length === 2 && a.verified && b.verified && !!a.first && !b.first, "Sculpfun V5: both lenses verified, the 150 mm one picked first");
   ok(m.controller === "bsl" && m.kind === "uv" && m.bedW === 150 && m.galvo!.galvo1.scale === 91 && m.galvo!.galvo2.scale === 91 && m.galvo!.galvo2IsX && m.galvo!.maxSpeed === 10000, "Sculpfun V5: the owner's mirrors and scale");
   ok(fromCatalog(profiles, "Sculpfun", b, 5)!.galvo!.galvo2IsX, "and the same mirror moves X with the 70 mm lens");
 }

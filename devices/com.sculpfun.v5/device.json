@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.sculpfun.v5",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manufacturer": "Sculpfun",
   "model": "V5",
   "author": "PiLight",
@@ -29,8 +29,7 @@
     {
       "id": "70",
       "label": "70 mm lens",
-      "about": "UV galvo on a BSL card. It works with the 150 mm lens; this lens hasn't been tried with PiLight yet. Run Tools ▸ Calibrate Laser… once to get sizes exact.",
-      "set": { "laser.workArea": { "x": 70, "y": 70 } }
+      "set": { "verified": true, "laser.workArea": { "x": 70, "y": 70 } }
     }
   ]
 }
