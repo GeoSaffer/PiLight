@@ -2151,6 +2151,24 @@ function check(ok: unknown, what: string) {
     const fill = { ...L, mode: "fill" as const, tabs: false, subs: [{ ...S.makeLayer(1, { mode: "line" }), id: "s1" } as any] };
     const sub = H.withTabs({ ...off, layers: [fill], items: [sq("o", 10, 40)] } as any, "o", [{ x: 30, y: 10 }]);
     check(!sub.layers[0].tabs && !!sub.layers[0].subs![0].tabs, "on a Fill layer they're its Line sub-layer's");
+    // open lines also get automatic and manual holding tabs (even with tabsSkipInner on)
+    const openGrid = { kind: "vector", id: "g", name: "g", layerId: L.id, paths: [{ closed: false, pts: [{ x: 10, y: 20 }, { x: 110, y: 20 }] }] } as any;
+    const dOpen = doc({ tabs: true, tabCount: 4, tabSize: 1, tabsSkipInner: true }, sq("outer", 0, 120), openGrid);
+    const openAuto = H.tabsOf(dOpen, openGrid);
+    check(!openAuto.own && openAuto.at.length === 4 && near(openAuto.at[0], 22.5, 20) && near(openAuto.at[3], 97.5, 20), "open lines get evenly spaced automatic holding tabs");
+    const openHit = H.onOutline(openGrid, { x: 50, y: 21 })!;
+    check(!!openHit && !openHit.path.closed && near(openHit.at, 50, 20) && Math.abs(openHit.s - 40) < 1e-6, "onOutline finds open lines");
+    const openStretch = H.stretch(openGrid.paths[0].pts, 40, 4, false);
+    check(near(openStretch[0], 48, 20) && near(openStretch[openStretch.length - 1], 52, 20), "stretch clamps cleanly along open lines");
+  }
+
+  // ---- holding tabs visibility preference & shortcut
+  {
+    const P = await import("../src/lib/prefs");
+    const K = await import("../src/lib/shortcuts");
+    check(P.DEFAULT_PREFS.showHoldingTabs === true, "showHoldingTabs defaults to true");
+    check(P.sanitizePrefs({ showHoldingTabs: false }).showHoldingTabs === false, "showHoldingTabs persists false");
+    check(typeof K.EXTRA_COMMANDS["view.holdingTabs"] === "string", "view.holdingTabs shortcut command registered");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);

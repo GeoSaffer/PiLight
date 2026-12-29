@@ -72,6 +72,10 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "view.zoomOut", title: t("Zoom out") },
     { id: "view.zoomFit", title: t("Zoom to the work area") },
     { id: "view.zoomSel", title: t("Zoom to the selection"), more: t("; nothing selected: to the whole design") },
+    { id: "view.holdingTabs", title: t("Show/Hide holding tabs"), more: t(": display holding tabs on selected shapes when enabled on their layer") },
+  ],
+  display: [
+    { id: "view.holdingTabs", title: t("Show/Hide holding tabs"), more: t(": display holding tabs on selected shapes when enabled on their layer") },
   ],
   arrange: [
     { id: "arrange.group", title: t("Group"), needs: "two" },
@@ -119,10 +123,15 @@ function CommandBar({ id }: { id: ToolbarId }) {
   const objects = objectsOf(picked).length;
   const updates = hasUpdates(usePlugins());
   const canConnect = useStore((s) => !!s.machine && !s.machine.fileOnly && s.connKind !== "file");
+  const showHoldingTabs = usePrefs().showHoldingTabs;
   return (
     <>
       {CMDS[id]!.map((c) => c.id === "laser.connect" ? (
         <button key={c.id} className={connected ? "tb-btn on" : "tb-btn"} disabled={!connected && !canConnect} title={connected ? tip("laser.disconnect", t("Disconnect")) : tip(c.id, c.title)} onClick={() => handleMenu(connected ? "laser.disconnect" : c.id)}>
+          <MenuIcon id={c.id} />
+        </button>
+      ) : c.id === "view.holdingTabs" ? (
+        <button key={c.id} className={showHoldingTabs ? "tb-btn on" : "tb-btn"} title={tip(c.id, showHoldingTabs ? t("Hide holding tabs") : t("Show holding tabs"), c.more)} onClick={() => handleMenu(c.id)}>
           <MenuIcon id={c.id} />
         </button>
       ) : (
@@ -486,6 +495,7 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   edit: () => <CommandBar id="edit" />,
   view: () => <CommandBar id="view" />,
   arrange: () => <><CommandBar id="arrange" /><MoveMenu /></>,
+  display: () => <CommandBar id="display" />,
   shape: () => <ShapeBar />,
   modes: () => <ModesBar />,
   settings: () => <CommandBar id="settings" />,

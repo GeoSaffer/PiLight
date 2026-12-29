@@ -1112,36 +1112,50 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
-    // the holding tabs tool: every tab there is (a ring: put there by the layer), and where a click would put one
-    if (tool === "tabs") {
+    // holding tabs: in Place by Hand show all cuttable items; otherwise show only on selected items when visible
+    const hasAnyTabs = doc.layers.some((l) => !l.hidden && ((l.mode === "line" && l.tabs && !l.perforate) || !!l.subs?.some((s) => s.mode === "line" && s.tabs && !s.perforate)));
+    if (tool === "tabs" || (getPrefs().showHoldingTabs && hasAnyTabs && sel.length > 0)) {
+      const isTabsTool = tool === "tabs";
       ctx.save();
-      const under = cursor && !drag.current ? tabUnder(cursor) : null;
-      const gap = (it: VectorItem, q: Pt, size: number, own: boolean, ghost = false, red = false) => {
+      const under = isTabsTool && cursor && !drag.current ? tabUnder(cursor) : null;
+      const baseR = isTabsTool
+        ? Math.max(2.6, Math.min(5, 1.8 + view.scale * 2.4))
+        : Math.max(1.8, Math.min(4.2, 1.2 + view.scale * 2.0));
+      const gap = (it: VectorItem, q: Pt, size: number, own: boolean, ghost = false, red = false, maxR = baseR) => {
         const n = onOutline(it, q);
         if (!n) return;
+        const [mdx, mdy] = shiftOf(it.id);
+        const shiftPt = (pt: Pt) => (mdx || mdy ? { x: pt.x + mdx, y: pt.y + mdy } : pt);
+        const r = Math.min(baseR, maxR);
         ctx.globalAlpha = ghost ? 0.55 : 1;
-        ctx.lineCap = "butt"; ctx.strokeStyle = col("--bed"); ctx.lineWidth = 4;
+        ctx.lineCap = "butt"; ctx.strokeStyle = col("--bed"); ctx.lineWidth = Math.max(2, Math.min(4, r * 0.85));
         ctx.beginPath();
-        stretch(n.path.pts, n.s, size).forEach((z, i) => { const v = toPx(z); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
+        stretch(n.path.pts, n.s, size, n.path.closed).forEach((z, i) => { const v = toPx(shiftPt(z)); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
         ctx.stroke();
-        const v = toPx(n.at);
+        const v = toPx(shiftPt(n.at));
         if (red) { // what a click takes away
-          ctx.beginPath(); ctx.arc(v.x, v.y, 7.5, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(v.x, v.y, Math.max(5.5, r + 2.5), 0, Math.PI * 2);
           ctx.fillStyle = CUT_RED; ctx.fill();
           ctx.beginPath(); ctx.moveTo(v.x - 3, v.y - 3); ctx.lineTo(v.x + 3, v.y + 3); ctx.moveTo(v.x + 3, v.y - 3); ctx.lineTo(v.x - 3, v.y + 3);
           ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.75; ctx.lineCap = "round"; ctx.stroke();
           return;
         }
-        ctx.beginPath(); ctx.arc(v.x, v.y, 5, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, Math.PI * 2);
         ctx.fillStyle = own ? col("--accent") : col("--bed"); ctx.fill();
-        ctx.strokeStyle = own ? col("--canvas-ink") : col("--accent"); ctx.lineWidth = own ? 1 : 2; ctx.stroke();
+        ctx.strokeStyle = own ? col("--canvas-ink") : col("--accent"); ctx.lineWidth = r < 2.8 ? 1 : (own ? 1 : 1.75); ctx.stroke();
       };
       for (const it of doc.items) {
         if (it.kind !== "vector" || !shown(it, doc)) continue;
+        if (!isTabsTool && !picked.has(it.id)) continue;
         const { at, own, size } = tabsOf(doc, it);
-        at.forEach((q, i) => gap(it, q, size, own, false, under?.id === it.id && under.i === i));
+        if (!at.length) continue;
+        const b = itemBox(it);
+        const spanPx = Math.max(b.maxX - b.minX, b.maxY - b.minY) * view.scale;
+        const perTabPx = spanPx / Math.max(1, Math.min(at.length, 8));
+        const maxR = isTabsTool ? baseR : Math.max(1.5, Math.min(baseR, perTabPx * 0.25));
+        at.forEach((q, i) => gap(it, q, size, own, false, under?.id === it.id && under.i === i, maxR));
       }
-      if (cursor && !drag.current && !under) {
+      if (isTabsTool && cursor && !drag.current && !under) {
         const to = tabSpot(cursor);
         if (to && "it" in to) gap(to.it, to.at, tabLayer(doc, to.it)!.layer.tabSize, true, true);
       }
@@ -1533,7 +1547,7 @@ export function DesignCanvas() {
     const l = tabLayer(doc, it)?.layer, n = onOutline(it, p);
     if (!l) return { why: t("Holding tabs are for Line and Cut layers.") };
     if (l.perforate) return { why: t("This layer is perforated. Turn Perforate off to use holding tabs.") };
-    if (!n || n.d > PICK_PX / view.scale) return n ? null : { why: t("Holding tabs need a closed shape.") };
+    if (!n || n.d > PICK_PX / view.scale) return null;
     return { it, at: n.at };
   };
 

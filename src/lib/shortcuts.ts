@@ -190,6 +190,7 @@ export const EXTRA_COMMANDS: Record<string, string> = {
   "tool.pan": t("Pan"), "tool.measure": t("Measure"),
   "arrange.rotateCCW": t("Rotate 90° counter-clockwise"), "arrange.rotate45CW": t("Rotate 45° clockwise"),
   "arrange.rotate45CCW": t("Rotate 45° counter-clockwise"),
+  "view.holdingTabs": t("Show/Hide Holding Tabs"),
   "view.zoomIn": t("Zoom in"), "view.zoomOut": t("Zoom out"), "view.zoomFit": t("Zoom to the work area"), "view.units": t("Switch mm / inches"),
   "laser.connect": t("Connect"), "laser.disconnect": t("Disconnect"), "laser.home": t("Home"), "laser.frame": t("Frame the job"),
   "laser.start": t("Start the job"), "laser.pause": t("Pause / resume"), "laser.stop": t("Stop"),

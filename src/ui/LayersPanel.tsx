@@ -22,8 +22,24 @@ import { freeLayerColor } from "../lib/layerColors";
 import { LayerColorPicker } from "./LayerColorPicker";
 import { LayerPlugins } from "./PluginPanel";
 import { useKeyTip } from "./keyTip";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { showLayerMenu } from "./contextMenu";
 import { t } from "../lib/i18n";
+
+/** Toggle whether holding tabs are displayed on selected shapes outside Place by Hand mode. */
+function HoldingTabsVisBtn() {
+  const show = usePrefs().showHoldingTabs;
+  const tip = useKeyTip();
+  return (
+    <button
+      className={`btn small ${show ? "on" : ""}`}
+      title={tip("view.holdingTabs", show ? t("Hide holding tabs on canvas") : t("Show holding tabs on canvas"))}
+      onClick={() => setPrefs({ ...getPrefs(), showHoldingTabs: !show })}
+    >
+      <MenuIcon id="view.holdingTabs" size={14} /> {show ? t("Visible") : t("Hidden")}
+    </button>
+  );
+}
 
 /** Overscan as a % of the speed, as LightBurn (run-out mm = speed × % / 100): of the speed the laser runs the
  * layer at (an X1 fill set faster than it scans runs at 600 mm/s). Some lasers' drivers set a shortest run-up for a
@@ -771,6 +787,7 @@ export function LayersPanel() {
                   <Toggle label={t("Skip inner shapes")} value={layer.tabsSkipInner} onChange={(tabsSkipInner) => up({ tabsSkipInner })} hint={t("Holes and cut-outs inside a part drop free")} />
                   <div className="row">
                     <button className={`btn small ${tool === "tabs" ? "on" : ""}`} title={t("Click a cut on the design to add a tab, drag a tab to move it, click it to remove it")} onClick={() => setState({ tool: tool === "tabs" ? "select" : "tabs" })}>{t("Place by Hand")}</button>
+                    <HoldingTabsVisBtn />
                     {placed > 0 && <button className="link-btn" title={layer.tabCount > 0 ? t("Shapes on this layer have tabs placed by hand. This gives them the layer's automatic ones again") : t("Remove every tab placed by hand on this layer")} onClick={() => commit(automatic(getState().doc, splitKey(layer.id)[0]))}>{layer.tabCount > 0 ? t("Make automatic ({n})", { n: placed }) : t("Remove all")}</button>}
                   </div>
                 </>

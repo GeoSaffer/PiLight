@@ -420,12 +420,21 @@ impl From<VectorItemFile> for VectorItem {
     fn from(f: VectorItemFile) -> Self {
         let mut paths = f.paths;
         if let Some(tabs) = f.tabs {
-            // each goes to the nearest closed outline; the others have none
+            // each goes to the nearest outline (closed or open); the others have none
             let flat: Vec<Path> = paths.iter().map(|p| p.resolved(0.02)).collect();
-            paths.iter_mut().filter(|p| p.closed).for_each(|p| p.own_tabs = Some(Vec::new()));
+            paths.iter_mut().filter(|p| p.pts.len() > 1).for_each(|p| p.own_tabs = Some(Vec::new()));
             for t in tabs {
-                let off = |i: &usize| Path::along(&flat[*i].pts, t).1;
-                let near = (0..flat.len()).filter(|&i| flat[i].closed && flat[i].pts.len() > 1).min_by(|a, b| off(a).total_cmp(&off(b)));
+                let off = |i: &usize| {
+                    let fp = &flat[*i];
+                    if fp.closed {
+                        let mut seq = fp.pts.clone();
+                        seq.push(seq[0]);
+                        Path::along(&seq, t).1
+                    } else {
+                        Path::along(&fp.pts, t).1
+                    }
+                };
+                let near = (0..flat.len()).filter(|&i| flat[i].pts.len() > 1).min_by(|a, b| off(a).total_cmp(&off(b)));
                 if let Some(own) = near.and_then(|i| paths[i].own_tabs.as_mut()) {
                     own.push(t);
                 }
