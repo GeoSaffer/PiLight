@@ -113,6 +113,8 @@ assert((await worker.fetch(new Request("https://relay/report", { method: "POST",
 // 8. PiLight Recorder: another app running the laser
 const recd = { kind: "laser-test", pilight: "Recorder 0.25.0", computer: "macOS 27.2.1", app: "LightBurn", recorded: true, laser: { name: "Ortur LM3", controller: "grbl" }, connection: { kind: "USB", link: "USB, bridge" }, contact: "fan@example.com",
   steps: [{ id: "connect", title: "Connect the laser", answer: "worked", seen: ["28 bytes recorded"] }, { id: "stop", title: "Run it, stop partway", answer: "skipped", seen: ["nothing recorded"] }] };
+assert(title({ laser: { maker: "A", model: "B" }, steps: [{ answer: "worked" }, { answer: "skipped" }] }) === "Laser test: A B — 1 of 2 steps worked", "a skipped step is not one that worked");
+assert(title({ laser: { maker: "A", model: "B" }, steps: [{ answer: "worked" }, { answer: "worked" }] }) === "Laser test: A B — all 2 steps worked", "all worked");
 assert(title(recd) === "Recording: Ortur LM3 with LightBurn — 1 of 2 steps worked", "recorder title: " + title(recd));
 assert(!/Test burn|undefined|fan@example/.test(publicBody(recd, "[id](link)")), "recorder body: " + publicBody(recd, "[id](link)"));
 // 9. only PiLight itself: an app made from its code under another name is turned away, and nothing is filed

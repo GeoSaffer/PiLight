@@ -390,9 +390,11 @@ Click the node button again, or its corner triangle, to open the flyout. The top
   stays the same until you move the node, which you can do with this tool too.
 - {{tools.nodeDelete}} **Delete nodes**: click a node to delete it. Its neighbors are joined.
 
-The {{tools.nodeCut}} **Scissors** are in the flyout of the {{tools.size}} Parameters button. Click a shape to show its nodes, then
-click a line to cut it out of the shape, from one node to the next. It turns red before you click. To cut out a shorter
-piece, add a node at each end of it first.
+The {{tools.nodeCut}} **Scissors** are in the flyout of the {{tools.size}} Parameters button. Point at a
+line and the piece a click cuts out turns red: it runs from one crossing to the next, or to the end of the line. Other
+shapes count, and so do the shape's own lines, but not hidden layers. Where nothing crosses the line, the piece runs from
+node to node. Hold **Alt** (⌥) to cut from node to node anyway. Click text once first, as cutting it turns it into plain
+lines. A shape held by a parameter can't be cut.
 
 Cutting a piece out of a closed shape leaves it open. That's fine for Line and Cut layers, but Fill layers only engrave
 closed shapes.
@@ -940,6 +942,10 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
   Edit menu or the toolbar button, it lands a little below and to the right of the original.
   You can also paste on another page or in another laser tab: objects go on the layer with the same color and type
   there, and if there isn't one, their layer comes along with its settings.
+- **Paste** also takes what you copied in another drawing app, such as Adobe Illustrator or Inkscape: select the shapes
+  there, copy, and paste in PiLight. Each color goes on a layer of its own, as when you import a file. Text has to be turned
+  into outlines before you copy it. A copied picture can be pasted too. PiLight pastes whatever was copied last, here or in
+  the other app.
 - **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
 
 Copies of grouped objects get groups of their own, so they never join the originals' groups.

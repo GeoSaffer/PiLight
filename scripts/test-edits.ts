@@ -671,6 +671,64 @@ function check(ok: unknown, what: string) {
     check(paths().length === 1, "and Undo brings it back");
     put([circle]); N.cutSegmentAt(0, 0);
     check(paths()[0].nodes.length === 4 && !paths()[0].nodes[0].in && !paths()[0].nodes[3].out && paths()[0].pts.every((q: any) => Math.abs(Math.hypot(q.x, q.y) - 10) < 0.03), "Scissors: what's left of a circle is still round");
+    // Paste what another app copied (PiLight#257)
+    {
+      const { api } = await import("../src/lib/api");
+      const A = await import("../src/lib/actions/arrange");
+      const real = { ...api }, here = () => S.getState().doc.items.filter((i) => i.id !== "n");
+      let art: any[] = [], marked = 0, done = 0;
+      Object.assign(api, {
+        clipboardMark: async () => { marked++; art = []; }, clipboardArt: async () => art, clipboardDone: async () => { done++; },
+        readText: async () => "<svg xmlns='http://www.w3.org/2000/svg' width='20mm' height='10mm' viewBox='0 0 20 10'/>",
+        importVector: async () => ({ groups: [["", [square], "#ff0000"], ["", [line([20, 0], [30, 0])], "#0000ff"]], widthMm: 200, heightMm: 200, warnings: [] }),
+      });
+      put([square]); A.copySelection();
+      check(marked === 1, "Copy: PiLight's own objects are what Paste gives next");
+      await A.paste({ x: 50, y: 50 });
+      check(here().length === 1 && here()[0].name === "n", "Paste: PiLight's own, with nothing copied elsewhere since");
+      put([square]); art = [{ kind: "svg", path: "a.svg" }, { kind: "pdf", path: "a.pdf" }];
+      await A.paste({ x: 50, y: 60 });
+      const b = (await import("../src/lib/geom")).unionBox(here())!;
+      check(here().length === 2 && new Set(here().map((i) => i.layerId)).size === 2 && !!here()[0].groupId && done === 1, "Paste from another app: an empty SVG is passed over for the PDF, a layer for each color, in one group");
+      check(Math.abs((b.minX + b.maxX) / 2 - 50) < 1e-6 && Math.abs((b.minY + b.maxY) / 2 - 60) < 1e-6, "Paste from another app: its middle at the pointer, whatever the page around it");
+      art = [{ kind: "pdf", path: "a.pdf" }]; api.importVector = (async () => { throw "no shapes"; }) as never; put([square]);
+      await A.paste({ x: 50, y: 50 });
+      check(here().length === 1 && here()[0].name === "n", "Paste from another app: nothing in it, so PiLight's own");
+      Object.assign(api, real);
+    }
+    // Scissors from crossing to crossing (PiLight#253)
+    {
+      const T = await import("../src/lib/trim");
+      const at = (paths: any[], pi: number, others: any[], x: number, y: number) => { const n = T.nearestOn(paths[pi], { x, y }); return T.pieceAt(paths[pi], pi, T.crossingsOn(paths, pi, others), n.at); };
+      const cut = (own: any[], pi: number, others: any[], x: number, y: number) => { put(own); const pc = at(own, pi, others, x, y); if (pc) N.cutPiece("n", pc); return !!pc; };
+      const v = (x: number) => line([x, -5], [x, 15]);
+      cut([line([0, 0], [30, 0])], 0, [v(10), v(20)], 15, 0);
+      check(paths().map(xy).join("|") === "0,0 10,0|20,0 30,0", "Scissors: the middle of a line goes, between the two lines that cross it");
+      cut([line([0, 0], [30, 0])], 0, [v(10), v(20)], 25, 0);
+      check(paths().map(xy).join("|") === "0,0 20,0", "Scissors: a line's end goes up to the crossing");
+      cut([line([0, 0], [15, 0], [30, 0])], 0, [v(10), v(20)], 13, 0);
+      check(paths().map(xy).join("|") === "0,0 10,0|20,0 30,0", "Scissors: nodes between two crossings go too");
+      cut([square], 0, [line([5, -5], [5, 15])], 0, 5);
+      check(paths().length === 1 && !paths()[0].closed && xy(paths()[0]) === "5,0 10,0 10,10 5,10", "Scissors: one half of a square, over its first corner");
+      cut([square], 0, [line([5, -5], [5, 15])], 10, 5);
+      check(xy(paths()[0]) === "5,10 0,10 0,0 5,0", "Scissors: and the other half");
+      cut([square], 0, [line([2, -5], [2, 5]), line([8, -5], [8, 5])], 5, 0);
+      check(xy(paths()[0]) === "8,0 10,0 10,10 0,10 0,0 2,0", "Scissors: both crossings on one side");
+      cut([line([0, 0], [30, 0])], 0, [line([10, 0], [10, 9])], 25, 0);
+      check(xy(paths()[0]) === "0,0 10,0", "Scissors: a line that only touches counts as crossing");
+      const two = B.withNodes(B.ellipseNodes(10, 0, 10, 10), true);
+      cut([circle], 0, [two], 10, 0);
+      const c = paths()[0], ends = [c.pts[0], c.pts[c.pts.length - 1]];
+      check(paths().length === 1 && !c.closed && c.pts.every((q: any) => Math.abs(Math.hypot(q.x, q.y) - 10) < 0.03 && q.x < 5.03) && ends.every((q: any) => Math.abs(q.x - 5) < 0.02 && Math.abs(Math.abs(q.y) - 8.66) < 0.02), "Scissors: two circles, and the part inside the other goes");
+      cut([circle, two], 1, [], 0, 0);
+      check(paths().length === 2 && paths()[0].closed && paths()[1].pts.every((q: any) => q.x > 4.97), "Scissors: paths of one shape cross each other");
+      cut([line([0, 0], [20, 0], [20, 10], [10, 10], [10, -10])], 0, [], 15, 0);
+      check(paths().length === 2 && xy(paths()[0]) === "0,0 10,0" && xy(paths()[1]) === "10,0 10,-10", "Scissors: a line's own loop");
+      check(!cut([square], 0, [], 5, 0) && !cut([square], 0, [line([5, -5], [5, 5])], 0, 5), "Scissors: nothing crosses, or only once: from node to node instead");
+      const many = Array.from({ length: 4000 }, (_, i) => line([i / 100, -5], [i / 100 + 0.004, 15])), t0 = Date.now();
+      T.crossingsOn([line(...Array.from({ length: 4000 }, (_, i) => [i / 100, Math.sin(i / 50)] as [number, number]))], 0, many);
+      check(Date.now() - t0 < 1500, `Scissors: thousands of lines take a moment (${Date.now() - t0} ms)`);
+    }
     put([square], ["0:0", "0:1", "0:2"]); N.deleteSegments();
     check(paths().map(xy).join("|") === "10,10 0,10 0,0", "Delete segment: every one between selected nodes, and no node left on its own");
     put([square], ["0:0", "0:2"]); N.deleteSegments();

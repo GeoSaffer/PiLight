@@ -23,9 +23,11 @@ function laserLine(r) {
 export function title(r) {
   const steps = r.steps ?? [];
   const failed = steps.filter((s) => s.answer === "failed").length;
-  const outcome = failed ? `${failed} of ${steps.length} steps didn't work` : `all ${steps.length} steps worked`;
+  const worked = steps.filter((s) => s.answer === "worked").length;
+  // skipped steps haven't worked (PiLight#255 said all five had, with three skipped)
+  const outcome = failed ? `${failed} of ${steps.length} steps didn't work` : worked === steps.length ? `all ${steps.length} steps worked` : `${worked} of ${steps.length} steps worked`;
   // the test recorded another app running the laser, not PiLight
-  if (r.app) return `Recording: ${laserLine(r).name} with ${clean(r.app, 60)} — ${steps.filter((s) => s.answer === "worked").length} of ${steps.length} steps worked`;
+  if (r.app) return `Recording: ${laserLine(r).name} with ${clean(r.app, 60)} — ${worked} of ${steps.length} steps worked`;
   return `Laser test: ${laserLine(r).name} — ${outcome}`;
 }
 

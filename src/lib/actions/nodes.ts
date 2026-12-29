@@ -6,6 +6,7 @@ import { radiusCapable, shapePaths, simplifyPts } from "../geom";
 import { libInfo } from "../shapeLibrary";
 import { autoSmooth, autoSymmetric, hasHandles, insertAt, nodesOf, pathHasCurves, segment, withNodes } from "../bezier";
 import { commit, getState, selectedItems, setState, toast } from "../store";
+import { splitPiece, type Piece } from "../trim";
 import { t } from "../i18n";
 import type { CurveNode, Item, Path, Pt, VectorItem } from "../types";
 
@@ -204,6 +205,20 @@ export function cutSegmentAt(pi: number, seg: number) {
   if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
   setPaths(it.id, paths, { nodeSel: [] });
   openedToast(it, [it.paths[pi]]);
+}
+
+/** Scissors: cut the piece between two crossings out of a shape, which is then the one being edited (PiLight#253). */
+export function cutPiece(id: string, piece: Piece) {
+  const doc = getState().doc, it = doc.items.find((i) => i.id === id);
+  if (it?.kind !== "vector" || !it.paths[piece.pi]) return;
+  const paths = it.paths.flatMap((p, i) => {
+    if (i !== piece.pi) return [p];
+    const { nodes, segs } = splitPiece(p, piece);
+    return cutSegments(fromNodes(nodes, p.closed), segs);
+  });
+  if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== id) }, { selection: [], nodeSel: [] });
+  setPaths(id, paths, { selection: [id], nodeSel: [] });
+  openedToast(it, [it.paths[piece.pi]]);
 }
 
 /** Which segments lie between selected nodes, over the shape's paths (the buttons that need some). */

@@ -21,6 +21,7 @@ mod galvo_cal_cmd;
 mod menu;
 mod menu_images;
 mod open_files;
+mod clipboard_art;
 mod menu_hover;
 mod session;
 mod connect;
@@ -2089,6 +2090,9 @@ fn main() {
             sketch,
             fit_curves,
             import_vector,
+            clipboard_art::clipboard_mark,
+            clipboard_art::clipboard_art,
+            clipboard_art::clipboard_done,
             pdf_page_count,
             offset_items,
             cut_line,

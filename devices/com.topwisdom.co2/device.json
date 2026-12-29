@@ -1,12 +1,12 @@
 {
   "pidev": 1,
   "id": "com.topwisdom.co2",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "manufacturer": "TopWisdom",
   "model": "CO2 laser",
   "author": "PiLight",
   "app": "AutoLaser",
-  "about": "For a CO2 laser whose controller is a TopWisdom (TL and TX series), used with AutoLaser. Connects by USB, or PiLight saves each job as an .out file for you to carry to the laser on a USB stick. No job from PiLight has run on a TopWisdom controller yet, so frame first, then run a small job at low power on scrap, with a hand near the laser's stop button. Over USB, PiLight can stop a job but not pause it. A saved file starts from the origin you set at the laser's panel, wherever the design is on the work area. Set the work area to your laser's own.",
+  "about": "For a CO2 laser whose controller is a TopWisdom (TL and TX series), used with AutoLaser. Connects by USB, or PiLight saves each job as an .out file for you to carry to the laser on a USB stick. So far PiLight has only run one laser with a TopWisdom controller, a Monport Reno45 Pro, so frame first, then run a small job at low power on scrap, with a hand near the laser's stop button. Over USB, PiLight can stop a job but not pause it. A saved file starts from the origin you set at the laser's panel, wherever the design is on the work area. Set the work area to your laser's own.",
   "laser": { "kind": "co2", "motion": "gantry", "watts": [40, 60, 80, 100, 130, 150], "workArea": { "x": 900, "y": 600, "origin": "rearRight" } },
   "driver": { "id": "topwisdom" },
   "connect": { "start": "usb", "usb": { "ids": [{ "vid": "0x1fc9", "pid": "0x201e" }] }, "file": { "extension": "out" } }

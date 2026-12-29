@@ -53,6 +53,7 @@ same laser as before, for every power. Where the data came from:
   - NEJE Master 2S Plus: an owner's laser test, all five steps, 2026-12-24 (set up as an Acmer P1, which stays unverified).
   - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
   - NEJE Master 3 Max: confirmed by an owner over USB, 2026-12-25.
+  - Comgrow Z1: confirmed by an owner over USB, 2026-12-28 (PiLight#258).
   - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
   - Longer B1, 30 W: an owner's laser test over USB, all five steps, 2026-12-27 (confirmed before by others).
   - Carverall A1 Pro (10 W, new): an owner's laser test over USB, all five steps, 2026-12-27. The work area is what the
@@ -134,7 +135,8 @@ same laser as before, for every power. Where the data came from:
   network camera, or as a USB camera when it's rewired to the computer. The rotary is on the A axis. Not tried on a
   laser yet.
 - K40 on a GRBL board (MKS DLC32, FluidNC…): the stock M2 Nano board isn't supported.
-- K40 on a Smoothieware board (2026-12-25): written from Smoothieware's documentation. Not tried.
+- K40 on a Smoothieware board (2026-12-25): written from Smoothieware's documentation. Confirmed by an owner over USB,
+  2026-12-28 (PiLight#190): homing, engraving, cutting, pause and stop, with the power as expected.
 
 ## JCZ and BSL galvos
 
@@ -213,14 +215,15 @@ same laser as before, for every power. Where the data came from:
 ## Monport Reno
 
 - Reno45 and Reno65 (2026-12-20): GRBL at 115200 baud, origin rear right, homed on connecting, from Monport's quick start
-  guide. The Pro, Pro Vision and SE come with AutoLaser, so they're on a TopWisdom: USB or saved files. None tried.
+  guide. The Pro, Pro Vision and SE come with AutoLaser, so they're on a TopWisdom: USB or saved files.
+  The Reno45 Pro is confirmed by an owner over USB, 2026-12-29 (PiLight#152). The others haven't been tried.
 
 ## TopWisdom
 
 - TopWisdom CO2 laser (2026-12-19): the `.out` job file was worked out only by saving our own drawings with AutoLaser
   V3.5.4 and comparing the files (`crates/core/src/topwisdom_job.rs`). Origin at the rear right, as AutoLaser's default
   machine. The work area is a common size, for the user to change. USB (2026-12-25) is from an owner's recordings of another
-  program: connecting, framing, one job, stopping it (`crates/core/src/topwisdom.rs`). Never run on a real one from PiLight.
+  program: connecting, framing, one job, stopping it (`crates/core/src/topwisdom.rs`). An owner has run jobs on a Monport Reno45 Pro from PiLight 1.3.0, 2026-12-29.
 
 ## Trocen
 

@@ -18,9 +18,10 @@ your laser uses decides how it connects and which settings you see.
   area to your own laser's. The firmware has to be made with its laser support. If the laser doesn't come on, try another
   choice under **Device Settings ▸ Machine ▸ How the laser is switched**. When it connects, PiLight tells you in the Console
   if the firmware has no *emergency parser*: **Stop** then takes effect only after the moves the laser already has.
-- **Smoothieware lasers (first version).** Smoothieware runs on upgrade boards for K40 lasers, such as the Smoothieboard and
-  Cohesion3D. PiLight sends them G-code over USB or over the network. **This hasn't been tried on a real laser yet**: start
-  with **Frame** and a small job at low power, and stay with the laser. In the list it's **K40 ▸ CO2 40 W (Smoothieware
+- **Smoothieware lasers.** Smoothieware runs on upgrade boards for K40 lasers, such as the Smoothieboard and
+  Cohesion3D. PiLight sends them G-code over USB or over the network. An owner has confirmed
+  that a K40 with one of these boards works over USB. With another laser, start with **Frame** and a small job at low power,
+  and stay with it. In the list it's **K40 ▸ CO2 40 W (Smoothieware
   board)**; for another laser, choose **Smoothieware** as its controller in **Device Settings ▸ Machine**. **Pause** takes
   about a second, because the laser finishes the moves it already has. After **Stop**, home the laser if you can.
 - **xTool lasers.** PiLight has its own drivers for xTool's D-series, the S1, and the newer network models (such as
@@ -45,8 +46,9 @@ your laser uses decides how it connects and which settings you see.
   ftdichip.com) makes. RDWorks installs a different USB driver that makes no COM port, so a computer that runs the
   laser from RDWorks may show no port in PiLight. Install FTDI's serial driver and plug the laser in again, or use
   the network cable.
-- **TopWisdom CO2 lasers (first version, not yet tried on a real one).** These are CO2 lasers used with AutoLaser, such
-  as the Monport Reno45 Pro and Reno65 Pro. PiLight connects to them by USB, or saves the job as an `.out` file to carry
+- **TopWisdom CO2 lasers (first version).** These are CO2 lasers used with AutoLaser, such
+  as the Monport Reno45 Pro and Reno65 Pro. An owner has confirmed that the Reno45 Pro works over USB; the others haven't
+  been tried yet. PiLight connects to them by USB, or saves the job as an `.out` file to carry
   to the laser on a USB stick. Over USB, PiLight can move the head, frame, send jobs and stop them, but it **can't
   pause** the laser: use its own button. After Stop the laser goes back to its corner and may leave USB for a moment;
   PiLight connects to it again by itself. **⌂** moves the head to the laser's zero corner. Stay beside the laser. Frame first to see where a job will land, then

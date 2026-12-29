@@ -10,7 +10,7 @@ import { parseSvg, pictureFrame, type SvgElement, type SvgPicture } from "../svg
 import { layersForColors, MAX_LAYERS } from "../importColors";
 import { splitKey } from "../subLayers";
 import { addItems, getState, layerFor, makeLayer, newId, ownImageLayer, setState, toast } from "../store";
-import type { ImageItem, Item, VectorItem } from "../types";
+import type { ImageItem, Item, Pt, VectorItem } from "../types";
 import { importLightBurn } from "./lightburn";
 import { openLaserBackup } from "./backup";
 
@@ -184,7 +184,7 @@ const NOTE_MS = 8000;
 
 /** Add an SVG's elements and pictures: an object each, all in one group (the user, 2026-12-18), so one Ungroup, or Enter Group, gets
  *  to them. The file's own groups aren't kept: they'd be in the way of that. Returns what else there is to say about it, or "". */
-export function placeSvg(name: string, elements: SvgElement[], pictures: ImageItem[] = []): string {
+export function placeSvg(name: string, elements: SvgElement[], pictures: ImageItem[] = [], at: Pt | null = null): string {
   const { w: bedW, h: bedH } = workArea(getState().machine);
   const { layers, layerOf, merged } = colorLayers(elements.map((e) => e.color));
   const group = elements.length + pictures.length > 1 ? { groupId: newId("g") } : {};
@@ -199,8 +199,49 @@ export function placeSvg(name: string, elements: SvgElement[], pictures: ImageIt
   }
   // keep SVG placement if it fits, otherwise center it
   const fits = b.minX >= 0 && b.minY >= 0 && b.maxX <= bedW && b.maxY <= bedH;
-  addItems(fits ? items : items.map((it) => translate(it, bedW / 2 - (b.minX + b.maxX) / 2, bedH / 2 - (b.minY + b.maxY) / 2)), layers);
+  if (at) addItems(centeredAt(items, at), layers);
+  else addItems(fits ? items : items.map((it) => translate(it, bedW / 2 - (b.minX + b.maxX) / 2, bedH / 2 - (b.minY + b.maxY) / 2)), layers);
   return [k < 1 ? scaledNote(k) : "", mergedNote(merged)].filter(Boolean).join(" · ");
+}
+
+const centeredAt = (items: Item[], at: Pt): Item[] => {
+  const b = unionBox(items);
+  return b ? items.map((it) => translate(it, at.x - (b.minX + b.maxX) / 2, at.y - (b.minY + b.maxY) / 2)) : items;
+};
+
+/** Paste what another app copied: the first of its formats that has something in it, with its middle at the pointer, or in
+ *  the middle of the work area. False when none has. */
+export async function pasteArt(art: { kind: "svg" | "pdf" | "png"; path: string }[], at: Pt | null): Promise<boolean> {
+  const name = t("Pasted drawing");
+  let why = "";
+  try {
+    for (const { kind, path } of art) {
+      try {
+        if (kind === "svg") {
+          const r = parseSvg(await api.readText(path));
+          const pics = await svgPictures(name, r.pictures);
+          if (!r.elements.length && !pics.length) continue;
+          const note = placeSvg(name, r.elements, pics, at);
+          const left = r.skipped + r.pictures.length - pics.length;
+          const said = [left ? t("{n} text or image objects left out: convert text to outlines before copying", { n: left }) : "", note].filter(Boolean).join(" · ");
+          if (said) toast(said, "info", NOTE_MS);
+        } else if (kind === "pdf") {
+          const r = await api.importVector(path);
+          if (!r.groups.some((g) => g[1].length)) continue;
+          placeVector(name, [{ label: "", r }], at);
+        } else {
+          const { item, scale } = await pictureItem(t("Pasted picture"), await api.readB64(path), "image/png");
+          addItems(at ? centeredAt([item], at) : [item]);
+          if (scale < 1) toast(scaledNote(scale), "info", NOTE_MS);
+        }
+        return true;
+      } catch (e) { why = String(e); }
+    }
+  } finally {
+    api.clipboardDone().catch(() => {});
+  }
+  if (why) console.warn("paste:", why);
+  return false;
 }
 
 export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
@@ -210,7 +251,7 @@ export type VectorImport = Awaited<ReturnType<typeof api.importVector>>;
  * right with a gap; the whole set is centered on the bed when it fits. Each color goes on a layer of its own.
  * Larger than the work area, it's scaled down to fit; pages all by the same, so that the largest fits on its own.
  */
-export function placeVector(name: string, parts: { label: string; r: VectorImport }[]) {
+export function placeVector(name: string, parts: { label: string; r: VectorImport }[], at: Pt | null = null) {
   const m = getState().machine;
   const { w: bedW, h: bedH } = workArea(m);
   const gap = 10;
@@ -232,7 +273,7 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
     }
     x += r.widthMm * k + gap;
   }
-  addItems(all, layers);
+  addItems(at ? centeredAt(all, at) : all, layers);
   const used = Math.max(names(parts[0].r), new Set(all.map((i) => i.layerId)).size);
   const big = totalW > bedW + 1e-6 || totalH > bedH + 1e-6;
   const warnings = [...new Set(parts.flatMap((p) => p.r.warnings).filter((w) => !w.startsWith("Imported page")))];

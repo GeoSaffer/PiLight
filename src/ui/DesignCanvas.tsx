@@ -42,9 +42,10 @@ import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopT
 import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, pointCount, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
-import { addText, handleMenu, runCommand, cutSegmentAt, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
+import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
+import { crossingsOn, nearestOn, pieceAt, splitPiece, type Piece } from "../lib/trim";
 import { heldBack } from "../lib/settle";
 import { setByParam, tiedOut } from "../lib/sketch";
 import { clearSizes, deleteSize, hoverSize, pickSize } from "../lib/sizes";
@@ -155,6 +156,8 @@ export function DesignCanvas() {
   const ctrlDown = useRef(false);
   // Alt doesn't snap, Shift draws square or straight: what's shown before a click follows them
   const altDown = useRef(false);
+  /** where the path under the Scissors is crossed: worked out once, not on every move of the mouse */
+  const crossed = useRef<{ doc: Doc; id: string; pi: number; at: number[] } | null>(null);
   const shiftDown = useRef(false);
   useEffect(() => {
     const mods = (alt: boolean, shift: boolean) => {
@@ -926,14 +929,15 @@ export function DesignCanvas() {
         ctx.moveTo(v.x - 3.5, v.y - 3.5); ctx.lineTo(v.x + 3.5, v.y + 3.5); ctx.moveTo(v.x + 3.5, v.y - 3.5); ctx.lineTo(v.x - 3.5, v.y + 3.5);
         ctx.stroke();
       }
-      if (tool === "nodeCut" && sg) {
-        const ns = editNodes[sg.pi];
-        ctx.strokeStyle = CUT_RED; ctx.lineWidth = 4;
-        ctx.beginPath();
-        flattenNodes([ns[sg.seg], ns[(sg.seg + 1) % ns.length]], false).forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
+    }
+    const cut = tool === "nodeCut" && cursor && !drag.current ? cutAt(cursor) : null;
+    if (cut) {
+      const { nodes, segs } = splitPiece(cut.it.paths[cut.piece.pi], cut.piece);
+      ctx.strokeStyle = CUT_RED; ctx.lineWidth = 4;
+      ctx.beginPath();
+      segs.forEach((s, k) => flattenNodes([nodes[s], nodes[(s + 1) % nodes.length]], false).forEach((q, i) => { const v = toPx(q); if (i === 0 && k === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); }));
+      ctx.stroke();
+      ctx.lineWidth = 1;
     }
     if (drag.current?.kind === "nodeMarquee") {
       const dm = drag.current;
@@ -1417,6 +1421,32 @@ export function DesignCanvas() {
     return best;
   };
 
+  /** What a click with the Scissors cuts out: the piece between two crossings, or with Alt, or where nothing crosses, the
+   *  line between two nodes. Any shape can be cut without choosing it first, but text only once it's the one being edited. */
+  const cutAt = (p: Pt): { it: VectorItem; piece: Piece } | null => {
+    const near = segmentAt(p);
+    const it = near ? editItem : (pickAt(p, (i) => i.kind === "vector" && !i.text && i.id !== editItem?.id && !unitOf(i, inGroup)) as VectorItem | null);
+    if (!it || (it.geo && setByParam(doc.items).has(it.id))) return null;
+    let pi = near?.pi ?? 0, at = near ? near.seg + near.t : 0;
+    if (!near) {
+      let d = Infinity;
+      it.paths.forEach((q, i) => { const n = nearestOn(q, p); if (n.d < d) { d = n.d; pi = i; at = n.at; } });
+      if (d > 6 / view.scale) return null;
+    }
+    if (!altDown.current) {
+      const c = crossed.current;
+      if (!c || c.doc !== doc || c.id !== it.id || c.pi !== pi) {
+        const hidden = new Set(doc.layers.filter((l) => l.hidden).map((l) => l.id));
+        const others = doc.items.flatMap((i) => (i.kind === "vector" && i.id !== it.id && !hidden.has(i.layerId) ? i.paths : []));
+        crossed.current = { doc, id: it.id, pi, at: crossingsOn(it.paths, pi, others) };
+      }
+      const piece = pieceAt(it.paths[pi], pi, crossed.current!.at, at);
+      if (piece) return { it, piece };
+    }
+    const n = nodesOf(it.paths[pi]).length, seg = Math.min(Math.floor(at), it.paths[pi].closed ? n - 1 : n - 2);
+    return { it, piece: { pi, from: seg, to: seg + 1 } };
+  };
+
   /** Right-click while editing nodes: the node or line under the mouse is selected and gets the menu. Another shape
    *  becomes the one being edited. False: nothing here to edit. */
   const nodeMenuAt = (p: Pt): boolean => {
@@ -1440,17 +1470,18 @@ export function DesignCanvas() {
   };
 
   const onNodeDown = (e: React.PointerEvent, p: Pt) => {
+    altDown.current = e.altKey;
+    const cut = tool === "nodeCut" ? cutAt(p) : null;
+    if (cut) return cutPiece(cut.it.id, cut.piece);
     if (!editItem) {
       const hit = pickAt(p, (it) => it.kind === "vector" && !unitOf(it, inGroup));
       selectItems(hit ? [hit.id] : [], { nodeSel: [] });
       return;
     }
-    // Delete nodes and Scissors: one click each; a click on another shape moves on to that one
+    // Delete nodes: one click each; a click on another shape (Scissors: on text) moves on to that one
     if (tool === "nodeDelete" || tool === "nodeCut") {
       const k = tool === "nodeDelete" ? nodeAt(p) : null;
-      const sg = tool === "nodeCut" ? segmentAt(p) : null;
       if (k) return deleteNodeAt(k);
-      if (sg) return cutSegmentAt(sg.pi, sg.seg);
       const other = pickAt(p, (it) => it.kind === "vector" && it.id !== editItem.id && !unitOf(it, inGroup));
       if (other) selectItems([other.id], { nodeSel: [] });
       return;
@@ -2198,10 +2229,10 @@ export function DesignCanvas() {
         {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
-        {nodeTool && tool !== "node" && !editItem && <span> · {t("click a shape to show its nodes")}</span>}
+        {tool === "nodeCut" && <span> · {t("click a line to cut it out from one crossing to the next · Alt = from node to node · Esc to finish")}</span>}
+        {nodeTool && tool !== "node" && tool !== "nodeCut" && !editItem && <span> · {t("click a shape to show its nodes")}</span>}
         {tool === "nodeAdd" && editItem && <span> · {t("click a line to add a node · drag nodes to move them · Esc to finish")}</span>}
         {tool === "nodeDelete" && editItem && <span> · {t("click a node to delete it · Esc to finish")}</span>}
-        {tool === "nodeCut" && editItem && <span> · {t("click a line between two nodes to cut it out · Esc to finish")}</span>}
         {tool === "node" && <span> · {t("drag nodes, handles or lines (Alt = break the smooth pair) · Shift-click / box to select several · double-click a line to add a node · Delete removes · Esc to finish")}</span>}
       </div>
       </div>

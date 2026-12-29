@@ -94,6 +94,11 @@ export const api = {
   /** Save Machine Code for a laser whose jobs are binary (a Ruida's .rd) */
   saveMachineFile: (path: string, doc: Doc, machine: Machine) => invoke<void>("save_machine_file", { path, doc, machine }),
   writeText: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
+  /** objects were copied here: Paste gives those until another app copies something (clipboard_art.rs) */
+  clipboardMark: () => invoke<void>("clipboard_mark"),
+  /** another app's drawing on the clipboard, as files to import, best first */
+  clipboardArt: () => invoke<{ kind: "svg" | "pdf" | "png"; path: string }[]>("clipboard_art"),
+  clipboardDone: () => invoke<void>("clipboard_done"),
   readText: (path: string) => invoke<string>("read_text_file", { path }),
   readB64: (path: string) => invoke<string>("read_file_b64", { path }),
   /** a picture from a network camera's address, as a data URL */

@@ -14,7 +14,7 @@ import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { freeLayerColor, normColor } from "../layerColors";
 import { autoGroupId, freshGroups, isIn, noGroups, objectsOf, pathTo, popGroup, pushGroup, takeOut, unitOf } from "../groups";
-import { imageCache } from "./importing";
+import { imageCache, pasteArt } from "./importing";
 
 // ---------------------------------------------------------------- arrange
 
@@ -39,8 +39,6 @@ export function duplicateSelection() {
 let clipboard: Item[] = [];
 /** The layers what's in the clipboard was on */
 let clipLayers: Layer[] = [];
-/** Is there anything to paste? (for menus) */
-export const pasteHasContent = () => clipboard.length > 0;
 
 /** Put the selected objects on another layer. */
 /** Pictures belong on Image layers; shapes and text on any other kind. */
@@ -60,6 +58,14 @@ export function copySelection() {
   const on = new Set(clipboard.map((i) => i.layerId));
   clipLayers = getState().doc.layers.filter((l) => on.has(l.id));
   lastPaste = null;
+  if (clipboard.length) api.clipboardMark().catch(() => {});
+}
+/** Paste: what another app copied since (Illustrator, Inkscape…; PiLight#257), else what was copied here. */
+export async function paste(at: Pt | null = pointer()) {
+  const art = await api.clipboardArt().catch(() => []);
+  if (art.length && (await pasteArt(art, at))) return;
+  if (clipboard.length) pasteClipboard(at);
+  else toast(t("There's no drawing or picture to paste. Copy one first, here or in another app."));
 }
 /** The copied layers in the design being pasted into, another tab's or page's (PiLight#225): the same one, else one of its
  *  color and type, which keeps its own settings there, else it comes along with its settings. */

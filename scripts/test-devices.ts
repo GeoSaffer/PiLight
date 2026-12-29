@@ -1129,7 +1129,7 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const lc = linkCaps({ machine: m, connKind: "topwisdom" });
   ok(lc.upload && lc.plannedJob && lc.noPause && !lc.controlsOnLaser, "TopWisdom: PiLight stops frames and jobs, and has no pause");
   ok(devicesMatching(LASER_CATALOG, { usb: { vid: 0x1fc9, pid: 0x201e } }).length === 3, "TopWisdom: found by its USB numbers");
-  ok(capsFor(m).noRotary && capsFor(m).jog && !capsFor(m).gcodeJobs && /untested/.test(capsFor(m).note ?? ""), "TopWisdom: no rotary, no G-code, and says it's untested");
+  ok(capsFor(m).noRotary && capsFor(m).jog && !capsFor(m).gcodeJobs && /is new/.test(capsFor(m).note ?? ""), "TopWisdom: no rotary, no G-code, and says it's new");
   ok(!savesOnly(profiles[0]) && !ownJobFile(profiles[0]) && savesOnly({ ...profiles[0], fileOnly: true }) && !ownJobFile({ ...profiles[0], fileOnly: true }), "a GRBL laser set to save files saves G-code");
   const [tw] = parseLbdev(JSON.stringify({ DeviceList: [{ DisplayName: "Red", Name: "TopWisdom", Width: 1300, Height: 900, MirrorX: true, MirrorY: true }] }));
   ok(tw.patch.controller === "topwisdom" && tw.patch.connKind === "topwisdom" && tw.patch.origin === "rearRight" && !tw.notes.some((n) => n.includes("treated as GRBL")), "a TopWisdom from a LightBurn file");
@@ -1488,7 +1488,7 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
   const m = fillMachine(fromCatalog(profiles, "K40", entry, 40)!);
   const k = capsFor(m);
   ok(driverOf(m)?.id === "smoothie" && m.family === "smoothie" && m.sMax === 1000 && !m.arcFitting && m.options?.fullPower === "1" && m.options?.laserEnable === "none", "Smoothieware: its own driver, full power at S1 unless told otherwise");
-  ok(k.jog && k.typedGcode && k.gcodeJobs && !k.grblCommands && !entry.verified && m.kind === "co2", "Smoothieware: moves and takes macros, no $ settings, not verified");
+  ok(k.jog && k.typedGcode && k.gcodeJobs && !k.grblCommands && !!entry.verified && m.kind === "co2", "Smoothieware: moves and takes macros, no $ settings, verified (PiLight#190)");
   ok(connKindsFor(m).map(([c]) => c).slice(0, 2).join() === "serial,tcp", `Smoothieware: USB and network (${connKindsFor(m).map(([c]) => c)})`);
   ok(![...catalogOn(profiles, "grbl")].some((c) => c.models.includes(entry)), "a GRBL laser that was found isn't offered as a Smoothieware one");
   const grbl = { ...profiles.find((p) => p.id === "diode-10w")!, sMax: 255 };

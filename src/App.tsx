@@ -10,7 +10,7 @@ import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, isCanvasInteracting, log, onCanvasInteracting, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
 import {
-  copySelection, cutSelection, generateNow, refreshVariableText, initSeries, watchCutLine, autosaveTick, offerRecovery, openWaitingFiles, requestClose, handleMenu, runCommand, importFile, pasteClipboard,
+  copySelection, cutSelection, generateNow, refreshVariableText, initSeries, watchCutLine, autosaveTick, offerRecovery, openWaitingFiles, requestClose, handleMenu, runCommand, importFile, paste as pasteHere,
 } from "./lib/actions";
 import { DesignCanvas } from "./ui/DesignCanvas";
 import { LaserTabs } from "./ui/LaserTabs";
@@ -111,7 +111,7 @@ const TOOLS: { id: Tool; icon: ReactNode; label: string }[] = [
   { id: "line", icon: LINE_ICON, label: t("Line / polyline") },
   { id: "measure", icon: MEASURE_ICON, label: t("Measure — drag between two points") },
   { id: "size", icon: <MenuIcon id="tools.size" size={20} />, label: t("Parameters: drag one onto a side or a circle, or click a side and type its size") },
-  { id: "nodeCut", icon: <MenuIcon id="tools.nodeCut" size={20} />, label: t("Scissors: click a line between two nodes to cut it out") },
+  { id: "nodeCut", icon: <MenuIcon id="tools.nodeCut" size={20} />, label: t("Scissors: click a line to cut it out, from one crossing to the next") },
   { id: "pan", icon: PAN_ICON, label: t("Pan") },
 ];
 
@@ -332,7 +332,7 @@ export default function App() {
     };
     const copy = (e: ClipboardEvent) => { if (!inField() && !textSelected()) { copySelection(); e.preventDefault(); } };
     const cut = (e: ClipboardEvent) => { if (!inField()) { cutSelection(); e.preventDefault(); } };
-    const paste = (e: ClipboardEvent) => { if (!inField()) { pasteClipboard(); e.preventDefault(); } };
+    const paste = (e: ClipboardEvent) => { if (!inField()) { pasteHere(); e.preventDefault(); } };
     // no browser menu (Reload, Inspect, Look Up…) anywhere; text fields get PiLight's own edit menu
     const noBrowserMenu = (e: MouseEvent) => {
       if (e.defaultPrevented) return; // a menu of PiLight's own is already showing

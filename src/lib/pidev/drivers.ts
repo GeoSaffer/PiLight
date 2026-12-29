@@ -494,7 +494,7 @@ export const DRIVERS: DriverDescriptor[] = [
     // files AutoLaser saved (2026-12-19), or sent over USB (src-tauri/src/session/topwisdom.rs, from an owner's recordings,
     // 2026-12-23 and 28). Never run on a real one.
     id: "topwisdom", version: 1, name: "TopWisdom", controller: "topwisdom", label: "TopWisdom", makerApp: "AutoLaser",
-    note: t("TopWisdom support is untested: no job from PiLight has run on one yet. Stay at the laser, and try a small job at low power on scrap first. Over USB, PiLight can stop a job but not pause it. A saved job file starts from the origin you set at the laser's panel, not from where the design is."),
+    note: t("TopWisdom support is new: so far it has only run on a Monport Reno45 Pro. Stay at the laser, and try a small job at low power on scrap first. Over USB, PiLight can stop a job but not pause it. A saved job file starts from the origin you set at the laser's panel, not from where the design is."),
     motion: ["gantry"], kinds: ["co2"], links: ["usb", "file"],
     baseByKind: { co2: "co2-topwisdom" },
     caps: { jog: true, noRotary: true, scanOffset: true },
