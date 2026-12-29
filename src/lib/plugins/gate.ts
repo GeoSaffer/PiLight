@@ -3,7 +3,7 @@
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, newId, nextPageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
+import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, newId, nextPageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
@@ -21,10 +21,17 @@ import type { ImageItem, Item, Layer, Machine, Path, ShapeSpec, VectorItem } fro
 export interface Caller { id: string; name: string; can(p: Permission): boolean; /** it has this command */ has(command: string): boolean }
 const name = (v: unknown) => plain(v, 80) || "Object";
 
+/** The design's objects by id: a plugin may ask for thousands, one after another */
+const indexes = new WeakMap<Item[], Map<string, Item>>();
+function byIds(items: Item[]): Map<string, Item> {
+  let m = indexes.get(items);
+  if (!m) indexes.set(items, (m = new Map(items.map((i) => [i.id, i]))));
+  return m;
+}
 /** The objects with these ids; to change them, their layers can't be hidden or locked. */
 function objects(v: unknown, change: boolean): Item[] {
   if (!Array.isArray(v) || !v.length || v.length > 5000) throw new No("Give a list of 1 to 5000 object ids.");
-  const doc = getState().doc, byId = new Map(doc.items.map((i) => [i.id, i]));
+  const doc = getState().doc, byId = byIds(doc.items);
   return [...new Set(v)].map((id) => {
     const it = byId.get(id as string);
     if (!it) throw new No(`There's no object ${plain(String(id), 40)}.`);
@@ -391,7 +398,12 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   },
   "design.select": {
     needs: "design.write", writes: true,
-    f: (_, [ids]) => { const l = Array.isArray(ids) && !ids.length ? [] : objects(ids, true).map((i) => i.id); setState({ selection: l }); return l.length; },
+    f: (_, [ids]) => {
+      const l = Array.isArray(ids) && !ids.length ? [] : objects(ids, true).map((i) => i.id);
+      // the node tool shows one shape's nodes: several selected wouldn't show
+      setState({ selection: l, ...(l.length > 1 && isNodeTool(getState().tool) ? { tool: "select", nodeSel: [] } : {}) });
+      return l.length;
+    },
   },
   "design.group": { needs: "design.write", writes: true, f: async (_, [ids]) => ((await designOp("group_items", { ids: objects(ids, true).map((i) => i.id) })) as { group: string }).group },
   "design.combine": {

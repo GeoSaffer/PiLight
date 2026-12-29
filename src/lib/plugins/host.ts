@@ -206,6 +206,8 @@ class Running implements Caller {
     }
   }
 
+  /** how long PiLight worked on its requests since it last had a rest from them, ms */
+  private worked = 0;
   /** Its requests, one after another, never taking more than about half of PiLight's time. */
   private async answerAll() {
     this.busy = true;
@@ -231,7 +233,9 @@ class Running implements Caller {
       }
       if (!this.worker) break;
       this.send({ do: "answer", id, ok, text, long: this.runs.size > 0, pixels: picture });
-      await new Promise((r) => setTimeout(r, Math.min(1000, performance.now() - t0)));
+      // a timer takes 4 ms at least: many small requests share one, or thousands of them would take half a minute
+      this.worked += performance.now() - t0;
+      if (this.worked >= 8) { await new Promise((r) => setTimeout(r, Math.min(1000, this.worked))); this.worked = 0; }
     }
     this.busy = false;
   }

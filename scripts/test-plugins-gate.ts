@@ -346,6 +346,11 @@ export default async function (check: Check) {
     const l = await ask("design.reshape", [{ id: bent.id, d: round, apart: [oval, { ...oval, type: "rect", height: 9 }] }]), items = S.getState().doc.items as any[], [a, b, c] = items.slice(at0);
     check(l.length === 3 && items.length === all0.length + 2 && a.id === bent.id && b.name === "Circle" && c.name === "Rectangle" && c.shape.h === 9 && a.groupId && a.groupId === b.groupId && b.groupId === c.groupId && b.layerId === a.layerId && b.id !== c.id, "shapes come out of an object, grouped with it");
     check(S.getState().selection.join() === [a.id, b.id, c.id].join(), "and selected with it");
+    S.setState({ tool: "node" });
+    await ask("design.select", [a.id]);
+    const one = S.getState().tool;
+    await ask("design.select", [a.id, b.id]);
+    check(one === "node" && S.getState().tool === "select", "with the node tool on, several selected bring back the Select tool, so they show");
     S.undo();
     check(S.getState().doc.items.length === all0.length && !(now(bent.id).groupId), "one Undo puts them back");
     for (const apart of [oval, [{ ...oval, width: 0 }], Array(2001).fill(oval)]) check(await why(() => ask("design.reshape", [{ id: bent.id, d: round, apart }])), "not with a wrong list");
