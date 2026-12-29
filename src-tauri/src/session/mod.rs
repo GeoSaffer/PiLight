@@ -139,6 +139,7 @@ pub enum Cmd {
 pub(crate) fn take_place(m: &mut Machine, new: &Machine) {
     (m.bed_w, m.bed_h, m.origin) = (new.bed_w, new.bed_h, new.origin);
     (m.scale_x_pct, m.scale_y_pct, m.offset_x, m.offset_y) = (new.scale_x_pct, new.scale_y_pct, new.offset_x, new.offset_y);
+    m.clusters = new.clusters;
 }
 
 /// What the runner does after a command or a poll: carry on, or end the connection ("Disconnected.").

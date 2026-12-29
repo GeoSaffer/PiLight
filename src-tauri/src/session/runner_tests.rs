@@ -65,6 +65,54 @@ fn a_job_on_the_virtual_laser_runs_to_the_end() {
     assert!(ev.last().unwrap().1.contains("Disconnected."));
 }
 
+/// A laser that says it takes several pixels in a line gets them so, and burns what a plain one does
+#[test]
+fn a_picture_goes_in_clusters_to_a_laser_that_takes_them() {
+    let run = |takes: usize, on: bool| {
+        let app = tauri::test::mock_app();
+        let h = app.handle().clone();
+        let log = record(&h, &["laser-console", "laser-progress"]);
+        let machine: Machine = serde_json::from_str(&format!(r#"{{"bedW":100,"bedH":100,"maxRate":6000,"clusters":{on}}}"#)).unwrap();
+        let speed = Arc::new(AtomicU64::new(50.0f64.to_bits()));
+        let burnt = Arc::new(Mutex::new(vec![0.0f64; 1000]));
+        let b2 = burnt.clone();
+        let sink = Box::new(move |b: Vec<grbl_sim::Burn>| {
+            // energy for each 0.1 mm of the row
+            for b in b {
+                let (x0, x1) = (b.x0.min(b.x1) as f64, b.x0.max(b.x1) as f64);
+                let mut v = b2.lock().unwrap();
+                for (i, e) in v.iter_mut().enumerate().take((x1 * 10.0) as usize + 1).skip((x0 * 10.0) as usize) {
+                    let (a, z) = (i as f64 / 10.0, (i + 1) as f64 / 10.0);
+                    *e += (x1.min(z) - x0.max(a)).max(0.0) * b.power as f64;
+                }
+            }
+        });
+        let link: Box<dyn Link> = Box::new(crate::link::VirtualLink::new(100.0, 100.0, 6000.0, speed, sink).clustering(takes));
+        let (tx, rx) = channel();
+        let t = std::thread::spawn(move || run_grbl(h, link, machine, rx, Flow::grbl()));
+        assert!(wait_for(&log, |ev| console_has(ev, "[OPT:")), "it's asked what it can do");
+        let mut job: Vec<String> = ["G90", "M4 S0", "G0X10Y10", "G1X10.1Y10S5F6000"].iter().map(|s| s.to_string()).collect();
+        job.extend((2..=600).map(|i| format!("X{}Y10S{}", (100 + i) as f64 / 10.0, i * 37 % 1000)));
+        job.push("G0X10Y20".into());
+        job.push("G1X20Y20".into());
+        job.push("M5".into());
+        tx.send(Cmd::Job(job)).unwrap();
+        assert!(wait_for(&log, |ev| console_has(ev, "Job complete")), "{:?}", log.lock().unwrap());
+        assert!(!console_has(&log.lock().unwrap(), "error:"));
+        let said = console_has(&log.lock().unwrap(), "Sending up to 16 pixels in a line");
+        tx.send(Cmd::Disconnect).unwrap();
+        t.join().unwrap();
+        let v = burnt.lock().unwrap().clone();
+        (said, v)
+    };
+    let (plain, clustered, off) = (run(0, true), run(16, true), run(16, false));
+    assert_eq!((plain.0, clustered.0, off.0), (false, true, false));
+    assert!(plain.1.iter().sum::<f64>() > 20.0);
+    for (i, (a, b)) in plain.1.iter().zip(&clustered.1).enumerate() {
+        assert!((a - b).abs() < 0.002, "at {}: {a} and {b}", i as f64 / 10.0);
+    }
+}
+
 #[test]
 fn the_virtual_laser_homes() {
     let app = tauri::test::mock_app();

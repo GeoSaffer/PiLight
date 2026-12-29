@@ -58,6 +58,9 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         lost: false,
         state: String::new(),
         work_zero: [0.0; 2],
+        asked: Asked::No,
+        cluster: 0,
+        room: 0,
     };
     // its job was cut off when the connection was lost: the beam may be on this moment, and half a line waiting
     if CUT_OFF.lock().is_ok_and(|mut c| c.remove(&s.machine.id)) {
@@ -123,7 +126,23 @@ struct Grbl {
     state: String,
     /// how far its work zero (G54, G92) is from machine zero; GRBL adds it to a report now and then
     work_zero: [f64; 2],
+    /// `$I`, asked once when it's first idle: what it can do
+    asked: Asked,
+    /// how many pixels it takes in a line (0: one)
+    cluster: usize,
+    /// its receive buffer, as it said, bytes (0: it didn't)
+    room: usize,
 }
+
+#[derive(PartialEq)]
+enum Asked {
+    No,
+    Waiting,
+    Done,
+}
+
+/// No more than this ahead of the laser, whatever buffer it says it has, bytes
+const MOST_AHEAD: usize = 1023;
 
 /// Lasers (`Machine::id`) whose connection was lost during a job. GRBL carries on with the lines it has, and then stands
 /// still with the beam as the last one left it, even while homing: Windows went to sleep during a job, and after
@@ -185,6 +204,13 @@ impl Grbl {
         }
         self.beam_checked = true; // a job sets the beam itself
         self.job = lines.into_iter().map(|l| strip(&l)).filter(|l| !l.is_empty()).collect();
+        if self.cluster > 1 && self.machine.clusters {
+            let plain = self.job.len();
+            self.job = pilight_core::cluster::cluster(std::mem::take(&mut self.job), self.cluster);
+            if self.job.len() < plain {
+                h.console("info", format!("Sending up to {} pixels in a line: {} lines instead of {plain}.", self.cluster, self.job.len()));
+            }
+        }
         self.job_idx = 0;
         self.prog = Progress { running: true, total: self.job.len(), ..Default::default() };
         self.job_started = Instant::now();
@@ -255,6 +281,14 @@ impl<R: Runtime> Session<R> for Grbl {
     fn poll(&mut self, h: &Host<R>) -> Next {
         let app = h.app;
         let mut flow = self.flow;
+        // lines with many pixels are long: GRBL's own 128 bytes hold hardly two
+        if self.cluster > 1 && self.machine.clusters && flow.rx_limit > 0 {
+            flow.rx_limit = flow.rx_limit.max(self.room.saturating_sub(1).min(MOST_AHEAD));
+        }
+        if self.asked == Asked::No && self.state == "Idle" && self.beam_checked && self.manual.is_empty() && self.inflight.is_empty() && !self.prog.running {
+            self.asked = Asked::Waiting;
+            self.manual.push_back("$I".into());
+        }
         if self.stray_help {
             flow.rx_limit = flow.rx_limit.saturating_sub(STRAY_ROOM);
         }
@@ -379,6 +413,18 @@ impl<R: Runtime> Session<R> for Grbl {
             let prog = &mut self.prog;
             if !line.starts_with('<') {
                 self.idle_since = None;
+            }
+            if let Some(n) = pilight_core::cluster::size_of(&line) {
+                self.cluster = n;
+            }
+            if let Some(n) = pilight_core::cluster::buffer_of(&line) {
+                self.room = n;
+            }
+            // its answer to PiLight's own question: no matter if it doesn't know it
+            if self.asked == Asked::Waiting && self.inflight.front().is_some_and(|l| l.1.is_none()) && (line == "ok" || line.starts_with("error")) {
+                self.asked = Asked::Done;
+                self.inflight.pop_front();
+                continue;
             }
             if line == "ok" || line.starts_with("error") {
                 let of_job = self.inflight.pop_front().and_then(|l| l.1);

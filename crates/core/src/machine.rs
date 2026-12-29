@@ -94,6 +94,8 @@ pub struct Machine {
     pub baud: u32,
     /// Emit G2/G3 arcs for curves instead of many short lines
     pub arc_fitting: bool,
+    /// Put a picture's pixels together in moves with several powers, if the controller says it can (cluster.rs)
+    pub clusters: bool,
     /// Protocol family within a controller, e.g. "xtool-d", "xtool-s1",
     /// "xtool-v2" (empty for plain GRBL)
     pub family: String,
@@ -548,6 +550,7 @@ pub fn presets() -> Vec<Machine> {
         dynamic_power: true,
         baud: 115200,
         arc_fitting: true,
+        clusters: true,
         family: String::new(),
         options: Default::default(),
         custom_fields: Vec::new(),
@@ -592,6 +595,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -621,6 +625,7 @@ pub fn presets() -> Vec<Machine> {
             s_max: 255.0,
             dynamic_power: false,
             arc_fitting: false,
+            clusters: true,
             ..plain.clone()
         },
         // Smoothieware: PiLight counts power 0-1000 as for GRBL, and `crate::smoothie` puts it on the board's own scale
@@ -635,6 +640,7 @@ pub fn presets() -> Vec<Machine> {
             bed_h: 200.0,
             s_max: 1000.0,
             arc_fitting: false,
+            clusters: true,
             ..plain.clone()
         },
         Machine {
@@ -660,6 +666,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -702,6 +709,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -744,6 +752,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: true,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -796,6 +805,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -838,6 +848,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -880,6 +891,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -924,6 +936,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -991,6 +1004,7 @@ pub fn presets() -> Vec<Machine> {
             dynamic_power: false,
             baud: 115200,
             arc_fitting: true,
+            clusters: true,
             family: String::new(),
             options: Default::default(),
             custom_fields: Vec::new(),
@@ -1040,6 +1054,7 @@ fn xtool(id: &str, name: &str, family: &str, kind: LaserKind, motion: Motion, w:
         baud,
         // G2/G3 support on xTool firmware is not documented — send lines
         arc_fitting: false,
+        clusters: true,
         family: family.into(),
         options: Default::default(),
         custom_fields: Vec::new(),

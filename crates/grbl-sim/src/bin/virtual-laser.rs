@@ -9,6 +9,8 @@
 //!
 //! `--marlin` pretends to be a Marlin laser instead (`grbl_sim::marlin`); `--marlin plain` one without EMERGENCY_PARSER.
 //!
+//! `--cluster 16`: a controller that takes pictures with that many pixels in a line, as some grblHAL lasers do.
+//!
 //! `--smoothie` pretends to be a K40 with a Smoothieware board (`grbl_sim::smoothie`).
 //!
 //! `--speed` is a simulation multiplier (10 = ten times faster than real).
@@ -28,10 +30,11 @@ struct Args {
     /// Some: Marlin, with EMERGENCY_PARSER or not
     marlin: Option<bool>,
     smoothie: bool,
+    cluster: usize,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { host: "127.0.0.1".into(), port: 2323, bed: (400.0, 400.0), speed: 1.0, max_rate: 6000.0, marlin: None, smoothie: false };
+    let mut a = Args { host: "127.0.0.1".into(), port: 2323, bed: (400.0, 400.0), speed: 1.0, max_rate: 6000.0, marlin: None, smoothie: false, cluster: 0 };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -39,6 +42,7 @@ fn parse_args() -> Args {
         match argv[i].as_str() {
             "--host" => a.host = v.clone(),
             "--port" => a.port = v.parse().expect("--port N"),
+            "--cluster" => a.cluster = v.parse().expect("--cluster N"),
             "--speed" => a.speed = v.parse().expect("--speed X"),
             "--max-rate" => a.max_rate = v.parse().expect("--max-rate mm/min"),
             "--smoothie" => {
@@ -57,7 +61,7 @@ fn parse_args() -> Args {
                 a.bed = (w.parse().unwrap(), h.parse().unwrap());
             }
             "-h" | "--help" => {
-                println!("virtual-laser [--host 127.0.0.1] [--port 2323] [--bed 400x400] [--speed 1] [--max-rate 6000] [--marlin [plain]] [--smoothie]");
+                println!("virtual-laser [--host 127.0.0.1] [--port 2323] [--bed 400x400] [--speed 1] [--max-rate 6000] [--marlin [plain]] [--smoothie] [--cluster 16]");
                 std::process::exit(0);
             }
             other => panic!("unknown argument {other}"),
@@ -71,6 +75,7 @@ fn serve(mut sock: TcpStream, args: &Args) -> std::io::Result<()> {
     sock.set_nodelay(true)?;
     sock.set_read_timeout(Some(Duration::from_millis(2)))?;
     let mut emu = Emulator::new(args.bed.0, args.bed.1, args.max_rate);
+    emu.cluster = args.cluster;
     let mut buf = [0u8; 4096];
     let mut last = Instant::now();
     let mut burned_mm = 0.0f64;

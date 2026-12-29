@@ -4,6 +4,7 @@ pub mod arcs;
 pub mod barcode;
 pub mod centerline;
 pub mod cleanup;
+pub mod cluster;
 pub mod dither;
 pub mod erase;
 pub mod fit;

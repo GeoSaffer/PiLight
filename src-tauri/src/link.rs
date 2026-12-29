@@ -166,6 +166,15 @@ impl VirtualLink {
     }
 }
 
+#[cfg(test)]
+impl VirtualLink {
+    /// As a controller that takes `n` pixels in a line
+    pub fn clustering(mut self, n: usize) -> Self {
+        self.emu.cluster = n;
+        self
+    }
+}
+
 impl Link for VirtualLink {
     fn describe(&self) -> String {
         "virtual laser".into()

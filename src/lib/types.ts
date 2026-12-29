@@ -445,6 +445,8 @@ export interface Machine {
   framePower?: number;
   baud: number;
   arcFitting: boolean;
+  /** a picture's pixels go together in moves with several powers, if the controller says it can (on unless turned off) */
+  clusters?: boolean;
   /** protocol family: "xtool-d", "xtool-s1", "xtool-v2" or "" */
   family: string;
   /** its driver profile (drivers that have them: xTool), from its device */

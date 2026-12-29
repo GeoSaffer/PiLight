@@ -320,6 +320,10 @@ for a laser on USB. Disconnect the laser to change it.
 - **Dynamic power (M4)**: power follows speed through corners, so corners don't burn darker. Best for engraving.
   Off means constant power (M3).
 - **Arcs as G2/G3**: sends curves as arcs. Smaller files and smoother curves on controllers that handle arcs well.
+- **G-code clustering**: sends up to 16 pixels of a picture in one line, so the laser gets them sooner and can engrave
+  pictures faster. PiLight asks the laser when it connects and only uses this if the laser says it can (some grblHAL and
+  Ortur lasers do: their answer to `$I` has a line such as `[CLUSTER:16]`). It works for scan angles of 0° and 90°. Files
+  you save stay plain G-code. Turn it off if pictures come out wrong.
 - **Read from controller ($$)**: while connected, reads the work area, max power, speed and acceleration from the
   controller and fills them in.
 - **Frame with the laser** (GRBL, Marlin and Smoothieware): framing traces the outline with a faint beam you can see, rather than with the laser off.

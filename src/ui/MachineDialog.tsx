@@ -566,6 +566,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
         <>
           {!isPlasma(m) && <Toggle label={t("Dynamic power (M4)")} value={m.dynamicPower} onChange={(dynamicPower) => up({ dynamicPower })} hint={t("Power follows speed through corners — best for engraving. Off = constant power (M3)")} />}
           <Toggle label={t("Arcs as G2/G3")} value={m.arcFitting} onChange={(arcFitting) => up({ arcFitting })} hint={t("Smaller files and smoother curves on controllers that handle arcs well")} />
+          {!isCutter(m) && !m.family && <Toggle label={t("G-code clustering")} value={m.clusters !== false} onChange={(clusters) => up({ clusters })} hint={t("Sends up to 16 pixels of a picture in one line, so the laser can engrave it faster. Only used when the laser says it can do this")} />}
           <div className="row">
             <button className="btn small" disabled={!connected || sim || reading} onClick={readController} title={t("Send $$ and fill in the work area, max power, speed and acceleration")}>
               {reading ? t("Reading…") : t("Read from controller ($$)")}

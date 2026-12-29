@@ -82,6 +82,8 @@ pub struct Emulator {
     pub settings: BTreeMap<u32, f64>,
     /// `$H` homes even with homing switched off (`$22` = 0), so there's no lock at start-up as with it on
     pub always_homes: bool,
+    /// how many powers a move may have ("S10:0:20"), as a grblHAL with clustering; 0: none, as plain GRBL
+    pub cluster: usize,
     state: State,
     pos: [f64; 3],
     wco: [f64; 3],
@@ -123,6 +125,7 @@ impl Emulator {
         let mut e = Self {
             settings: s,
             always_homes: false,
+            cluster: 0,
             state: State::Idle,
             pos: [0.0; 3],
             wco: [0.0; 3],
@@ -314,7 +317,8 @@ impl Emulator {
                 Ok(())
             }
             "I" => {
-                self.out.push_str("[VER:1.1h.20190825:PiLight Virtual Laser]\r\n[OPT:VL,15,128]\r\n");
+                self.out.push_str("[VER:1.1h.20190825:PiLight Virtual Laser]\r\n");
+                self.out.push_str(&if self.cluster > 0 { format!("[OPT:VL,15,1024]\r\n[CLUSTER:{}]\r\n", self.cluster) } else { "[OPT:VL,15,128]\r\n".into() });
                 Ok(())
             }
             "G" => {
@@ -380,6 +384,9 @@ impl Emulator {
     }
 
     fn gcode(&mut self, line: &str, jog: bool) -> Result<(), u8> {
+        if let Some((before, powers)) = line.split_once('S').filter(|p| self.cluster > 0 && p.1.contains(':')) {
+            return self.clustered(before, powers);
+        }
         let words = parse_words(line)?;
         let mut target: [Option<f64>; 3] = [None; 3];
         let (mut i, mut j) = (0.0, 0.0);
@@ -540,6 +547,32 @@ impl Emulator {
         if self.state == State::Idle {
             self.state = if jog { State::Jog } else { State::Run };
         }
+        Ok(())
+    }
+
+    /// "G1X1.6S380:0:120": the powers one after another, each over its share of the move
+    fn clustered(&mut self, before: &str, powers: &str) -> Result<(), u8> {
+        let powers: Vec<f64> = powers.split(':').map(|p| p.parse().map_err(|_| 2)).collect::<Result<_, u8>>()?;
+        let start = self.end_pos();
+        let mut to = start;
+        for (l, v) in parse_words(before)? {
+            match l {
+                'G' if v == 1.0 => self.motion = 1,
+                'X' => to[0] = v + self.wco[0],
+                'Y' => to[1] = v + self.wco[1],
+                _ => return Err(20),
+            }
+        }
+        if powers.len() > self.cluster || self.motion != 1 || self.inches || !self.absolute {
+            return Err(20);
+        }
+        for (k, p) in powers.iter().enumerate() {
+            let f = (k + 1) as f64 / powers.len() as f64;
+            let at: Vec<f64> = (0..2).map(|a| start[a] + (to[a] - start[a]) * f - self.wco[a]).collect();
+            self.gcode(&format!("X{}Y{}S{p}", at[0], at[1]), false)?;
+        }
+        // nobody says what power is left after it: a move that counts on one shows up at once
+        self.s = 0.0;
         Ok(())
     }
 
