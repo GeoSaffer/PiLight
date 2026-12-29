@@ -8,6 +8,7 @@ import { pickable, getState, redo, selectItems, setState, toast, undo, type Tool
 import { closeTabAsking, newLaserTab } from "../tabs";
 import { isIn } from "../groups";
 import { t } from "../i18n";
+import { getPrefs, setPrefs } from "../prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, enterGroup, exitGroup, flip, groupSelection, paste, rotateSelection, traceSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, openHelp, reportIssue } from "./help";
@@ -160,6 +161,7 @@ export function handleMenu(id: string) {
     "view.zoomIn": () => zoomBus.forEach((f) => f("in")),
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
     "view.zoomFit": () => zoomBus.forEach((f) => f("fit")),
+    "view.fillColor": () => { const p = getPrefs(); setPrefs({ ...p, showFillColor: !p.showFillColor }); toast(p.showFillColor ? t("Fill color hidden") : t("Fill color shown")); },
     "view.zoomSel": () => zoomBus.forEach((f) => f("sel")),
     "app.prefs": () => setState({ prefsOpen: true }),
     "app.about": () => setState({ aboutOpen: true }),

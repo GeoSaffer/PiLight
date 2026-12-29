@@ -16,7 +16,7 @@ fn doc(layers: Vec<(Layer, Vec<Path>)>) -> Doc {
     for (n, (l, paths)) in layers.into_iter().enumerate() {
         d.layers.push(Layer { id: n.to_string(), ..l });
         for (k, p) in paths.into_iter().enumerate() {
-            d.items.push(Item::Vector(VectorItem { id: format!("{n}-{k}"), layer_id: n.to_string(), name: "s".into(), paths: vec![p] }));
+            d.items.push(Item::Vector(VectorItem { id: format!("{n}-{k}"), layer_id: n.to_string(), name: "s".into(), paths: vec![p], group_id: None }));
         }
     }
     d

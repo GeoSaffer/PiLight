@@ -664,7 +664,7 @@ mod tests {
             let mut doc = Doc::default();
             doc.layers = vec![Layer { id: "a".into(), mode, power_max: 20.0, power2: Some(80.0), laser_source: "2".into(), interval: 1.0, ..Default::default() }];
             let sq = Path::new([(100.0, 100.0), (120.0, 100.0), (120.0, 120.0), (100.0, 120.0)].map(|(x, y)| Pt::new(x, y)).to_vec(), true);
-            doc.items = vec![Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![sq] })];
+            doc.items = vec![Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![sq], group_id: None })];
             let (job, ..) = crate::plan::plan_noted(&doc, m, &Default::default()).unwrap();
             job.sections.iter().flat_map(|s| s.moves.list().iter().filter(|v| !v.rapid).map(|v| (v.power * 100.0).round()).collect::<Vec<_>>()).fold(0.0, f64::max)
         };

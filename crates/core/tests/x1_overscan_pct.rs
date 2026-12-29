@@ -8,7 +8,7 @@ fn doc(overscan_pct: Option<f64>) -> Doc {
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "f".into(), name: "Fill".into(), mode: LayerMode::Fill, speed: 800.0, power_max: 30.0, passes: 1, interval: 0.5, overscan_pct, ..Default::default() });
     let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(140.0, 100.0), Pt::new(140.0, 120.0), Pt::new(100.0, 120.0)], true);
-    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "s".into(), paths: vec![sq] }));
+    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "s".into(), paths: vec![sq], group_id: None }));
     doc
 }
 

@@ -22,6 +22,7 @@ fn square(id: &str, layer: &str, x: f64, y: f64, s: f64) -> Item {
         layer_id: layer.into(),
         name: id.into(),
         paths: vec![Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true)],
+        group_id: None,
     })
 }
 fn doc(layers: Vec<Layer>, items: Vec<Item>) -> Doc {

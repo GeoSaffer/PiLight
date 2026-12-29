@@ -37,6 +37,50 @@ const HEAVY_POINTS = 1200;
 const MAX_CACHE_PX = 2048;
 
 const made = new WeakMap<Path[], Path2D>();
+const madeFill = new WeakMap<Path[], Path2D | null>();
+
+/** How solid the color wash of a Fill layer's shapes is (the theme's "fillOpacity"; the old fixed value was 0x55 / 255). */
+export const DEFAULT_FILL_OPACITY = 0.33;
+let fillOpacity = DEFAULT_FILL_OPACITY;
+let fillHidden = false;
+export function setFillOpacity(a: number | undefined) {
+  fillOpacity = typeof a === "number" && Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : DEFAULT_FILL_OPACITY;
+}
+export const getFillOpacity = () => fillOpacity;
+export function setFillHidden(hidden: boolean) {
+  fillHidden = hidden;
+}
+export const isFillHidden = () => fillHidden;
+/** Effective opacity in use: 0 while View ▸ Show/Hide Fill Color hides fills, otherwise the theme's fillOpacity. */
+export const effectiveFillOpacity = () => (fillHidden ? 0 : fillOpacity);
+/** `color` (#rrggbb) with the effective fill opacity. */
+export function fillCss(color: string): string {
+  const a = effectiveFillOpacity();
+  if (a <= 0) return "transparent";
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  return color + Math.round(a * 255).toString(16).padStart(2, "0");
+}
+
+/** Whether any outline of `paths` is closed: an object whose nodes were all unjoined isn't filled (or engraved) as a shape. */
+export const hasClosed = (paths: Path[]): boolean => paths.some((p) => p.closed);
+
+/** The closed outlines of `paths` only, to fill: an open outline (a line, or a shape whose ends were unjoined) has no inside. */
+export function drawnFill(paths: Path[]): Drawn | null {
+  const { base, dx, dy } = baseOf(paths);
+  const path = fillPathOf(base);
+  return path ? { path, dx, dy } : null;
+}
+function fillPathOf(base: Path[]): Path2D | null {
+  let f = madeFill.get(base);
+  if (f !== undefined) return f;
+  if (base.every((p) => p.closed)) {
+    let all = made.get(base);
+    if (!all) made.set(base, (all = build(base)));
+    f = all;
+  } else f = base.some((p) => p.closed) ? build(base.filter((p) => p.closed)) : null;
+  madeFill.set(base, f);
+  return f;
+}
 const came = new WeakMap<Path[], { base: Path[]; dx: number; dy: number }>();
 const counts = new WeakMap<Path[], number>();
 const rawBoxes = new WeakMap<Path[], BBox | null>();
@@ -110,7 +154,8 @@ export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null 
   if (!(k > 0)) return null;
   const cw = Math.max(1, Math.ceil(bw * k + 2 * pad));
   const ch = Math.max(1, Math.ceil(bh * k + 2 * pad));
-  const plainStyle = `${st.dpr}|${st.color}|${st.fill ? 1 : 0}|${st.dashed ? 1 : 0}|${st.baseAlpha.toFixed(2)}`;
+  const effFill = st.fill ? effectiveFillOpacity() : 0;
+  const plainStyle = `${st.dpr}|${st.color}|${effFill.toFixed(3)}|${st.dashed ? 1 : 0}|${st.baseAlpha.toFixed(2)}`;
   const selStyle = `${plainStyle}|${st.accent}|${st.selAlpha.toFixed(2)}`;
   const kTag = Math.round(k * 100);
   const plainKey = `${kTag}|${plainStyle}`;
@@ -157,10 +202,13 @@ export function drawnBitmap(paths: Path[], st: BitmapStyle): DrawnBitmap | null 
     if (!path) made.set(base, (path = build(base)));
     octx.setTransform(k, 0, 0, k, pad - box.minX * k, pad - box.minY * k);
     const lineScale = k / st.dpr;
-    if (st.fill) {
+    if (effFill > 0) {
       octx.globalAlpha = st.baseAlpha;
-      octx.fillStyle = st.color + "55";
-      octx.fill(path, "evenodd");
+      const fp = fillPathOf(base);
+      if (fp) {
+        octx.fillStyle = fillCss(st.color);
+        octx.fill(fp, "evenodd");
+      }
     }
     if (drawSel) {
       octx.globalAlpha = 0.4;

@@ -16,7 +16,7 @@ fn layer(id: &str, mode: LayerMode) -> Layer {
     Layer { id: id.into(), mode, speed: 500.0, interval: 0.5, overscan: 0.0, overscan_pct: None, ..Default::default() }
 }
 fn item(layer: &str, paths: Vec<Path>) -> Item {
-    Item::Vector(VectorItem { id: "i".into(), layer_id: layer.into(), name: String::new(), paths })
+    Item::Vector(VectorItem { id: "i".into(), layer_id: layer.into(), name: String::new(), paths, group_id: None })
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Path {
     Path::new(vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)], true)

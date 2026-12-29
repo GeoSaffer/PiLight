@@ -13,6 +13,7 @@ fn doc() -> Doc {
         name: "r".into(),
         // 40 × 20 mm at (100, 50)
         paths: vec![Path::new(vec![Pt::new(100.0, 50.0), Pt::new(140.0, 50.0), Pt::new(140.0, 70.0), Pt::new(100.0, 70.0)], true)],
+        group_id: None,
     }));
     doc
 }
@@ -109,6 +110,7 @@ fn a_frames_guides_do_not_move_the_job() {
             layer_id: "jig".into(),
             name: "jig".into(),
             paths: vec![Path::new(vec![Pt::new(90.0, 40.0), Pt::new(190.0, 40.0), Pt::new(190.0, 100.0), Pt::new(90.0, 100.0)], true)],
+            group_id: None,
         }));
         d
     };
@@ -151,7 +153,7 @@ fn hull_wraps_what_burns() {
     let mut d = Doc::default();
     d.layers.push(Layer { id: "a".into(), ..Default::default() });
     let circle = Path::new((0..90).map(|k| { let t = k as f64 / 90.0 * std::f64::consts::TAU; Pt::new(200.0 + 50.0 * t.cos(), 200.0 + 50.0 * t.sin()) }).collect(), true);
-    d.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "c".into(), paths: vec![circle] }));
+    d.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "c".into(), paths: vec![circle], group_id: None }));
     let out = generate(&d, &machine::presets().remove(0), &ImageStore::new()).unwrap();
     assert!(out.hull.len() > 40);
     assert!(out.hull.iter().all(|p| ((p[0] - 200.0).hypot(p[1] - 200.0) - 50.0).abs() < 0.01));

@@ -343,6 +343,36 @@ fn plan_layers(
         };
         // what sticks out past the edge of the work area is left out too (the user, 2026-12-18)
         let (filled, mut cut) = area.clip_fill(&paths);
+        // "Fill groups together": bucket paths by top-level groupId (ungrouped items stay as their own bucket)
+        let fill_group_buckets: Vec<Vec<Path>> = if layer.mode == LayerMode::Fill && layer.fill_groups_together && !layer.fill_individually {
+            let mut order: Vec<String> = Vec::new();
+            let mut by_key: std::collections::HashMap<String, Vec<Path>> = std::collections::HashMap::new();
+            for i in &items {
+                let Item::Vector(v) = i else { continue };
+                let key = match &v.group_id {
+                    Some(g) if !g.is_empty() => format!("g:{g}"),
+                    _ => format!("i:{}", v.id),
+                };
+                let resolved: Vec<Path> = v
+                    .paths
+                    .iter()
+                    .map(|p| p.resolved(CURVE_TOL))
+                    .filter(|p| p.pts.len() >= 2 && area.reaches(&path_bbox(p)))
+                    .collect();
+                let (clipped, c) = area.clip_fill(&resolved);
+                cut |= c;
+                if clipped.is_empty() {
+                    continue;
+                }
+                if !by_key.contains_key(&key) {
+                    order.push(key.clone());
+                }
+                by_key.entry(key).or_default().extend(clipped);
+            }
+            order.into_iter().filter_map(|k| by_key.remove(&k)).collect()
+        } else {
+            Vec::new()
+        };
         let mut pictures: Vec<ImageItem> = Vec::new();
         for i in &items {
             let Item::Image(im) = i else { continue };
@@ -376,11 +406,17 @@ fn plan_layers(
                 LayerMode::Tool => {} // never burned (filtered out above)
                 LayerMode::Line => cut |= plan_lines(b, &paths, layer, &area),
                 LayerMode::Fill | LayerMode::Image => {
-                    if layer.angle_step != 0.0 && pass > 0 {
-                        let turned = Layer { scan_angle: layer.scan_angle + pass as f64 * layer.angle_step, ..layer.clone() };
-                        plan_fill(b, &filled, &turned);
+                    let active_layer;
+                    let fill_layer = if layer.angle_step != 0.0 && pass > 0 {
+                        active_layer = Layer { scan_angle: layer.scan_angle + pass as f64 * layer.angle_step, ..layer.clone() };
+                        &active_layer
                     } else {
-                        plan_fill(b, &filled, layer);
+                        layer
+                    };
+                    if layer.mode == LayerMode::Fill && layer.fill_groups_together && !layer.fill_individually {
+                        plan_fill_buckets(b, &fill_group_buckets, fill_layer);
+                    } else {
+                        plan_fill(b, &filled, fill_layer);
                     }
                     // Fill + Line: a crisp edge round what was just filled, as a section of its own: a driver that sets
                     // the speed or power once per section would run one of them at the other's (review, 2026-12-12)
@@ -1143,6 +1179,33 @@ fn plan_fill(b: &mut Builder, paths: &[Path], layer: &Layer) {
     fill_one(b, paths, layer);
 }
 
+/// Fill each explicit group (or ungrouped object) together as one scan unit, nearest group next.
+fn plan_fill_buckets(b: &mut Builder, buckets: &[Vec<Path>], layer: &Layer) {
+    let mut pending: Vec<(&[Path], BBox)> = buckets
+        .iter()
+        .filter_map(|paths| {
+            let mut bb = BBox::empty();
+            for p in paths.iter().filter(|p| p.closed && p.pts.len() >= 3) {
+                for &q in &p.pts {
+                    bb.add(q);
+                }
+            }
+            (!bb.is_empty()).then_some((paths.as_slice(), bb))
+        })
+        .collect();
+    while !pending.is_empty() {
+        let at = b.pos;
+        let (i, _) = pending
+            .iter()
+            .enumerate()
+            .map(|(i, g)| (i, g.1.dist_to(at)))
+            .min_by(|a, c| a.1.partial_cmp(&c.1).unwrap())
+            .unwrap();
+        let (paths, _) = pending.swap_remove(i);
+        fill_one(b, paths, layer);
+    }
+}
+
 /// Closed shapes that touch or overlap (by bounding box) form one group, so
 /// outlines keep their holes. Open paths are left out (fills ignore them).
 pub fn fill_groups(paths: &[Path]) -> Vec<(Vec<Path>, BBox)> {
@@ -1555,7 +1618,7 @@ mod keep_on_bed_tests {
         assert!(!turns_for_rotary(&m));
         m.rotary.front_to_back = true;
         assert!(turns_for_rotary(&m));
-        let v = crate::model::VectorItem { id: "a".into(), layer_id: "l".into(), name: String::new(), paths: vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 10.0)], false)] };
+        let v = crate::model::VectorItem { id: "a".into(), layer_id: "l".into(), name: String::new(), paths: vec![Path::new(vec![Pt::new(0.0, 0.0), Pt::new(30.0, 0.0), Pt::new(30.0, 10.0)], false)], group_id: None };
         let d = Doc { layers: vec![], items: vec![Item::Vector(v)], ..Doc::default() };
         let Item::Vector(t) = &turned_for_rotary(&d, m.bed_h).items[0] else { panic!() };
         let p: Vec<(f64, f64)> = t.paths[0].pts.iter().map(|q| (q.x, q.y)).collect();
@@ -1663,7 +1726,7 @@ mod paging_tests {
         // two on one layer, so their passes take turns
         doc.items.extend([pic("a", 100.0), pic("a", 115.0), pic("b", 100.0)]);
         let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(110.0, 100.0), Pt::new(110.0, 110.0)], true);
-        doc.items.push(Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "cut".into(), name: "v".into(), paths: vec![sq] }));
+        doc.items.push(Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "cut".into(), name: "v".into(), paths: vec![sq], group_id: None }));
         let data = (0..64 * 64).map(|i| ((i % 64) as f32 / 64.0 * ((i / 64) as f32 / 40.0).sin().abs()).clamp(0.0, 1.0)).collect();
         (doc, ImageStore::from([("g".to_string(), GrayImage { w: 64, h: 64, data })]))
     }
@@ -1680,7 +1743,7 @@ mod paging_tests {
             doc.items.truncate(1);
             if mode == LayerMode::Fill {
                 let sq = Path::new(vec![Pt::new(100.0, 100.0), Pt::new(110.0, 100.0), Pt::new(110.0, 110.0), Pt::new(100.0, 110.0)], true);
-                doc.items = vec![Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "a".into(), name: "v".into(), paths: vec![sq] })];
+                doc.items = vec![Item::Vector(crate::model::VectorItem { id: "v".into(), layer_id: "a".into(), name: "v".into(), paths: vec![sq], group_id: None })];
             }
             let machine = Machine { exhaust: exhaust.into(), ..Machine::default() };
             let job = plan_holding(&doc, &machine, &images, usize::MAX).unwrap().0;
@@ -1707,7 +1770,7 @@ mod paging_tests {
     fn a_hole_that_is_its_own_object_stays_empty() {
         let sq = |id: &str, a: f64, z: f64| {
             let paths = vec![Path::new(vec![Pt::new(a, a), Pt::new(z, a), Pt::new(z, z), Pt::new(a, z)], true)];
-            Item::Vector(crate::model::VectorItem { id: id.into(), layer_id: "l".into(), name: id.into(), paths })
+            Item::Vector(crate::model::VectorItem { id: id.into(), layer_id: "l".into(), name: id.into(), paths, group_id: None })
         };
         for fill_individually in [false, true] {
             let layer = Layer { id: "l".into(), mode: LayerMode::Fill, interval: 0.5, fill_individually, ..Default::default() };
@@ -1801,5 +1864,84 @@ mod paging_tests {
                 assert_eq!((100.0 - (a.y + 2.0), 50.0 - (a.x + 1.0)), (b.x, b.y));
             }
         }
+    }
+
+    #[test]
+    fn fill_groups_together_scans_one_group_at_a_time() {
+        let sq = |id: &str, x: f64, y: f64, gid: Option<&str>| {
+            let paths = vec![Path::new(
+                vec![Pt::new(x, y), Pt::new(x + 10.0, y), Pt::new(x + 10.0, y + 10.0), Pt::new(x, y + 10.0)],
+                true,
+            )];
+            Item::Vector(crate::model::VectorItem {
+                id: id.into(),
+                layer_id: "l".into(),
+                name: id.into(),
+                paths,
+                group_id: gid.map(String::from),
+            })
+        };
+        // Two groups separated across X (g1 at x=10..35, g2 at x=200..225), each with 2 side-by-side shapes
+        let items = vec![
+            sq("a1", 10.0, 20.0, Some("g1")),
+            sq("a2", 25.0, 20.0, Some("g1")),
+            sq("b1", 200.0, 20.0, Some("g2")),
+            sq("b2", 215.0, 20.0, Some("g2")),
+        ];
+        // Count how many times the head crosses the midpoint x = 115 between g1 and g2 while burning
+        let crossings = |fill_groups_together: bool, fill_individually: bool| -> usize {
+            let layer = Layer {
+                id: "l".into(),
+                mode: LayerMode::Fill,
+                interval: 1.0,
+                fill_individually,
+                fill_groups_together,
+                ..Default::default()
+            };
+            let doc = Doc { layers: vec![layer], items: items.clone(), ..Doc::default() };
+            let job = plan_holding(&doc, &Machine::default(), &ImageStore::default(), usize::MAX).unwrap().0;
+            let mut side: Option<bool> = None;
+            let mut count = 0;
+            for mv in job.sections.iter().flat_map(|s| s.moves.list().to_vec()) {
+                if mv.power > 0.0 {
+                    let s = mv.x > 115.0;
+                    if let Some(prev) = side {
+                        if prev != s {
+                            count += 1;
+                        }
+                    }
+                    side = Some(s);
+                }
+            }
+            count
+        };
+        // All-at-once scans across both groups on every row (many crossings)
+        assert!(crossings(false, false) >= 8, "all-at-once scans across the gap on each row");
+        // Fill groups together finishes all of g1 (both shapes together) before crossing ONCE to g2
+        assert_eq!(crossings(true, false), 1, "fill_groups_together finishes one group before moving to the next");
+        // Also verify internal group shapes ARE scanned together (crossing x=22.5 multiple times inside g1)
+        let layer_grp = Layer {
+            id: "l".into(),
+            mode: LayerMode::Fill,
+            interval: 1.0,
+            fill_groups_together: true,
+            ..Default::default()
+        };
+        let doc_grp = Doc { layers: vec![layer_grp], items, ..Doc::default() };
+        let job_grp = plan_holding(&doc_grp, &Machine::default(), &ImageStore::default(), usize::MAX).unwrap().0;
+        let mut g1_side: Option<bool> = None;
+        let mut intra_group_crossings = 0;
+        for mv in job_grp.sections.iter().flat_map(|s| s.moves.list().to_vec()) {
+            if mv.power > 0.0 && mv.x < 100.0 {
+                let s = mv.x > 22.5;
+                if let Some(prev) = g1_side {
+                    if prev != s {
+                        intra_group_crossings += 1;
+                    }
+                }
+                g1_side = Some(s);
+            }
+        }
+        assert!(intra_group_crossings >= 8, "shapes inside the same group are scanned together on every row");
     }
 }

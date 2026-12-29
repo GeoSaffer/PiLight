@@ -22,6 +22,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> Item {
         layer_id: "f".into(),
         name: "r".into(),
         paths: vec![Path::new(vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)], true)],
+        group_id: None,
     })
 }
 fn fill(outline: bool) -> Layer {

@@ -13,6 +13,7 @@ fn doc(layer: Layer) -> Doc {
         layer_id: "a".into(),
         name: "sq".into(),
         paths: vec![Path::new(vec![Pt::new(50.0, 50.0), Pt::new(70.0, 50.0), Pt::new(70.0, 70.0), Pt::new(50.0, 70.0)], true)],
+        group_id: None,
     }));
     d
 }

@@ -15,7 +15,7 @@ fn main() {
     let layer = Layer { id: "f".into(), mode: LayerMode::Fill, speed, power_max: power, interval, bidir: true, ..Default::default() };
     doc.layers.push(x1_layer_for_job(&layer));
     let path = Path { pts: vec![Pt::new(x, y), Pt::new(x + size, y), Pt::new(x + size, y + size), Pt::new(x, y + size)], closed: true, nodes: None, own_tabs: None };
-    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![path] }));
+    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![path], group_id: None }));
     let job = pilight_core::plan::plan(&doc, &m, &ImageStore::new()).unwrap();
     let zip = build_job_zip(&job, &m, Focus { thickness, ..Default::default() }).unwrap();
     std::fs::write(out, &zip).unwrap();

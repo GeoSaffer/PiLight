@@ -19,6 +19,7 @@ fn doc(order: &[&str], y: f64) -> Doc {
         Item::Vector(VectorItem {
             id: format!("i-{id}"), layer_id: id.into(), name: id.into(),
             paths: vec![Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true)],
+            group_id: None,
         })
     };
     Doc { layers: order.iter().map(|id| layer(id, mode(id), speed(id))).collect(), items: order.iter().rev().map(|id| sq(id)).collect(), ..Default::default() }
