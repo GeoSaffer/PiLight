@@ -211,6 +211,50 @@ const rot = (deg: number, about: Pt, sx = 1, sy = 1, dx = 0, dy = 0): Mat3 => {
   }
 }
 
+// ---- faint squares (issue 232): on light plywood with its grain and uneven light, on a sheet that was used before, and on
+// black paper with a bright band of light across it. The squares are only 13 to 50 grey levels from what's beside them
+{
+  const bedW = 500, bedH = 300, w = 1552, h = 1165, k1 = -0.018;
+  const pxOfBed: Mat3 = [3.0, -0.03, 40, 0.02, 3.0, 130, 0.000002, 0.000004, 1], bedOfPx = invert3(pxOfBed);
+  const see = (p: Pt) => distort(applyH(pxOfBed, p), k1, w, h);
+  const L = squareLayout(bedW, bedH, { w: 370, h: 250 }), at = squarePaths(L);
+  const inside = (b: Pt, ox: number, oy: number) => at.some((q) => b.x >= q[0].x + ox && b.x <= q[2].x + ox && b.y >= q[0].y + oy && b.y <= q[2].y + oy);
+  const wood = (seed: number, depth: number, older: number[][]) => {
+    let r = seed;
+    const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const data = new Uint8ClampedArray(w * h * 4), black = depth < 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const b = applyH(bedOfPx, undistort({ x, y }, k1, w, h));
+      let v = 45;
+      if (b.x > 30 && b.x < 460 && b.y > 5 && b.y < 295) {
+        // brightest in the middle, half as bright at the edges
+        const light = 1 - 0.45 * Math.min(1, Math.hypot((b.x - 260) / 260, (b.y - 170) / 190));
+        v = black ? 45 + 45 * light + (b.y > 235 ? 60 : 0) : 205 * light + 5 * Math.sin(b.y / 3 + 4 * Math.sin(b.x / 70 + seed)) + 3 * Math.sin(b.y * 1.7 + b.x / 40);
+        // darker (lighter on black paper) by `depth` where it's bright, about half that at the edges; the older ones fainter
+        if (inside(b, 0, 0)) v -= depth * light;
+        else if (older.some(([ox, oy]) => inside(b, ox, oy))) v -= 0.6 * depth * light;
+      }
+      const i = (y * w + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = v + (rnd() - 0.5) * 14;
+      data[i + 3] = 255;
+    }
+    return { width: w, height: h, data };
+  };
+  const offs: string[] = [];
+  for (const [what, depth, older] of [
+    ["light plywood", 35, []], ["fainter still", 28, []], ["black paper, a band of light", -25, []],
+    ["a sheet used twice before", 35, [[15, -1], [30, 8]]],
+  ] as [string, number, number[][]][]) {
+    const f = findSquares(wood(3, depth, older), L);
+    if ("error" in f) { check(false, `faint squares, ${what}: ${f.error}`); continue; }
+    const off = Math.max(...f.centres.map((p, i) => { const q = see(L.centres[i]); return Math.hypot(p.x - q.x, p.y - q.y); }));
+    offs.push(off.toFixed(2));
+    check(f.light === depth < 0 && off < 1.5, `faint squares, ${what}: found where they are, within ${off.toFixed(2)} px`);
+  }
+  console.log(`  faint squares: within ${offs.join(", ")} px`);
+  for (const seed of [1, 2, 3, 4]) check("error" in findSquares(wood(seed, 0, []), L), `bare wood ${seed}: its grain isn't taken for squares`);
+}
+
 // ---- nothing burned: says so
 {
   const L = squareLayout(400, 300);

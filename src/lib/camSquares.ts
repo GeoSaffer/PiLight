@@ -6,7 +6,7 @@
 // A small square beside the top-left one tells which way round the sheet is in the picture.
 import { t as tr } from "./i18n";
 import type { Layer, Machine, Pt } from "./types";
-import { applyH, type Mat3 } from "./camera";
+import { applyH, autoLens, calibrate, type Mat3 } from "./camera";
 
 /** US letter, landscape (mm). */
 export const SHEET = { w: 279.4, h: 215.9 };
@@ -136,8 +136,36 @@ function grey(img: Img, f: number) {
   return { g, w, h };
 }
 
+/** Each pixel averaged with the eight around it: a camera's grain would otherwise break up a faint square. */
+function soften(g: Float32Array, w: number, h: number): Float32Array {
+  const pass = (src: Float32Array, step: number, along: (i: number) => number, n: number) => {
+    const out = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i++) {
+      const k = along(i), a = k > 0 ? src[i - step] : src[i], b = k < n - 1 ? src[i + step] : src[i];
+      out[i] = (a + src[i] + b) / 3;
+    }
+    return out;
+  };
+  return pass(pass(g, 1, (i) => i % w, w), w, (i) => Math.floor(i / w), h);
+}
+
 /** Marks that stand out from the brightness around them (uneven light, paper shading), as connected patches. */
 export function patches(g: Float32Array, w: number, h: number, light: boolean, radius: number): Comp[] {
+  const diff = standOut(g, w, h, radius, light);
+  // how much the picture varies by itself: marks must stand well above it
+  return patchesAbove(diff, w, h, Math.min(80, Math.max(25, 4 * typical(diff))));
+}
+
+/** How far a picture's pixels usually are from the brightness around them. */
+function typical(diff: Float32Array): number {
+  const sample: number[] = [];
+  for (let i = 0; i < diff.length; i += 13) sample.push(Math.abs(diff[i]));
+  sample.sort((a, b) => a - b);
+  return sample[Math.floor(sample.length / 2)];
+}
+
+/** How much brighter (`light`) or darker each pixel is than the box around it. */
+function standOut(g: Float32Array, w: number, h: number, radius: number, light: boolean): Float32Array {
   const I = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) {
     let row = 0;
@@ -155,11 +183,11 @@ export function patches(g: Float32Array, w: number, h: number, light: boolean, r
       diff[y * w + x] = (g[y * w + x] - sum / ((x1 - x0) * (y1 - y0))) * (light ? 1 : -1);
     }
   }
-  // how much the picture varies by itself: marks must stand well above it
-  const sample: number[] = [];
-  for (let i = 0; i < diff.length; i += 13) sample.push(Math.abs(diff[i]));
-  sample.sort((a, b) => a - b);
-  const t = Math.min(80, Math.max(25, 4 * sample[Math.floor(sample.length / 2)]));
+  return diff;
+}
+
+/** The connected patches that stand out by more than `t` (0-255). */
+function patchesAbove(diff: Float32Array, w: number, h: number, t: number): Comp[] {
   // a patch starts where a mark stands out clearly (2) and takes in fainter pixels joined to it (1): a ring burned a
   // little faint in one corner stays whole (the user's P3, 2026-12-08: one square's frame was cut in half)
   const mask = new Uint8Array(w * h);
@@ -252,6 +280,81 @@ function grid(cs: Comp[], L: SquareLayout, prior?: (p: Pt) => Pt): Pt[] | null {
   return best?.pts ?? null;
 }
 
+/** The nine squares and the marker in a faint look, among patches that may be grain, or older squares on a sheet that was
+ *  used before. Any two that could be the middle one and its neighbor give the whole grid's place, size and turn; the
+ *  others are looked for close to where that puts them. `clearer`: the patches of the looks before this one, the clearest
+ *  first: a square's middle is truest there, before the grain or an older square ran into it. `fits` says whether nine
+ *  points can be the squares as a camera sees them, rather than some of one engraving and some of another. */
+function faintGrid(cs: Comp[], L: SquareLayout, clearer: Comp[], fits: (pts: Pt[]) => boolean): Pt[] | null {
+  const shaped = (c: Comp) => c.fill > 0.42 && c.aspect < 1.7 && c.size >= 8;
+  // every patch once, as the clearest look saw it
+  const sq: Comp[] = [];
+  for (const c of [...clearer, ...cs]) if (shaped(c) && !sq.some((o) => Math.hypot(o.cx - c.cx, o.cy - c.cy) < 0.35 * c.size)) sq.push(c);
+  if (sq.length < 9 || sq.length > 250) return null;
+  const all = [...clearer, ...cs];
+  const mid = L.centres[4], reach = 0.2 * Math.min(L.spacingX, L.spacingY);
+  let best: { pts: Pt[]; err: number } | null = null;
+  for (const c of sq) for (const o of sq) {
+    if (o === c) continue;
+    // o is the square to the right of the middle one (on the sheet: the picture may be turned)
+    const ux = (o.cx - c.cx) / L.spacingX, uy = (o.cy - c.cy) / L.spacingX, k = Math.hypot(ux, uy);
+    const like = (q: Comp) => q.size > 0.75 * L.size * k && q.size < 1.8 * L.size * k;
+    if (!like(c) || !like(o)) continue;
+    let at: Mat3 = [ux, -uy, c.cx - ux * mid.x + uy * mid.y, uy, ux, c.cy - uy * mid.x - ux * mid.y, 0, 0, 1];
+    let got: (Comp | undefined)[] = [];
+    for (let again = 0; again < 3; again++) {
+      got = L.centres.map((p) => nearest(sq, applyH(at, p), reach * k, like));
+      const have = got.map((g, i) => (g ? i : -1)).filter((i) => i >= 0);
+      const A = have.length < 5 ? null : fitAffine(have.map((i) => L.centres[i]), have.map((i) => ({ x: got[i]!.cx, y: got[i]!.cy })));
+      if (!A) { got = []; break; }
+      at = A;
+    }
+    if (got.length < 9 || !got.every(Boolean)) continue;
+    const pts = got.map((g) => ({ x: g!.cx, y: g!.cy }));
+    const m0 = applyH(at, L.centres[0]), m1 = applyH(at, L.marker), m = { x: pts[0].x + m1.x - m0.x, y: pts[0].y + m1.y - m0.y };
+    const mk = nearest(all, m, 0.4 * L.size * k, (q) => q.size > 0.5 * L.markerSize * k && q.size < 2.5 * L.markerSize * k);
+    if (!mk) continue;
+    // a speck by another corner is rarely right where the marker would be
+    const err = pts.reduce((s, p, i) => { const q = applyH(at, L.centres[i]); return s + Math.hypot(q.x - p.x, q.y - p.y); }, 0) + Math.hypot(mk.cx - m.x, mk.cy - m.y);
+    if ((!best || err < best.err) && fits(pts)) best = { pts, err };
+  }
+  return best?.pts ?? null;
+}
+
+/** A faint square's middle, from the picture around where it was found: a patch can miss a side that's in the grain. A
+ *  square is slid over it to where it differs most from a frame around it (light that falls off to one side is the same on
+ *  both). `size`: about how large it is (px); `light`: lighter than what's around it; `half`: half its side (px), once the
+ *  nine have shown it. */
+function middleOf(g: Float32Array, w: number, h: number, p: Pt, size: number, light: boolean, half?: number): Pt & { half?: number } {
+  const reach = Math.ceil(0.4 * size), R = Math.ceil(size) + reach + 2, x0 = Math.round(p.x) - R, y0 = Math.round(p.y) - R, n = 2 * R + 1;
+  if (x0 < 0 || y0 < 0 || x0 + n > w || y0 + n > h) return p;
+  const I = new Float64Array((n + 1) * (n + 1));
+  for (let y = 0; y < n; y++) for (let x = 0, row = 0; x < n; x++) {
+    row += g[(y0 + y) * w + x0 + x];
+    I[(y + 1) * (n + 1) + x + 1] = I[y * (n + 1) + x + 1] + row;
+  }
+  // the sum over the box `r` px each way around (x, y)
+  const box = (x: number, y: number, r: number) => I[(y + r + 1) * (n + 1) + x + r + 1] - I[(y - r) * (n + 1) + x + r + 1] - I[(y + r + 1) * (n + 1) + x - r] + I[(y - r) * (n + 1) + x - r];
+  let best = { v: 0, x: R, y: R, r: 0 };
+  const score = (x: number, y: number, r: number) => {
+    const o = r + Math.max(2, Math.round(size / 5)), a = (2 * r + 1) ** 2, b = (2 * o + 1) ** 2, inner = box(x, y, r);
+    return (inner / a - (box(x, y, o) - inner) / (b - a)) * (light ? 1 : -1) * (2 * r + 1);
+  };
+  for (let r = half ?? Math.max(2, Math.round(0.35 * size)); r <= (half ?? Math.round(0.7 * size)); r++)
+    for (let y = R - reach; y <= R + reach; y++) for (let x = R - reach; x <= R + reach; x++) {
+      const v = score(x, y, r);
+      if (v > best.v) best = { v, x, y, r };
+    }
+  if (!best.r) return p;
+  // between pixels: the top of the curve through the best and the ones beside it
+  const top = (a: number, b: number) => { const d = a - 2 * best.v + b; return d < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - b)) / d)) : 0; };
+  return {
+    half: best.r,
+    x: x0 + best.x + top(score(best.x - 1, best.y, best.r), score(best.x + 1, best.y, best.r)),
+    y: y0 + best.y + top(score(best.x, best.y - 1, best.r), score(best.x, best.y + 1, best.r)),
+  };
+}
+
 /** Find the nine burned squares in a photo, light on dark or dark on light. */
 export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt): FoundSquares | { error: string; cut?: boolean } {
   const f = Math.max(1, Math.ceil(Math.max(img.width, img.height) / 2000));
@@ -262,17 +365,62 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
   const radii = L.piece ? [radius, Math.max(8, Math.round(radius / 2.5))] : [radius];
   const small = prior ? (p: Pt) => { const q = prior(p); return { x: (q.x + 0.5) / f - 0.5, y: (q.y + 0.5) / f - 0.5 }; } : undefined;
   let counted = 0;
-  for (const r of radii) for (const light of [true, false]) {
-    const cs = patches(g, w, h, light, r);
+  // a faint set has to fit a camera over the bed, or it's made of squares from two engravings (a sheet used before)
+  const tried = new Map<string, boolean>();
+  const together = (pts: Pt[]): boolean => {
+    const key = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    let ok = tried.get(key);
+    if (ok === undefined) {
+      try {
+        const lens = autoLens(pts, L.centres, w, h);
+        ok = calibrate(pts, L.centres, lens.k1, w, h, lens.k2).maxMm < 0.3 * L.size;
+      } catch {
+        ok = false;
+      }
+      tried.set(key, ok);
+    }
+    return ok;
+  };
+  const soft = soften(g, w, h);
+  const look = (cs: Comp[], light: boolean, before?: Comp[]): FoundSquares | { error: string; cut: true } | null => {
     counted = Math.max(counted, cs.filter((c) => c.fill > 0.42 && c.aspect < 1.7 && c.size >= 8).length);
-    const pts = grid(cs, L, small);
+    let pts = before && !small ? faintGrid(cs, L, before, together) : grid(cs, L, small);
+    if (pts) {
+      const size = (Math.hypot(pts[5].x - pts[3].x, pts[5].y - pts[3].y) / (2 * L.spacingX)) * L.size;
+      // the nine are the same size: what most of them show holds for one the grain blurs
+      const halves = pts.map((p) => middleOf(soft, w, h, p, size, light).half).filter((r) => r !== undefined).sort((a, b) => a - b);
+      const half = halves[halves.length >> 1];
+      pts = pts.map((p) => { const q = middleOf(soft, w, h, p, size, light, half); return { x: q.x, y: q.y }; });
+      if (before && !together(pts)) pts = null;
+    }
     // cut off by the picture's edge: the middle of what's left isn't the square's middle
     if (pts?.some((p, i) => {
       const side = i % 3 ? i - 1 : i + 1, px = (Math.hypot(pts[side].x - p.x, pts[side].y - p.y) / L.spacingX) * L.size;
       return Math.min(p.x + 0.5, p.y + 0.5, w - 0.5 - p.x, h - 0.5 - p.y) < 0.52 * px;
     })) return { cut: true, error: tr("A square is cut off by the picture's edge, so its centre can't be seen. The camera has to see all nine: bring them closer together or try another picture size, then engrave them again.") };
     // back to the full picture's pixels
-    if (pts) return { light, centres: pts.map((p) => ({ x: (p.x + 0.5) * f - 0.5, y: (p.y + 0.5) * f - 0.5 })) };
+    return pts && { light, centres: pts.map((p) => ({ x: (p.x + 0.5) * f - 0.5, y: (p.y + 0.5) * f - 0.5 })) };
+  };
+  for (const r of radii) for (const light of [true, false]) {
+    const found = look(patches(g, w, h, light, r), light);
+    if (found) return found;
+  }
+  // Faint squares (issue 232: on light plywood and black paper they were 13 to 50 grey levels from what's beside them,
+  // and the marks above need 25 all round): look again for less and less, close by, in a softened picture. The darkest
+  // set comes first, so older squares on the same sheet don't get in the way. Nine in their places and the small one
+  // beside the right corner is what tells them from the grain.
+  const near = [radius / 2.5, radius / 5, radius].map((v) => Math.max(8, Math.round(v))).map((r) => { // (the least: beside a sheet's edge)
+    const dark = standOut(soft, w, h, r, false);
+    return { dark, light: dark.map((v) => -v), seen: { dark: [] as Comp[], light: [] as Comp[] }, least: Math.max(4, 1.5 * typical(dark)) };
+  });
+  for (const t of [30, 22, 16, 12, 9, 7, 5]) for (const n of near) for (const light of [false, true]) {
+    if (t < n.least) continue;
+    const cs = patchesAbove(light ? n.light : n.dark, w, h, t);
+    if (cs.length > 4000) continue; // the picture's own grain
+    const seen = n.seen[light ? "light" : "dark"];
+    const found = look(cs, light, seen);
+    if (found) return found;
+    seen.push(...cs);
   }
   return {
     error: counted
