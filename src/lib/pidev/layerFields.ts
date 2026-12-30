@@ -60,7 +60,9 @@ export function laserSources(m: Machine | null | undefined): { label: string; hi
   if (!layerFieldsFor(m).has("laserSource")) return null;
   const tubes = twoTubes(m);
   const options: [string, string][] = tubes ? [["", t("Laser 1")], ["2", t("Laser 2")], ["both", t("Both lasers")]]
-    : m?.controller === "bsl" ? [["blue", t("Blue")], ["ir", t("Infrared")]] : [["mopa", t("MOPA (fiber)")], ["diode", t("Diode (blue)")]];
+    : m?.controller === "bsl" ? [["blue", t("Blue")], ["ir", t("Infrared")]]
+      // the F1 has an infrared laser beside its diode, the F1 Ultra a fiber one that isn't a MOPA (PiLight#118)
+      : [["mopa", m?.kind === "mopa" ? t("MOPA (fiber)") : `${t("Fiber")} / ${t("Infrared")}`], ["diode", t("Diode (blue)")]];
   return {
     label: tubes ? t("Laser tube") : t("Laser source"),
     hint: tubes ? t("Which of the laser's two tubes burns this layer") : t("Which of the laser's two sources burns this layer"),

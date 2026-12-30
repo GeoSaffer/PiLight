@@ -194,7 +194,7 @@ const oldRules = (m: Machine) => {
   // the old tables had no G-code galvos (WeCreat Lumos, 2026-12-06): their controller moves its own mirrors
   const galvo = m.motion === "galvo" && m.controller !== "grbl";
   const jcz = m.controller === "bjjcz";
-  const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && m.kind === "mopa";
+  const twoSources = m.controller === "xtool" && m.family === "xtool-v2" && galvo && (m.kind === "mopa" || m.kind === "fiber"); // (fiber: the F1 and F1 Ultra since issue 118)
   return {
     power: !m.fixedPower,
     frequency: jcz || galvo,
@@ -328,6 +328,10 @@ ok(suggestId("Steve's Shop", "K40 + Ruida") === "user.steve-s-shop.k40-plus-ruid
   const f1 = { ...fromCatalog(profiles, "xTool", f1Model(), 20)!, id: "laser-f1" };
   ok(f1.options?.photoTurn === "turned", `a new F1 turns its photos (${f1.options?.photoTurn})`);
   const f2u = fromCatalog(profiles, "xTool", LASER_CATALOG.find((c) => c.maker === "xTool")!.models.find((x) => x.model === "F2 Ultra")!, 60)!;
+  // each layer picks its laser on all three (PiLight#118)
+  const picks = (m: Machine) => laserSources(m)?.options.map(([k, l]) => `${k}: ${l}`).join(", ");
+  ok(picks(f1) === "mopa: Fiber / Infrared, diode: Diode (blue)", `F1 / F1 Ultra: each layer picks its laser (${picks(f1)})`);
+  ok(picks(f2u) === "mopa: MOPA (fiber), diode: Diode (blue)", "F2 Ultra: as before");
   ok(f2u.options?.photoTurn === "upright", "an F2 Ultra doesn't");
   const adopted = updateFromDevice(profiles, { ...f1, device: undefined })!.machine;
   const { photoTurn: _t, ...before } = adopted.options!;
@@ -804,7 +808,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     makerApp: (m: Machine) => (m.controller === "xtool" ? "xTool Studio" : null),
     s1: (m: Machine) => xt(m) === "xtool-s1",
     baudField: (m: Machine) => m.controller !== "xtool",
-    sources: (m: Machine) => xt(m) === "xtool-v2" && m.motion === "galvo" && m.kind === "mopa",
+    sources: (m: Machine) => xt(m) === "xtool-v2" && m.motion === "galvo" && (m.kind === "mopa" || m.kind === "fiber"),
     plannedJob: (m: Machine, k: string) => (xt(m) === "xtool-v2" && k === "xtool-v2") || k === "usb-galvo",
     fits: (m: Machine, k: string) => (m.controller === "xtool" ? k !== "tcp" : k === "tcp"),
     family: (m: Machine, k: string) => (m.controller === "xtool" && k !== "tcp" ? (k === "xtool-v2" ? "xtool-v2" : "xtool-d") : undefined),

@@ -49,7 +49,7 @@ export interface Layer {
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
-  /** which source burns the layer on lasers with two (xTool F2 Ultra): "" / "mopa" = MOPA, "diode";
+  /** which source burns the layer on lasers with two (xTool F2 Ultra, F1, F1 Ultra): "" / "mopa" = MOPA (fiber, infrared), "diode";
    *  BSL cards with a source output: "ir" = infrared, else blue; a Ruida with two tubes: "2", "both", else the first */
   laserSource?: string;
   wobble: boolean;

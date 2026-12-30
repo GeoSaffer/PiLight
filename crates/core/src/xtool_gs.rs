@@ -479,6 +479,24 @@ mod tests {
     }
 
     #[test]
+    fn an_f1_ultra_layer_burns_with_the_laser_it_picks() {
+        // PiLight#118: the same job file as the F2 Ultra's, one layer with the fiber laser and one with the diode
+        let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f1").unwrap();
+        let mut job = Job::default();
+        for source in ["", "diode"] {
+            let layer = crate::model::Layer { laser_source: source.into(), frequency_khz: 65.0, pulse_ns: 200.0, ..Default::default() };
+            let mv = |x: f64, power: f64| crate::plan::Mv { x, y: 50.0, power, feed: 6000.0, rapid: power == 0.0 };
+            job.sections.push(crate::plan::Section { layer, depth: 0.0, repeat: 1, moves: vec![mv(40.0, 0.0), mv(60.0, 0.1)].into() });
+        }
+        let text = gs_motion_gcode(&job, &m);
+        let (fiber, diode) = (text.find("G22\nG90\nG0H200\nG0Q65\n").expect(&text), text.find("G21\nG90\nG4P1\n").expect(&text));
+        assert!(fiber < diode, "{text}");
+        let xf = build_xf(&job, &m, None).unwrap();
+        let d = String::from_utf8_lossy(&xf);
+        assert!(d.contains("\"light\":\"mixed\"") && d.contains("\"processingLightSource\":\"red\"") && d.contains("\"processingLightSource\":\"blue\""), "{d}");
+    }
+
+    #[test]
     fn uv_job_and_frame_as_studio_wrote_them() {
         // Studio's job on the user's F2 Ultra UV (2026-12-03): 17 % at 100 mm/s, 40 kHz
         let m = crate::machine::presets().into_iter().find(|m| m.id == "xtool-f2ultra-uv").unwrap();
