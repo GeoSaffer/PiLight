@@ -14,6 +14,7 @@ fn rect_doc(round: f64, along: f64) -> Doc {
         layer_id: "a".into(),
         name: "r".into(),
         paths: vec![Path::new(vec![Pt::new(100.0, 50.0), Pt::new(100.0 + w, 50.0), Pt::new(100.0 + w, 50.0 + h), Pt::new(100.0, 50.0 + h)], true)],
+        group_id: None,
     }));
     doc
 }

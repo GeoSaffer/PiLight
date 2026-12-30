@@ -13,7 +13,7 @@ fn job() -> (String, f64) {
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "a".into(), speed: 40.0, ..Default::default() });
     let sq = |x: f64, y: f64, s: f64| Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true);
-    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![sq(20.0, 20.0, 40.0), sq(30.0, 30.0, 10.0)] }));
+    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![sq(20.0, 20.0, 40.0), sq(30.0, 30.0, 10.0)], group_id: None }));
     let m = machine::presets().into_iter().find(|m| m.id == "xtool-d1pro").unwrap();
     let out = generate(&doc, &m, &ImageStore::new()).unwrap();
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);

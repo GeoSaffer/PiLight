@@ -12,7 +12,7 @@ fn square(_id: &str, x: f64, y: f64, s: f64) -> Path {
 fn doc_with(layer: Layer, paths: Vec<Path>) -> Doc {
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "a".into(), ..layer });
-    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths }));
+    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths, group_id: None }));
     doc
 }
 

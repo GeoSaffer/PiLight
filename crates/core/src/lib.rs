@@ -333,8 +333,8 @@ mod tests {
         let mut doc = Doc::default();
         doc.layers.push(Layer { id: "a".into(), ..Default::default() });
         doc.layers.push(Layer { id: "b".into(), mode: LayerMode::Fill, interval: 0.5, ..Default::default() });
-        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
-        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "t".into(), paths: vec![square(60.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![square(10.0, 10.0, 20.0)], group_id: None }));
+        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "t".into(), paths: vec![square(60.0, 10.0, 20.0)], group_id: None }));
         let out = generate(&doc, &machine::presets().remove(0), &ImageStore::new()).unwrap();
         let last = out.preview.last().unwrap()[6] as f64;
         assert!((last - out.stats.time_s).abs() < 1e-3 * out.stats.time_s.max(1.0), "{last} vs {}", out.stats.time_s);
@@ -351,6 +351,7 @@ mod tests {
             layer_id: "a".into(),
             name: "sq".into(),
             paths: vec![square(10.0, 10.0, 20.0), square(15.0, 15.0, 5.0)],
+            group_id: None,
         }));
         let m = machine::presets().remove(0);
         let out = generate(&doc, &m, &ImageStore::new()).unwrap();
@@ -370,8 +371,8 @@ mod tests {
         let cut = Layer { id: "c".into(), mode: LayerMode::Line, speed: 20.0, power_max: 60.0, ..Default::default() };
         doc.layers.push(crate::xtool_v2::x1_layer_for_job(&fill));
         doc.layers.push(crate::xtool_v2::x1_layer_for_job(&cut));
-        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(200.0, 100.0, 10.0)] }));
-        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "c".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 10.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(200.0, 100.0, 10.0)], group_id: None }));
+        doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "c".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 10.0)], group_id: None }));
         let m = machine::presets().into_iter().find(|m| m.id == "xtool-x1").unwrap();
         let job = plan::plan(&doc, &m, &ImageStore::new()).unwrap();
         assert_eq!(crate::xtool_v2::job_kind(&job), "FILL_VECTOR_ENGRAVING");
@@ -399,11 +400,11 @@ mod tests {
         doc.layers.push(Layer { id: "a".into(), ..Default::default() });
         let m = machine::presets().remove(0);
         // one square on the bed, one parked wholly off it, one half over the edge
-        doc.items.push(Item::Vector(VectorItem { id: "in".into(), layer_id: "a".into(), name: "in".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
-        doc.items.push(Item::Vector(VectorItem { id: "off".into(), layer_id: "a".into(), name: "off".into(), paths: vec![square(m.bed_w + 50.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "in".into(), layer_id: "a".into(), name: "in".into(), paths: vec![square(10.0, 10.0, 20.0)], group_id: None }));
+        doc.items.push(Item::Vector(VectorItem { id: "off".into(), layer_id: "a".into(), name: "off".into(), paths: vec![square(m.bed_w + 50.0, 10.0, 20.0)], group_id: None }));
         let one = generate(&doc, &m, &ImageStore::new()).unwrap();
         assert!((one.stats.cut_mm - 80.0).abs() < 1e-6, "only the square on the bed: {}", one.stats.cut_mm);
-        doc.items.push(Item::Vector(VectorItem { id: "edge".into(), layer_id: "a".into(), name: "edge".into(), paths: vec![square(m.bed_w - 10.0, 50.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "edge".into(), layer_id: "a".into(), name: "edge".into(), paths: vec![square(m.bed_w - 10.0, 50.0, 20.0)], group_id: None }));
         let two = generate(&doc, &m, &ImageStore::new()).unwrap();
         assert!((two.stats.cut_mm - 120.0).abs() < 1e-6, "only the part on the bed: {}", two.stats.cut_mm);
     }
@@ -415,7 +416,7 @@ mod tests {
         let est = |speed: f64| {
             let mut doc = Doc::default();
             doc.layers.push(Layer { id: "f".into(), mode: LayerMode::Fill, speed, interval: 0.5, ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 30.0)] }));
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "f".into(), name: "sq".into(), paths: vec![square(250.0, 100.0, 30.0)], group_id: None }));
             generate(&doc, &m, &ImageStore::new()).unwrap().stats.time_s
         };
         // 1000 mm/s runs (and is timed) as 600 mm/s, so it's the same job as 600
@@ -426,7 +427,7 @@ mod tests {
     fn custom_gcode_blocks_wrap_the_job() {
         let mut doc = Doc::default();
         doc.layers.push(Layer { id: "a".into(), air_assist: true, ..Default::default() });
-        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)], group_id: None }));
         let mut m = machine::presets().remove(0);
         m.gcode = machine::GcodeBlocks {
             header: "; printer_model=Test".into(),
@@ -495,6 +496,7 @@ mod tests {
             layer_id: "a".into(),
             name: "c".into(),
             paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes), own_tabs: None }],
+            group_id: None,
         }));
         let mut m = machine::presets().remove(0);
         let with = generate(&doc, &m, &ImageStore::new()).unwrap();
@@ -529,6 +531,7 @@ mod tests {
         doc.items.push(Item::Vector(VectorItem {
             id: "1".into(), layer_id: "a".into(), name: "c".into(),
             paths: vec![Path { pts: vec![], closed: true, nodes: Some(nodes), own_tabs: None }],
+            group_id: None,
         }));
         let m = machine::presets().remove(0);
         let out = generate(&doc, &m, &ImageStore::new()).unwrap();
@@ -563,7 +566,7 @@ mod tests {
             let layout = galvo_cal::Layout::on_sheet(m.bed_w, m.bed_h, &galvo_cal::Sheet::for_paper("letter"));
             let mut doc = Doc::default();
             doc.layers.push(Layer { id: "a".into(), power_min: 20.0, power_max: 20.0, speed: 500.0, ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "card".into(), paths: layout.paths() }));
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "card".into(), paths: layout.paths(), group_id: None }));
             let (gcode, _) = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
             let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
             emu.take_output();
@@ -595,8 +598,8 @@ mod tests {
             let mut doc = Doc::default();
             doc.layers.push(Layer { id: "a".into(), power_min: 80.0, power_max: 80.0, ..Default::default() });
             doc.layers.push(Layer { id: "b".into(), mode: LayerMode::Fill, interval: 2.0, overscan: 0.0, ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(30.0, 35.0, 30.0)] }));
-            doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "in".into(), paths: vec![square(40.0, 45.0, 10.0)] }));
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(30.0, 35.0, 30.0)], group_id: None }));
+            doc.items.push(Item::Vector(VectorItem { id: "2".into(), layer_id: "b".into(), name: "in".into(), paths: vec![square(40.0, 45.0, 10.0)], group_id: None }));
             let (gcode, fewer) = simulated_gcode(&doc, &m, &ImageStore::new()).unwrap();
             assert!(!fewer);
             let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
@@ -627,7 +630,7 @@ mod tests {
         let mut doc = Doc::default();
         for (i, id) in ["a", "b"].into_iter().enumerate() {
             doc.layers.push(Layer { id: id.into(), name: id.into(), mode: LayerMode::Fill, interval: 0.02, overscan: 0.0, passes: 1000, ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: id.into(), layer_id: id.into(), name: id.into(), paths: vec![square(20.0 + 30.0 * i as f64, 30.0, 20.0)] }));
+            doc.items.push(Item::Vector(VectorItem { id: id.into(), layer_id: id.into(), name: id.into(), paths: vec![square(20.0 + 30.0 * i as f64, 30.0, 20.0)], group_id: None }));
         }
         let all = plan::plan(&doc, &m, &ImageStore::new()).unwrap().sections.iter().map(|s| s.moves.len() * s.repeat.max(1) as usize).sum::<usize>();
         assert!(all > MAX_SIMULATED, "{all}");
@@ -644,7 +647,7 @@ mod tests {
     fn xtool_d1_dialect() {
         let mut doc = Doc::default();
         doc.layers.push(Layer { id: "a".into(), ..Default::default() });
-        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)] }));
+        doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![square(10.0, 10.0, 20.0)], group_id: None }));
         let m = machine::presets().into_iter().find(|m| m.id == "xtool-d1pro").unwrap();
         let out = generate(&doc, &m, &ImageStore::new()).unwrap();
         let lines: Vec<&str> = out.gcode.lines().filter(|l| !l.starts_with(';')).collect();
@@ -673,6 +676,7 @@ mod tests {
             layer_id: "a".into(),
             name: "sq".into(),
             paths: vec![square(0.0, 0.0, 10.0)],
+            group_id: None,
         }));
         let m = machine::presets().remove(0);
         let out = generate(&doc, &m, &ImageStore::new()).unwrap();

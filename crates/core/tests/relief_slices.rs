@@ -55,7 +55,7 @@ fn cleaned(passes: u32, every: u32, whole: bool, z_step: f64) -> Vec<(String, f6
     doc.layers.push(Layer { id: "a".into(), mode: LayerMode::Image, dither: Dither::Slices, passes, interval: 0.1, z_step, ..Default::default() });
     doc.layers.push(Layer { id: "a~s".into(), mode: LayerMode::Fill, interval: 0.1, cleans: "a".into(), clean_every: every, clean_whole: whole, ..Default::default() });
     doc.items.push(Item::Image(im.clone()));
-    doc.items.push(Item::Vector(VectorItem { id: "1~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![] }));
+    doc.items.push(Item::Vector(VectorItem { id: "1~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![], group_id: None }));
     doc.picture_outlines.insert("1~s".into(), im);
     let mut m = machine::presets().into_iter().find(|m| m.id == "commarker-cox").unwrap();
     m.z_axis = true;

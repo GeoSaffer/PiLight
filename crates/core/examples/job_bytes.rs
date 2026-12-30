@@ -26,7 +26,7 @@ fn doc_for(m: &Machine) -> Doc {
     doc.layers.push(Layer { power_max: 40.0, overscan: 2.5, bidir: true, ..layer("fill", LayerMode::Fill, 800.0) });
     doc.layers.push(Layer { power_max: 30.0, dither: Dither::Threshold, ..layer("image", LayerMode::Image, 300.0) });
     let poly = |pts: Vec<Pt>| Path::new(pts, true);
-    let v = |id: &str, layer: &str, paths: Vec<Path>| Item::Vector(VectorItem { id: id.into(), layer_id: layer.into(), name: id.into(), paths });
+    let v = |id: &str, layer: &str, paths: Vec<Path>| Item::Vector(VectorItem { id: id.into(), layer_id: layer.into(), name: id.into(), paths, group_id: None });
     doc.items.push(v("sq", "line", vec![poly(vec![at(0.1, 0.1), at(0.3, 0.1), at(0.3, 0.3), at(0.1, 0.3)])]));
     let circle: Vec<Pt> = (0..48).map(|i| {
         let a = i as f64 / 48.0 * std::f64::consts::TAU;

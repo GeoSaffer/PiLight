@@ -589,7 +589,7 @@ mod tests {
         let doc_with = |passes: u32| {
             let mut doc = Doc::default();
             doc.layers.push(Layer { id: "a".into(), mode: LayerMode::Fill, interval: 0.1, speed: 1000.0, passes, ..Default::default() });
-            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![sq.clone()] }));
+            doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "sq".into(), paths: vec![sq.clone()], group_id: None }));
             doc
         };
         let store = crate::raster::ImageStore::new();

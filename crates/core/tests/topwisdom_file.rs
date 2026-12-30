@@ -14,7 +14,7 @@ fn a_design_becomes_an_out_file() {
     doc.layers.push(layer("fill", LayerMode::Fill));
     doc.layers.push(Layer { dither: Dither::Jarvis, ..layer("photo", LayerMode::Image) });
     doc.layers.push(Layer { air_assist: false, ..layer("cut", LayerMode::Line) });
-    let vector = |id: &str, layer: &str, p| Item::Vector(VectorItem { id: id.into(), layer_id: layer.into(), name: id.into(), paths: vec![p] });
+    let vector = |id: &str, layer: &str, p| Item::Vector(VectorItem { id: id.into(), layer_id: layer.into(), name: id.into(), paths: vec![p], group_id: None });
     doc.items.push(vector("1", "fill", rect(110.0, 110.0, 20.0, 10.0)));
     doc.items.push(Item::Image(ImageItem {
         id: "2".into(), layer_id: "photo".into(), name: "p".into(), image_id: "g".into(), x: 140.0, y: 110.0, w: 20.0, h: 10.0, brightness: 0.0, contrast: 0.0, gamma: 1.0, invert: false,

@@ -77,6 +77,8 @@ export interface Layer {
   angleStep: number;
   /** fill each shape on its own, nearest next */
   fillIndividually: boolean;
+  /** fill each grouped set of objects together, nearest group next */
+  fillGroupsTogether?: boolean;
   /** focus offset, mm deeper into the material, and extra depth per pass (Z-axis machines) */
   zOffset: number;
   zStep: number;

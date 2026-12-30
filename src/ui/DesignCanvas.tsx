@@ -40,7 +40,7 @@ import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
-import { drawnBitmap, drawnPath, drawnTogether, fillsTogether, movedFrom, pointCount, type Drawn, type DrawnBitmap } from "../lib/drawPath";
+import { drawnBitmap, drawnFill, drawnPath, drawnTogether, effectiveFillOpacity, fillCss, fillsTogether, hasClosed, movedFrom, pointCount, setFillHidden, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
 import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
@@ -205,16 +205,19 @@ export function DesignCanvas() {
   const layers = useMemo(() => new Map(doc.layers.map((l) => [l.id, l])), [doc.layers]);
   const textPaths = useMemo(() => shownPaths(doc), [doc]);
   const ordered = useMemo(() => inBurnOrder(drawn), [drawn]);
+  const showFillColor = usePrefs().showFillColor;
+  setFillHidden(!showFillColor);
+  const effFillOp = effectiveFillOpacity();
   const together = useMemo(
     () =>
       fillsTogether(
         ordered.filter((it): it is VectorItem => {
           const l = layers.get(it.layerId);
-          return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
+          return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && showFillColor && hasClosed(it.paths);
         }),
         itemBox,
       ),
-    [ordered, layers, textPaths],
+    [ordered, layers, textPaths, showFillColor],
   );
   const grouped = useMemo(() => groupedIds(sel.length ? doc.items : [], inGroup), [sel.length ? doc.items : null, inGroup]);
   useEffect(() => { pruneLooks(new Set(doc.items.map((i) => i.id))); }, [doc.items]);
@@ -616,7 +619,7 @@ export function DesignCanvas() {
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
     const fills = (it: Item): it is VectorItem => {
       const l = layers.get(it.layerId);
-      return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id);
+      return showFillColor && effFillOp > 0 && it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && hasClosed(it.paths);
     };
     const faint = (it: Item) => fading.has(it.id) || outside.has(it.id);
     const filled = new Set<string>();
@@ -698,8 +701,9 @@ export function DesignCanvas() {
         } else {
           if (isFill && !filled.has(it.id)) {
             for (const x of group) filled.add(x.id);
-            inMm(group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnPath(it.paths), (p) => {
-              ctx.fillStyle = color + "55";
+            const fd = group.length > 1 ? drawnTogether(group.map((x) => x.paths)) : drawnFill(it.paths);
+            if (fd) inMm(fd, (p) => {
+              ctx.fillStyle = fillCss(color);
               ctx.fill(p, "evenodd");
             }, mdx, mdy);
           }

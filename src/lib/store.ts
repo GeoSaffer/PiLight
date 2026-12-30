@@ -304,6 +304,7 @@ export function makeLayer(i: number, over: Partial<Layer> = {}): Layer {
     offsetFill: false,
     angleStep: 0,
     fillIndividually: false,
+    fillGroupsTogether: false,
     zOffset: 0,
     zStep: 0,
     zEvery: 1,

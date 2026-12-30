@@ -12,7 +12,7 @@ fn layer(mode: LayerMode) -> Layer {
 }
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Item {
     let pts = vec![Pt::new(x, y), Pt::new(x + w, y), Pt::new(x + w, y + h), Pt::new(x, y + h)];
-    Item::Vector(VectorItem { id: format!("r{x},{y}"), layer_id: "a".into(), name: "r".into(), paths: vec![Path::new(pts, true)] })
+    Item::Vector(VectorItem { id: format!("r{x},{y}"), layer_id: "a".into(), name: "r".into(), paths: vec![Path::new(pts, true)], group_id: None })
 }
 fn picture(x: f64, y: f64, w: f64, h: f64, rotation: f64) -> Item {
     serde_json::from_value(serde_json::json!({"kind": "image", "id": "p", "layerId": "a", "name": "p", "src": "p", "imageId": "p",

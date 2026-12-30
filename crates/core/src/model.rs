@@ -273,6 +273,10 @@ pub struct Layer {
     /// fill each shape (with its holes) on its own, nearest next, instead of
     /// scanning across all of them at once
     pub fill_individually: bool,
+    /// fill each grouped object together, nearest group next (mutually exclusive with `fill_individually`;
+    /// when both are false, the entire layer is scanned together)
+    #[serde(default)]
+    pub fill_groups_together: bool,
     /// focus offset for this layer, mm deeper into the material (machines with a Z axis)
     pub z_offset: f64,
     /// lower the focus by `z_step` after every this many passes (thick cuts: 1; a relief keeps in focus
@@ -360,6 +364,7 @@ impl Default for Layer {
             offset_from_inside: false,
             angle_step: 0.0,
             fill_individually: false,
+            fill_groups_together: false,
             z_offset: 0.0,
             z_step: 0.0,
             z_every: 1,
@@ -392,7 +397,7 @@ impl Default for Layer {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", from = "VectorItemFile")]
 pub struct VectorItem {
     pub id: String,
@@ -400,6 +405,8 @@ pub struct VectorItem {
     #[serde(default)]
     pub name: String,
     pub paths: Vec<Path>,
+    #[serde(default)]
+    pub group_id: Option<String>,
 }
 
 /// A vector object as the page and project files have it.
@@ -411,6 +418,8 @@ struct VectorItemFile {
     #[serde(default)]
     name: String,
     paths: Vec<Path>,
+    #[serde(default)]
+    group_id: Option<String>,
     /// holding tabs placed by hand, on or near its outlines (none at all: the layer's automatic ones)
     #[serde(default)]
     tabs: Option<Vec<Pt>>,
@@ -431,7 +440,7 @@ impl From<VectorItemFile> for VectorItem {
                 }
             }
         }
-        VectorItem { id: f.id, layer_id: f.layer_id, name: f.name, paths }
+        VectorItem { id: f.id, layer_id: f.layer_id, name: f.name, paths, group_id: f.group_id }
     }
 }
 

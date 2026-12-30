@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { setState, toast, useStore } from "../lib/store";
 import { getPrefs, setPrefs } from "../lib/prefs";
+import { DEFAULT_FILL_OPACITY } from "../lib/drawPath";
 import {
   BUILTIN_THEMES, DEFAULT_THEME, THEME_VARS, allThemes, applyTheme, prefTheme, loadCustomThemes, previewTheme, resolveTheme, themeFileJson, type Theme,
 } from "../lib/themes";
@@ -187,6 +188,15 @@ export function ThemeEditor() {
           <div className="field">
             <span className="field-label">{tr("Text and interface size")}</span>
             <Segmented<string> value={String(draft.size ?? 100)} onChange={(v) => { setDraft({ ...draft, size: v === "100" ? undefined : Number(v) }); setDirty(true); }} options={UI_SCALES.map((n) => [String(n), `${n}%`])} />
+          </div>
+          <div className="field">
+            <span className="field-label">{tr("Fill layers: color strength")}</span>
+            <input
+              type="range" min={0} max={1} step={0.01} value={draft.fillOpacity ?? DEFAULT_FILL_OPACITY}
+              title={tr("How solid the color of the shapes on Fill layers is on the canvas")}
+              onChange={(e) => { const v = +e.target.value; setDraft({ ...draft, fillOpacity: Math.abs(v - DEFAULT_FILL_OPACITY) < 0.005 ? undefined : v }); setDirty(true); }}
+            />
+            <span className="muted-text">{Math.round((draft.fillOpacity ?? DEFAULT_FILL_OPACITY) * 100)}%</span>
           </div>
           <div className="muted-text">{tr("The whole window shows your changes as you make them.")}</div>
         </section>

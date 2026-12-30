@@ -7,7 +7,7 @@ fn square_doc(passes: u32) -> Doc {
     let mut doc = Doc::default();
     doc.layers.push(Layer { id: "a".into(), name: "Deep".into(), mode: LayerMode::Line, passes, ..Default::default() });
     let sq = Path::new(vec![Pt::new(50.0, 50.0), Pt::new(60.0, 50.0), Pt::new(60.0, 60.0), Pt::new(50.0, 60.0)], true);
-    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![sq] }));
+    doc.items.push(Item::Vector(VectorItem { id: "1".into(), layer_id: "a".into(), name: "s".into(), paths: vec![sq], group_id: None }));
     doc
 }
 
@@ -51,7 +51,7 @@ fn big_reliefs_run_on_lasers_that_page_them() {
     let mut clean = doc.clone();
     let Item::Image(im) = doc.items[0].clone() else { unreachable!() };
     clean.layers.push(Layer { id: "a~s".into(), mode: LayerMode::Fill, interval: 0.02, cleans: "a".into(), clean_every: 10, ..Default::default() });
-    clean.items.push(Item::Vector(VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![] }));
+    clean.items.push(Item::Vector(VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![], group_id: None }));
     clean.picture_outlines.insert("p~s".into(), im);
     for id in ["xtool-f2ultra", "commarker-cox", "commarker-omni1"] {
         let out = generate(&clean, &laser(id), &images).unwrap();
@@ -70,7 +70,7 @@ fn mirrors_have_no_run_up() {
     let (mut doc, images) = relief(3, 20.0);
     doc.layers.push(Layer { id: "f".into(), mode: LayerMode::Fill, interval: 0.5, ..Default::default() });
     let sq = Path::new(vec![Pt::new(80.0, 80.0), Pt::new(100.0, 80.0), Pt::new(100.0, 100.0), Pt::new(80.0, 100.0)], true);
-    doc.items.push(Item::Vector(VectorItem { id: "v".into(), layer_id: "f".into(), name: "v".into(), paths: vec![sq] }));
+    doc.items.push(Item::Vector(VectorItem { id: "v".into(), layer_id: "f".into(), name: "v".into(), paths: vec![sq], group_id: None }));
     for l in &mut doc.layers {
         (l.speed, l.overscan, l.overscan_pct) = (2000.0, 4.0, Some(2.5));
     }

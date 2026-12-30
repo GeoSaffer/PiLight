@@ -2153,6 +2153,24 @@ function check(ok: unknown, what: string) {
     check(!sub.layers[0].tabs && !!sub.layers[0].subs![0].tabs, "on a Fill layer they're its Line sub-layer's");
   }
 
+  // ---- Show/Hide Fill Color, theme fill opacity, and open-path fill hiding
+  {
+    const D = await import("../src/lib/drawPath");
+    const P = await import("../src/lib/prefs");
+    const K = await import("../src/lib/shortcuts");
+    check(P.DEFAULT_PREFS.showFillColor === true, "showFillColor defaults to true");
+    check(P.sanitizePrefs({ showFillColor: false }).showFillColor === false, "showFillColor persists false");
+    check(typeof K.EXTRA_COMMANDS["view.fillColor"] === "string", "view.fillColor shortcut registered");
+    D.setFillOpacity(0.5);
+    D.setFillHidden(false);
+    check(Math.abs(D.effectiveFillOpacity() - 0.5) < 1e-6 && D.fillCss("#ff0000") === "#ff000080", "fillCss applies theme fillOpacity");
+    D.setFillHidden(true);
+    check(D.effectiveFillOpacity() === 0 && D.fillCss("#ff0000") === "transparent", "setFillHidden forces 0 effective opacity");
+    D.setFillHidden(false);
+    D.setFillOpacity(undefined);
+    check(D.hasClosed([{ closed: true, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }]) && !D.hasClosed([{ closed: false, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }]), "hasClosed distinguishes closed vs open shapes");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

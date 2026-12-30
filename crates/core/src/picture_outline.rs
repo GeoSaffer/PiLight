@@ -169,7 +169,7 @@ mod tests {
         let white = GrayImage { w: 10, h: 10, data: vec![1.0; 100] };
         assert!(burn_outline(&white, &picture(0.0)).is_empty());
         let mut doc = Doc::default();
-        doc.items.push(Item::Vector(crate::model::VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![] }));
+        doc.items.push(Item::Vector(crate::model::VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![], group_id: None }));
         doc.picture_outlines.insert("p~s".into(), picture(0.0));
         let mut store = ImageStore::new();
         store.insert("img".into(), white);
@@ -180,7 +180,7 @@ mod tests {
     fn an_unloaded_picture_keeps_its_rectangle() {
         let mut doc = Doc::default();
         let sq = Path::new(vec![Pt::new(0.0, 0.0), Pt::new(1.0, 0.0), Pt::new(1.0, 1.0)], true);
-        doc.items.push(Item::Vector(crate::model::VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![sq] }));
+        doc.items.push(Item::Vector(crate::model::VectorItem { id: "p~s".into(), layer_id: "a~s".into(), name: String::new(), paths: vec![sq], group_id: None }));
         doc.picture_outlines.insert("p~s".into(), picture(0.0));
         let r = resolve(&doc, &ImageStore::new());
         assert!(matches!(&r.items[0], Item::Vector(v) if v.paths.len() == 1));
