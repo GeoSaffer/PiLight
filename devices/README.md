@@ -54,6 +54,7 @@ same laser as before, for every power. Where the data came from:
   - NEJE Master 2S Plus: an owner's laser test, all five steps, 2026-12-24 (set up as an Acmer P1, which stays unverified).
   - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
   - NEJE Master 3 Max: confirmed by an owner over USB, 2026-12-25.
+  - NEJE Max 4 V2: confirmed by an owner over USB, 2026-12-30 (PiLight#287).
   - Comgrow Z1: confirmed by an owner over USB, 2026-12-28 (PiLight#258).
   - Atomstack Swift: confirmed by an owner over USB, 2026-12-29 (PiLight#278).
   - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
