@@ -1772,12 +1772,15 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-form-image { position: relative; width: 100%; height: 100%; }
 .plugin-form-image > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .plugin-form-image canvas { object-fit: contain; }
-.plugin-form-image.moves { overflow: hidden; cursor: grab; touch-action: none; }
-.plugin-form-image.moves:active { cursor: grabbing; }
+.plugin-form-shapes { position: relative; width: 100%; height: 100%; }
+.moves:is(.plugin-form-image, .plugin-form-shapes) { overflow: hidden; cursor: grab; touch-action: none; }
+.moves:is(.plugin-form-image, .plugin-form-shapes):active { cursor: grabbing; }
+.plugin-form-picture .plugin-zoom { position: absolute; inset: auto 4px 4px auto; width: auto; height: auto; padding: 2px 8px; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.plugin-zoom-hint { font-size: 11px; }
 /* on the plugin's own picture, which looks the same in every theme */
 .plugin-form-image text { fill: #2a1c10; }
 .plugin-form-picture svg text { user-select: none; pointer-events: none; }
-.plugin-form-picture > svg text { fill: var(--text); }
+.plugin-form-picture > svg text, .plugin-form-shapes text { fill: var(--text); }
 .plugin-form-picture .plugin-form-busy { position: absolute; right: 16px; top: 16px; animation: pilight-spin 0.8s linear infinite, plugin-wait 0.2s 0.4s backwards; }
 .plugin-look .row { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 8px; }
 .plugin-form-image .paint { cursor: crosshair; touch-action: none; }

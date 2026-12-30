@@ -127,10 +127,10 @@ export const Said = ({ texts }: { texts: Words[] }) => {
   const font = usePrefs().textFont;
   return <>{texts.map((s, i) => <text key={i} x={s.x} y={s.y} fontSize={s.size} fontFamily={font} fontWeight={s.bold ? 700 : 400} textAnchor={ANCHOR[s.align]}>{s.text}</text>)}</>;
 };
-export const Pic = ({ p, texts = [] }: { p: Picture; texts?: Words[] }) => {
+export const Pic = ({ p, texts = [], viewBox }: { p: Picture; texts?: Words[]; /** the part to show, if not all of it */ viewBox?: string }) => {
   const m = Math.max(p.width, p.height) * 0.02;
   return (
-    <svg viewBox={`${-m} ${-m} ${p.width + 2 * m} ${p.height + 2 * m}`} aria-hidden>
+    <svg viewBox={viewBox ?? `${-m} ${-m} ${p.width + 2 * m} ${p.height + 2 * m}`} aria-hidden>
       {p.shapes.map((s, i) => <path key={i} d={s.d} className={s.look} />)}
       <Said texts={texts} />
     </svg>

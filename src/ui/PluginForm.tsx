@@ -55,12 +55,13 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
                 <NodeOptimizeCompare preview={preview} includeTexts={!!v.texts} working={f.working} />
               ) : (
                 <div className="plugin-form-picture">
-                  <PluginPicture p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null}
+                  <PluginPicture zooms p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null}
                     viewing={viewed ? { now: v[viewed.id] as View, shown: (f.shown?.[viewed.id] ?? v[viewed.id]) as View, limits: viewed, change: (x) => set(viewed.id, x) } : null} />
                   {f.working && preview && <span className="spinner plugin-form-busy" role="status" aria-label={t("Working…")} />}
                 </div>
               )}
               <div className={problem ? "plugin-warn" : "muted-text"}>{problem || preview?.note || "\u00a0"}</div>
+              {!isNodeOptimizer && !viewed && (preview?.image || preview?.picture) && <div className="muted-text plugin-zoom-hint">{painted ? t("Scroll to zoom · Right-drag to pan") : t("Scroll to zoom · Drag to pan · Double-click to reset")}</div>}
               {!!preview?.rows.length && <PluginResult p={{ ...preview, picture: null, image: null, note: "", problem: "" }} />}
             </div>
           )}
