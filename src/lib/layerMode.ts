@@ -71,3 +71,17 @@ export const cornerPowerOf = (follows: boolean, min: number, max: number): { cor
  *  dots. A CO2 tube can't follow, these controllers' jobs refuse it, and some lasers have no power to set. */
 export const pictureDither = (m: Pick<Machine, "kind" | "controller" | "fixedPower"> | null | undefined): Dither =>
   m && ["diode", "fiber", "mopa", "uv"].includes(m.kind) && !["ruida", "trocen", "topwisdom"].includes(m.controller) && !m.fixedPower ? "grayscale" : "jarvis";
+
+/** The scan angle to start from where each pass should turn: at 0, turning by the angle once more turns nothing. */
+export const TURN_ANGLE = 15;
+
+/** Switching "Rotate scan every pass" on or off. On, a scan angle of 0 becomes 15° (the user, 2026-12-30). */
+export function turnPasses(l: Pick<Layer, "scanAngle">, on: boolean): Partial<Layer> {
+  if (!on) return { angleStep: 0 };
+  const scanAngle = l.scanAngle || TURN_ANGLE;
+  return { scanAngle, angleStep: scanAngle };
+}
+
+/** Choosing an image mode: 3D slices start at a scan angle of 15°, unless one is set (the user, 2026-12-30). */
+export const chooseDither = (l: Pick<Layer, "scanAngle">, dither: Dither): Partial<Layer> =>
+  dither === "slices" && !l.scanAngle ? { dither, scanAngle: TURN_ANGLE } : { dither };

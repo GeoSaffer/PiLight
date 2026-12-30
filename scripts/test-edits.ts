@@ -2496,6 +2496,18 @@ function check(ok: unknown, what: string) {
     check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · inner shapes not first", "normalizeOptimize and optimizeSummary format settings cleanly");
   }
 
+  // 3D slices and "Rotate scan every pass" start from a scan angle that turns something (the user, 2026-12-30)
+  {
+    const { chooseDither, turnPasses } = await import("../src/lib/layerMode");
+    const is = (got: object, want: object, what: string) => check(JSON.stringify(got) === JSON.stringify(want), `${what} (${JSON.stringify(got)})`);
+    is(chooseDither({ scanAngle: 0 }, "slices"), { dither: "slices", scanAngle: 15 }, "3D slices start at 15°");
+    is(chooseDither({ scanAngle: 40 }, "slices"), { dither: "slices" }, "but keep an angle that was set");
+    is(chooseDither({ scanAngle: 0 }, "jarvis"), { dither: "jarvis" }, "other image modes change no angle");
+    is(turnPasses({ scanAngle: 0 }, true), { scanAngle: 15, angleStep: 15 }, "turning each pass from 0° turns by 15°");
+    is(turnPasses({ scanAngle: 30 }, true), { scanAngle: 30, angleStep: 30 }, "from 30° by 30°");
+    is(turnPasses({ scanAngle: 30 }, false), { angleStep: 0 }, "and off leaves the angle");
+  }
+
   // Undo and the active layer (PiLight#289): a layer taken away again gives way to the one active before it
   {
     const S = await import("../src/lib/store"), { subKey } = await import("../src/lib/subLayers");

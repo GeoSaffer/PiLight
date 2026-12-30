@@ -1,6 +1,7 @@
 // Adjust Image: edit a picture's tones with a live preview of the dots the laser will burn.
 // The preview comes from the same code that makes the job (Rust imgpreview.rs), at the layer's
 // real line interval, so what's shown is what engraves. Changes apply on OK as one undo step.
+import { chooseDither } from "../lib/layerMode";
 import { pixelRatio } from "../lib/uiScale";
 import { t as tr } from "../lib/i18n";
 import { stepNumeric, wheelStep } from "../lib/wheelInputs";
@@ -202,7 +203,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
 
             <div className="mini-title imgadj-layer-title">{tr("Engraving · layer “")}{ly.name}”</div>
             {others > 0 && <div className="muted-text">{tr("These also change the layer's")}{" "}{others} other {others === 1 ? "image" : tr("images")}.</div>}
-            <Select<Dither> label={tr("Image mode")} value={ly.dither} options={MODES} onChange={(dither) => upL({ dither })} />
+            <Select<Dither> label={tr("Image mode")} value={ly.dither} options={MODES} onChange={(dither) => upL(chooseDither(ly, dither))} />
             {/* one setting, two ways to say it: DPI = 25.4 ÷ line interval (mm) */}
             <Slider label={tr("Line interval")} unit="mm" value={ly.interval} min={0.02} max={1} step={0.001} digits={3} reset={originalLayer.interval}
               onChange={(interval) => upL({ interval })} hint={tr("Distance between engraved lines and dots. Bigger = fewer, coarser dots; the picture stays the same size")} />

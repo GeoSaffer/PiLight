@@ -15,7 +15,7 @@ import { createPortal } from "react-dom";
 import { capsFor } from "../lib/caps";
 import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
 import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndNameText } from "../lib/library";
-import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type ModeChoice } from "../lib/layerMode";
+import { chooseDither, MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, turnPasses, type ModeChoice } from "../lib/layerMode";
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer, withGroups } from "../lib/actions";
 import { api } from "../lib/api";
@@ -797,6 +797,27 @@ export function LayersPanel() {
                 onChange={(scanAngle) => up(layer.angleStep ? { scanAngle, angleStep: scanAngle } : { scanAngle })}
               />
             )}
+            {/* a Fill under 3D slices can clean between them, beside Scan angle (the user, 2026-12-30); waiting until every
+                layer is done rules that out */}
+            {cleaner && !activeLast && (
+              <Num
+                spin
+                label={t("Clean every")}
+                unit={t("slices")}
+                value={cleaner.cleanEvery ?? 0}
+                min={0}
+                max={256}
+                step={1}
+                onChange={(v) => updateLayer(layer.id, { cleanEvery: Math.max(0, Math.round(v)) })}
+                hint={t("Run this sub-layer after every so many slices, and once more after the last, to clear the debris as the relief gets deeper. 0 = only after the last slice")}
+              />
+            )}
+            {!!cleaner?.cleanEvery && !activeLast && (
+              <div className="grid-right">
+                <Toggle label={t("Clean the whole picture")} value={!!cleaner.cleanWhole} onChange={(cleanWhole) => updateLayer(layer.id, { cleanWhole })}
+                  hint={t("Go over the whole picture each time. Off: only where the slices since the last cleaning burned, so finished high parts aren't dulled")} />
+              </div>
+            )}
             {layer.mode === "image" && (layer.dither === "grayscale" ? (
               <Num label={t("Min power")} unit="%" value={layer.powerMin} min={0} max={100} onChange={(powerMin) => up({ powerMin })} hint={t("Power used for the lightest gray")} />
             ) : (
@@ -816,7 +837,7 @@ export function LayersPanel() {
                 <Toggle
                   label={t("Rotate scan every pass")}
                   value={layer.angleStep !== 0}
-                  onChange={(on) => up({ angleStep: on ? layer.scanAngle : 0 })}
+                  onChange={(on) => up(turnPasses(layer, on))}
                   hint={t("Each pass scans at the scan angle turned once more, so deep engravings come out smooth instead of ridged")}
                 />
               </div>
@@ -828,7 +849,7 @@ export function LayersPanel() {
               <Select
                 label={t("Image mode")}
                 value={layer.dither}
-                onChange={(dither) => up({ dither })}
+                onChange={(dither) => up(chooseDither(layer, dither))}
                 options={[
                   ["jarvis", t("Jarvis (photos)")], ["stucki", t("Stucki")], ["floyd", t("Floyd–Steinberg")], ["atkinson", t("Atkinson (contrast)")],
                   ["ordered", t("Ordered / Bayer")], ["halftone", t("Halftone")], ["threshold", t("Threshold (B&W)")], ["grayscale", t("Grayscale (variable power)")],
@@ -845,31 +866,6 @@ export function LayersPanel() {
                 onChange={(scanAngle) => up(layer.angleStep ? { scanAngle, angleStep: scanAngle } : { scanAngle })}
               />
             </div>
-          )}
-          {/* Bi-directional and Ramp on one line (the user, 2026-12-04); Outline after fill is down with the toggles */}
-          {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
-            <div className="grid2 toggle-pair">
-              <Toggle label={t("Bi-directional")} value={layer.bidir} onChange={(bidir) => up({ bidir })} />
-              {layer.mode === "image" && layer.passes > 1 && (
-                <Toggle
-                  label={t("Rotate scan every pass")}
-                  value={layer.angleStep !== 0}
-                  onChange={(on) => up({ angleStep: on ? layer.scanAngle : 0 })}
-                  hint={t("Each pass scans at the scan angle turned once more, so deep engravings come out smooth instead of ridged")}
-                />
-              )}
-              {layer.mode === "fill" && <Toggle label={t("Ramp")} value={layer.ramp} onChange={(ramp) => up({ ramp })} hint={t("Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail")} />}
-            </div>
-          )}
-          {layer.mode === "fill" && !layer.offsetFill && (
-            <>
-              {layer.ramp && (
-                <div className="grid2">
-                  <Num label={t("Ramp length")} unit="mm" pick="layer.rampLength" value={layer.rampLength} min={0.1} step={0.25} onChange={(rampLength) => up({ rampLength })} hint={t("How far in from the edge power reaches full")} />
-                  <Num label={t("Edge power")} unit="%" value={layer.rampMin} min={0} max={100} step={1} onChange={(rampMin) => up({ rampMin })} hint={t("Power right at the edge")} />
-                </div>
-              )}
-            </>
           )}
           {layer.mode === "image" && layer.dither === "halftone" && (
             <div className="grid2">
@@ -980,6 +976,32 @@ export function LayersPanel() {
                 : t("PiLight can't step this laser's focus down during a job yet. For a deep relief, lower it by hand between runs.")}
             </div>
           )}
+          {/* Bi-directional and Ramp on one line (the user, 2026-12-04), under Focus offset with the other
+              checkboxes (the user, 2026-12-30) */}
+          {layer.mode !== "line" && !(layer.mode === "fill" && layer.offsetFill) && (
+            <div className="grid2 toggle-pair">
+              <Toggle label={t("Bi-directional")} value={layer.bidir} onChange={(bidir) => up({ bidir })} />
+              {layer.mode === "image" && layer.passes > 1 && (
+                <Toggle
+                  label={t("Rotate scan every pass")}
+                  value={layer.angleStep !== 0}
+                  onChange={(on) => up(turnPasses(layer, on))}
+                  hint={t("Each pass scans at the scan angle turned once more, so deep engravings come out smooth instead of ridged")}
+                />
+              )}
+              {layer.mode === "fill" && <Toggle label={t("Ramp")} value={layer.ramp} onChange={(ramp) => up({ ramp })} hint={t("Power fades in from the edges — sloped walls for rubber stamps and stronger raised detail")} />}
+            </div>
+          )}
+          {layer.mode === "fill" && !layer.offsetFill && (
+            <>
+              {layer.ramp && (
+                <div className="grid2">
+                  <Num label={t("Ramp length")} unit="mm" pick="layer.rampLength" value={layer.rampLength} min={0.1} step={0.25} onChange={(rampLength) => up({ rampLength })} hint={t("How far in from the edge power reaches full")} />
+                  <Num label={t("Edge power")} unit="%" value={layer.rampMin} min={0} max={100} step={1} onChange={(rampMin) => up({ rampMin })} hint={t("Power right at the edge")} />
+                </div>
+              )}
+            </>
+          )}
           {/* two columns, so Outline after fill lines up under Ramp */}
           <div className={layer.mode === "fill" ? "grid2 toggle-pair" : "toggles"}>
             {layer.mode === "fill" && <Toggle label={t("Fill shapes individually")} value={layer.fillIndividually} onChange={(fillIndividually) => up(fillIndividually ? { fillIndividually: true, fillGroupsTogether: false } : { fillIndividually: false })} hint={t("Finish each shape before moving to the nearest next one, instead of scanning across all of them at once — much faster when shapes are spread out")} />}
@@ -994,26 +1016,6 @@ export function LayersPanel() {
               <Num label={t("Outline speed")} unit="mm/s" pick="layer.speed" value={layer.outlineSpeed} min={0.1} step={1} onChange={(outlineSpeed) => up({ outlineSpeed })} />
               {has("power") && <Num label={t("Outline power")} unit="%" value={layer.outlinePower} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={1} onChange={(outlinePower) => up({ outlinePower })} />}
             </div>
-          )}
-          {/* a Fill under 3D slices can clean between them; waiting until every layer is done rules that out */}
-          {cleaner && !activeLast && (
-            <>
-              <Num
-                spin
-                label={t("Clean every")}
-                unit={t("slices")}
-                value={cleaner.cleanEvery ?? 0}
-                min={0}
-                max={256}
-                step={1}
-                onChange={(v) => updateLayer(layer.id, { cleanEvery: Math.max(0, Math.round(v)) })}
-                hint={t("Run this sub-layer after every so many slices, and once more after the last, to clear the debris as the relief gets deeper. 0 = only after the last slice")}
-              />
-              {!!cleaner.cleanEvery && (
-                <Toggle label={t("Clean the whole picture")} value={!!cleaner.cleanWhole} onChange={(cleanWhole) => updateLayer(layer.id, { cleanWhole })}
-                  hint={t("Go over the whole picture each time. Off: only where the slices since the last cleaning burned, so finished high parts aren't dulled")} />
-              )}
-            </>
           )}
           {isSub && !(cleaner?.cleanEvery && !activeLast) && (
             <Toggle label={t("Run last")} value={activeLast} onChange={(runLast) => layer && updateLayer(layer.id, { runLast })}

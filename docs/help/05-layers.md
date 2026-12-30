@@ -353,7 +353,7 @@ When **Passes** is more than 1, **Rotate scan every pass** appears under **Scan 
 scan angle turned once more (for a scan angle of 30°: 30°, 60°, 90°…), so deep engravings come out smooth instead of
 ridged.
 
-> **Note:** This turns by the **Scan angle**, so set a scan angle other than 0° first.
+> **Note:** This turns by the **Scan angle**. If that is 0° when you switch it on, PiLight sets it to 15°.
 
 ### Bi-directional
 
@@ -463,6 +463,7 @@ not at all. It's offered on galvo lasers only.
 - **Passes** becomes **Slices** (up to 256): one pass for each depth step. Each pass burns, at full **Power**, only
   where the picture is darker than in the pass before, so black is burned every pass and white never. More slices
   give smoother slopes and take longer.
+- **Scan angle** starts at 15° (unless you had set one), ready for **Rotate scan every pass**.
 - **Focus offset** doesn't apply to 3D slices and is hidden.
 - On a galvo whose head PiLight can lower, two more fields appear: **Step Z down by** (mm) and **Every** … **passes**.
   They lower the focus as the relief deepens: see [Galvo and fiber lasers](09-galvo-lasers.md#focus-and-motorized-z).
