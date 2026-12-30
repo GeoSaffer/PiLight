@@ -33,7 +33,7 @@ You can also drop files from your computer straight onto the window to import th
 
 With the {{tools.select}} **Select & move** tool (**V**):
 
-- Click an object to select it. Shift-click adds it to the selection, or takes it out.
+- Click an object to select it. Shift-click or ⌘-click (Ctrl+click) adds it to the selection, or takes it out.
   With several selected, a click on one of them selects just that one; dragging moves them all.
 - Selected objects glow in the accent color along their outlines, with a dashed box and handles round them all, so
   you can tell a selected shape from an unselected one inside or on top of it.
@@ -42,7 +42,7 @@ With the {{tools.select}} **Select & move** tool (**V**):
   it work one way whichever way you drag, change **Box selection** in **Preferences ▸ Workspace**.
 - Clicking any part of a group selects the whole group (see [Groups](#groups)). Double-click it to
   work on its parts.
-- Drag a selected object to move it. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
+- Drag a selected object to move it, or drag the **+** in the middle of the selection. Arrow keys nudge the selection 1 mm (0.1 in when working in inches); hold Shift
   for 10 times that, or Alt for a tenth. Set other distances in **Preferences… ▸ Workspace ▸ Arrow key nudge**.
 - Drag a handle to resize. The handles in the middle of each side, dragged in or out, change only the width or the height. A corner changes
   both, and keeps the proportions while the {{size.lock}} lock on the **Position & Size** toolbar is closed; click it to
@@ -51,6 +51,9 @@ With the {{tools.select}} **Select & move** tool (**V**):
   rest leans over. Hold Shift for steps of 15°. The start of the drag decides which it is. Skewed text can still be typed
   in, and pictures skew too.
 - Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.
+- **Edit ▸ Invert Selection** (**⇧⌘I**, Ctrl+Shift+I) selects everything that isn't selected, and lets go of what is.
+- **Edit ▸ Select by Size…** selects every object at least, or at most, as big as the size you type. It starts with the size of
+  what's selected.
 - **Esc** deselects (and, with nothing selected, leaves a group you're editing). **⌘A** (Ctrl+A) selects everything; **Delete** or **Backspace** deletes the selection.
 
 The point that stays put while you resize or rotate is the selection's anchor point; see
@@ -335,6 +338,8 @@ The **A** button also has **Variable text**: codes you can put in a text that ch
 add it:
 
 - `{n}`: a serial number (`{n:4}` pads it to 4 digits, such as 0042). **Next serial** and **Step** set the numbers.
+- `{n+3}`: three further on than `{n}` (`{n+3:4}` with four digits, `{csv+3:Name}` for the row). A grid array writes these
+  for you.
 - `{date}` and `{time}`: today's date and the time. `{date:DD/MM/YY}` sets the date's layout.
 - `{csv:Name}`: the "Name" column of the current row of a spreadsheet (CSV file), for names on tags and the like.
 
@@ -538,7 +543,8 @@ button on the **Shape Tools** toolbar or choose **Tools ▸ Offset Shapes…** (
 - **Keep original**: keep the original shape as well; off, the offset takes its place.
 
 The design shows the result as you change the settings. Click **Offset** to make it: the new outlines are selected, ready
-to move to another layer. Only closed shapes can be offset. Both places remember the values you used last, until you quit.
+to move to another layer. Only closed shapes can be offset. Both places remember the values you used last.
+⌘-click (Ctrl+click) the button on the toolbar to do the last offset again straight away.
 
 ### Smooth to curves
 
@@ -668,6 +674,13 @@ get separate copies, or choose **Arrange ▸ Ungroup** later.
 
 - **Columns** and **Rows**: how many across and down, counting the original.
 - **Gap X** and **Gap Y**: the space between copies, in mm.
+- **Direction**: whether the copies go right or left, and down or up. Beside it is the number of cells, and below it the size
+  of the whole grid.
+- **Mirror every second column** and **Mirror every second row**: flips those copies, for parts that fit together better that way.
+- **Shift by half**: moves every second row or column on by half a step, so round parts sit closer.
+- **Count up numbers in text**: texts and barcodes count on from copy to copy by **Step**. A [variable text](#variable-text) counts on in its
+  serial number or CSV row, any other text in its last number: A-001, A-002, A-003. When each job engraves a whole grid of
+  serial numbers, set the variable text's own **Step** to the number of cells.
 
 ### Circular array
 
@@ -942,7 +955,7 @@ selection are grayed out. See [Layers](05-layers.md) for setting up layers.
 
 Right-click the design area for the commands that suit what's under the pointer.
 
-On an empty spot: **Paste**, **Select All**, **Import Image…**, **Insert from Art Library…**, **QR Code /
+On an empty spot: **Paste**, **Select All**, **Invert Selection**, **Import Image…**, **Insert from Art Library…**, **QR Code /
 Barcode…**, **Add Vertical Guideline**, **Add Horizontal Guideline**, **Zoom to Work Area** and **Zoom to Design**.
 
 On an object (right-clicking something that isn't selected selects it first):
@@ -976,7 +989,8 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
   into outlines before you copy it. A copied picture can be pasted too, and copied words become a text object. PiLight pastes whatever was copied last, here or in
   the other app.
 - **Edit ▸ Paste in Place** (**⇧⌘V**, Ctrl+Shift+V) puts what you copied or cut in PiLight exactly where it was.
-- **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
+- **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step. Turn on **Preferences ▸
+  Workspace ▸ Duplicate in place** to have it exactly on top.
 
 Copies of grouped objects get groups of their own, so they never join the originals' groups.
 

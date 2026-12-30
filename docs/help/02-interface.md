@@ -346,6 +346,7 @@ It happens straight away, without waiting for **OK**.
   snapping for that move.
 - **Show fill color** and **Show holding tabs:** whether Fill layers' shapes are shaded in, and whether a selected shape
   shows its holding tabs. Both are in the **View** menu too. They only change what you see, not the job.
+- **Show laser head position on canvas:** the marker that shows where the connected laser's head is. The **Move** pane has it too.
 - **Arrow key nudge:** how far the arrow keys move what's selected, alone, with ⌘ / Ctrl or Alt, and with Shift.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.

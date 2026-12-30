@@ -1,5 +1,6 @@
 // Cut Optimization settings (LightBurn / RDWorks style): choose cut ordering per job (inner shapes first,
 // order by layer / group / towards extractor, minimize rapid travel) and remember the user's preferred defaults.
+import { t } from "./i18n";
 import type { CutOrder, ExtractorSide, Optimize } from "./types";
 
 const STORAGE_KEY = "pilight.opt.cutOptimize";
@@ -44,9 +45,10 @@ export function saveDefaultOptimize(opt: Optimize): void {
 export function optimizeSummary(raw?: Partial<Optimize> | null): string {
   const o = normalizeOptimize(raw);
   const parts: string[] = [
-    o.order === "group" ? "By group" : o.order === "extractor" ? "To extractor" : "By layer",
+    o.order === "group" ? t("By group") : o.order === "extractor" ? t("Toward extraction") : t("By layer"),
   ];
-  if (o.innerFirst) parts.push("Inner first");
-  if (o.reduceTravel) parts.push("Min travel");
+  // only what isn't as usual: the button is narrow
+  if (!o.innerFirst) parts.push(t("inner shapes not first"));
+  if (!o.reduceTravel) parts.push(t("as drawn"));
   return parts.join(" · ");
 }

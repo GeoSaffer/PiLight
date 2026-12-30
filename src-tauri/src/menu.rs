@@ -284,7 +284,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "edit.duplicate", &tr("Duplicate"), Some("CmdOrCtrl+D"))?)
         .item(&item(app, "edit.delete", &tr("Delete"), None)?)
         .separator()
-        .item(&item(app, "edit.selectAll", &tr("Select All"), Some("CmdOrCtrl+A"))?);
+        .item(&item(app, "edit.selectAll", &tr("Select All"), Some("CmdOrCtrl+A"))?)
+        .item(&item(app, "tools.invertSelection", &tr("Invert Selection"), Some("CmdOrCtrl+Shift+I"))?)
+        .item(&item(app, "tools.selectBySize", &tr("Select by Size…"), None)?);
     let edit = with_plugins(app, "edit", edit)?.build()?;
 
     let arrange = SubmenuBuilder::new(app, tr("Arrange"))

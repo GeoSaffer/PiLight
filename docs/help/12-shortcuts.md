@@ -88,6 +88,7 @@ On Windows and Linux, **Preferences…** and **Device Settings…** are in the *
 | Paste in Place | ⇧⌘V | Ctrl+Shift+V |
 | Duplicate | ⌘D | Ctrl+D |
 | Select All | ⌘A | Ctrl+A |
+| Invert Selection | ⇧⌘I | Ctrl+Shift+I |
 
 ## Arrange
 

@@ -569,14 +569,13 @@ export function LayersPanel() {
             <div className="row">
               {isSub ? <span className="swatch" style={{ background: layer.color }} title={t("A sub-layer uses its layer's color")} /> : <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />}
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
-              {!isSub && layer.mode !== "tool" && (
-                <>
+            </div>
+            {!isSub && layer.mode !== "tool" && (
+                <div className="row">
                   <button
                     type="button"
-                    className={`btn small${hasColorDefault ? " primary" : ""}`}
-                    title={hasColorDefault
-                      ? t("Update the default settings saved for this layer color (applied whenever a new layer of this color is created)")
-                      : t("Save this layer's mode, speed, power and settings as the default for this layer color")}
+                    className="btn small"
+                    title={t("Save this layer's mode, speed, power and settings as the default for this layer color")}
                     onClick={() => {
                       saveColorDefault(layer);
                       toast(t("Saved default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
@@ -617,9 +616,8 @@ export function LayersPanel() {
                       </button>
                     </>
                   )}
-                </>
-              )}
-            </div>
+                </div>
+            )}
           </div>
           {/* lasers with two sources: Ruida dual-tube gets compact ON/OFF pills sharing Power/Min fields; others keep dropdown */}
           {sources && layer.mode !== "tool" && (isDualTube ? (() => {

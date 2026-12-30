@@ -30,9 +30,9 @@ function Body() {
     commit({ ...getState().doc, optimize: { ...DEFAULT_OPTIMIZE } });
   };
 
-  const machineLabel = machineExhaust
-    ? t("Machine setting ({side})", { side: machineExhaust })
-    : t("Machine setting (default: rear)");
+  const sides: [ExtractorSide, string][] = [["rear", t("At the rear")], ["front", t("At the front")], ["left", t("On the left")], ["right", t("On the right")]];
+  const own = sides.find(([v]) => v === machineExhaust)?.[1];
+  const machineLabel = own ? t("As in Device Settings ({side})", { side: own }) : t("Not set (at the rear)");
 
   return (
     <div className="modal-back offset-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
@@ -49,26 +49,23 @@ function Body() {
                 value={opt.order}
                 onChange={(order) => update({ order })}
                 options={[
-                  ["layer", t("By layer"), t("Finish all shapes on one layer before moving to the next layer")],
-                  ["group", t("By group"), t("Finish all shapes in one group before moving to the next group")],
-                  ["extractor", t("To extractor"), t("Cut from the far side towards the smoke extractor so fumes don't cross finished work")],
+                  ["layer", t("By layer"), t("The nearest line on the layer comes next")],
+                  ["group", t("By group"), t("On each layer, one group is finished before the next one starts")],
+                  ["extractor", t("Toward extraction"), t("Starts at the far side and works toward the smoke extraction, so the smoke isn't drawn over finished parts")],
                 ]}
               />
             </div>
 
             {opt.order === "extractor" && (
               <div className="field">
-                <span className="field-label">{t("Extractor side")}</span>
+                <span className="field-label">{t("Smoke extraction")}</span>
                 <PopSelect
                   value={opt.extractorSide ?? ""}
                   onChange={(v) => update({ extractorSide: v as ExtractorSide })}
-                  hint={t("Which side of the bed your exhaust fan pulls smoke towards")}
+                  hint={t("The side the smoke is drawn off to")}
                   options={[
                     { value: "", label: machineLabel },
-                    { value: "rear", label: t("Rear (back)") },
-                    { value: "front", label: t("Front") },
-                    { value: "left", label: t("Left") },
-                    { value: "right", label: t("Right") },
+                      ...sides.map(([value, label]) => ({ value, label })),
                   ]}
                 />
               </div>
@@ -78,21 +75,21 @@ function Body() {
               label={t("Cut inner shapes first")}
               value={opt.innerFirst}
               onChange={(innerFirst) => update({ innerFirst })}
-              hint={t("Cut holes and nested interior contours before their outer outline so parts don't drop or shift mid-cut")}
+              hint={t("Holes and inner shapes are cut before the outline round them, so a part can't drop or shift too early")}
             />
             <Toggle
               label={t("Minimize travel moves")}
               value={opt.reduceTravel}
               onChange={(reduceTravel) => update({ reduceTravel })}
-              hint={t("Always pick the nearest next cut and start point; turn off to follow the original drawing order")}
+              hint={t("The nearest line comes next. Off: they're cut in the order they were drawn")}
             />
 
             <div className="offset-note">
-              {t("Applies to this job and updates Preview & estimated time automatically. Your choice is remembered for new projects.")}
+              {t("Saved with this design, and used for new ones.")}
             </div>
 
             <div className="row" style={{ justifyContent: "space-between", marginTop: 4 }}>
-              <button className="btn small" onClick={reset} title={t("Restore default optimization settings")}>{t("Reset defaults")}</button>
+              <button className="btn small" onClick={reset} title={t("Back to PiLight's own settings")}>{t("Reset")}</button>
               <button className="btn primary" onClick={close}>{t("Done")}</button>
             </div>
           </div>

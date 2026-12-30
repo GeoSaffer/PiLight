@@ -16,10 +16,10 @@ export type Part = (typeof PARTS)[number];
 export const KEYS: Record<Part, readonly string[]> = {
   prefs: [
     "pilight.prefs", "pilight.units", "pilight.toolbars", "pilight.dock", "pilight.nesting", "pilight.sizeLock", "pilight.selectedOnly",
-    "pilight.focusWith", "pilight.uiScale", "pilight.imgadj.material", "pilight.recentFonts",
+    "pilight.focusWith", "pilight.uiScale", "pilight.imgadj.material", "pilight.recentFonts", "pilight.opt.",
   ],
   devices: ["pilight.burnScales.", "pilight.scaled.", "pilight.simOnBed"],
-  materials: ["pilight.simMaterials"],
+  materials: ["pilight.simMaterials", "pilight.layerColorDefaults"],
   art: [],
 };
 /** …and in files of its own in the app's data folder */

@@ -11,7 +11,7 @@ import { anchorPoint } from "../anchor";
 import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectItems, selectedItems, setState, toast, updateItems } from "../store";
 import { isPathText } from "../pathText";
 import { barcodePaths, lastTextLook, rendered, takeTextOffPath, textToPaths } from "./text";
-import { defaultVars, expand, hasTokens, type VarText } from "../variableText";
+import { countOn, hasTokens } from "../variableText";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { freeLayerColor, normColor } from "../layerColors";
@@ -495,20 +495,32 @@ export function gridCopies(items: Item[], cols: number, rows: number, gapX: numb
   return out;
 }
 
-/** Increment variable text tokens (`{n}`, `{n:4}`, `{csv:...}`) or a trailing/embedded number for array copy `index` (1-based). */
-export function incrementArrayValue(content: string, copyIndex: number, step: number, vars: VarText): string {
+/** Text for copy `copyIndex` (from 1) of an array: its tokens count on from the original's (`{n:4}` → `{n+3:4}`), so they stay
+ *  right from job to job; without any, the last number in it goes up ("A-001" → "A-002"). */
+export function incrementArrayValue(content: string, copyIndex: number, step: number): string {
   const delta = copyIndex * step;
-  if (hasTokens(content)) {
-    return expand(content, { ...vars, serial: vars.serial + delta, row: vars.row + delta });
-  }
-  // Plain numbered text (e.g. "001", "A-12", "Mesa 1"): increment the last integer preserving zero-padding
-  const m = content.match(/^(.*?)(\d+)(\D*)$/);
+  if (hasTokens(content)) return countOn(content, delta);
+  const m = content.match(/^(.*?)(\d+)(\D*)$/s);
   if (!m) return content;
   const [, pre, digits, post] = m;
-  const next = parseInt(digits, 10) + delta;
-  const width = digits.startsWith("0") && digits.length > 1 ? digits.length : 0;
-  const formatted = next < 0 ? `-${String(Math.abs(next)).padStart(width, "0")}` : String(next).padStart(width, "0");
-  return `${pre}${formatted}${post}`;
+  const next = parseInt(digits, 10) + delta, width = digits.startsWith("0") ? digits.length : 0;
+  return `${pre}${next < 0 ? "-" : ""}${String(Math.abs(next)).padStart(width, "0")}${post}`;
+}
+
+/** An array's copies (`perCell` objects each) with their texts and barcodes numbered on. */
+export async function numberedCopies(copies: Item[], step: number, perCell: number): Promise<Item[]> {
+  return Promise.all(copies.map(async (it, i) => {
+    if (it.kind !== "vector" || !(it.text || it.barcode)) return it;
+    const cell = Math.floor(i / perCell) + 1;
+    if (it.text) {
+      const content = incrementArrayValue(it.text.content, cell, step);
+      return content === it.text.content ? it : { ...it, ...(await rendered(it, { ...it.text, content })) };
+    }
+    const data = incrementArrayValue(it.barcode!.data, cell, step);
+    if (data === it.barcode!.data) return it;
+    const b = itemBox(it), barcode = { ...it.barcode!, data, x: b.minX, y: b.minY };
+    return { ...it, barcode, paths: await barcodePaths(barcode, b.minX, b.minY), name: `${it.name.split(" “")[0]} “${data.slice(0, 20)}”` };
+  }));
 }
 
 export interface CircularOpts {
@@ -575,14 +587,8 @@ export function alongPathCopies(objects: Item[], guide: Path, o: AlongPath): Ite
 
 /** Add array copies to the design and select the whole set. */
 /** Add an array's copies. `group` puts them in one group (the user, 2026-12-12): "all" with the originals, which are
- *  the array's first place; "copies" without them (along a path the original stays off to the side).
- *  When `inc` is given, variable/numbered texts and barcodes in each copy cell are auto-incremented by `inc.step`. */
-export function commitCopies(
-  copies: Item[],
-  group?: "all" | "copies",
-  originals: Item[] = [],
-  inc?: { step: number; perCell: number },
-) {
+ *  the array's first place; "copies" without them (along a path the original stays off to the side). */
+export function commitCopies(copies: Item[], group?: "all" | "copies", originals: Item[] = []) {
   if (!copies.length) return;
   const s = getState();
   let items = s.doc.items;
@@ -599,45 +605,6 @@ export function commitCopies(
   }
   commit({ ...s.doc, items: [...items, ...copies] }, { selection: [...s.selection, ...copies.map((m) => m.id)], ghosts: [] });
   toast(tr("Added {length} cop{v}.", { length: String(copies.length), v: String(copies.length === 1 ? "y" : "ies") }));
-
-  if (inc && inc.perCell > 0 && inc.step !== 0) {
-    const vars = s.doc.vars ?? defaultVars();
-    const targets: { id: string; item: VectorItem; cell: number }[] = [];
-    copies.forEach((it, idx) => {
-      if (it.kind === "vector" && (it.text || it.barcode)) {
-        const cell = Math.floor(idx / inc.perCell) + 1;
-        targets.push({ id: it.id, item: it, cell });
-      }
-    });
-    if (targets.length) {
-      void (async () => {
-        const updates = new Map<string, Partial<VectorItem>>();
-        for (const t of targets) {
-          if (t.item.text) {
-            const nextContent = incrementArrayValue(t.item.text.content, t.cell, inc.step, vars);
-            if (nextContent !== t.item.text.content) {
-              const now = await rendered(t.item, { ...t.item.text, content: nextContent }).catch(() => null);
-              if (now) updates.set(t.id, now);
-            }
-          } else if (t.item.barcode) {
-            const nextData = incrementArrayValue(t.item.barcode.data, t.cell, inc.step, vars);
-            if (nextData !== t.item.barcode.data) {
-              const b = itemBox(t.item);
-              const nextSpec = { ...t.item.barcode, data: nextData, x: b.minX, y: b.minY };
-              const paths = await barcodePaths(nextSpec, b.minX, b.minY).catch(() => null);
-              if (paths) updates.set(t.id, { paths, barcode: nextSpec, name: `${t.item.name.split(" “")[0]} “${nextData.slice(0, 20)}”` });
-            }
-          }
-        }
-        if (updates.size) {
-          updateItems([...updates.keys()], (o) => {
-            const patch = updates.get(o.id);
-            return patch ? { ...(o as VectorItem), ...patch } : o;
-          });
-        }
-      })();
-    }
-  }
 }
 
 export function gridArray(cols: number, rows: number, gapX: number, gapY: number) {

@@ -3,7 +3,7 @@
 // 2026-12-15; Cut and Score had been merged into Line on 2026-12-08). Fill was Engrave until 2026-12-07. A score in an older library keeps "Score" in its name (`fromOperation`, `normalizeEntry`). The offset pattern (offsetFill: tracing the outline
 // inward instead of scanning) is a Fill layer option, not a type: it's how the area is filled, not a material
 // setting, so the library neither stores nor applies it. The same names are used on layers and in the library.
-import type { Layer } from "./types";
+import type { Dither, Layer, Machine } from "./types";
 import { t } from "./i18n";
 
 export type ModeChoice = "cut" | "line" | "fill" | "image" | "tool";
@@ -66,3 +66,8 @@ export function tubePowersOf(follows: boolean, get: (name: "minPower" | "maxPowe
  *  a laser without it have that, and corners wouldn't burn at all. */
 export const cornerPowerOf = (follows: boolean, min: number, max: number): { cornerPower?: number } =>
   follows && min > 0 && min < max ? { cornerPower: min } : {};
+
+/** How a new picture layer starts (the user, 2026-12-30): in grayscale on a laser that can change its power as it goes, else with
+ *  dots. A CO2 tube can't follow, these controllers' jobs refuse it, and some lasers have no power to set. */
+export const pictureDither = (m: Pick<Machine, "kind" | "controller" | "fixedPower"> | null | undefined): Dither =>
+  m && ["diode", "fiber", "mopa", "uv"].includes(m.kind) && !["ruida", "trocen", "topwisdom"].includes(m.controller) && !m.fixedPower ? "grayscale" : "jarvis";

@@ -105,6 +105,21 @@ the laser disconnects before the next run, the series ends and nothing starts by
 If your design has variable text (serial numbers or rows from a CSV file), it moves on to the next value with each
 run.
 
+### Cut order
+
+**Cut order** in the Job pane (**Tools ▸ Cut Optimization…**) sets which line on a **Cut** or **Line** layer comes next. The layers themselves still run from
+the top of the list down.
+
+- **By layer**: the nearest line on the layer. This is how PiLight starts out.
+- **By group**: one group is finished before the next one starts. Fill layers go group by group too.
+- **Toward extraction**: starts at the far side and works toward the smoke extraction, so the smoke isn't drawn over finished
+  parts. The side comes from [Device Settings](03-lasers.md#motion--power); you can pick another one for this job. Not used on a rotary.
+- **Cut inner shapes first**: holes and inner shapes come before the outline round them, so a part can't drop or shift too early. Leave
+  it on for cutting.
+- **Minimize travel moves**: the nearest line comes next. Off, they're cut in the order they were drawn.
+
+It's saved with the design, and new designs start with what you chose last.
+
 ### Macros
 
 On GRBL lasers (the most common controller in diode and hobby lasers, which takes G-code commands), **Macros ▾**

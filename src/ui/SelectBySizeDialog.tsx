@@ -68,7 +68,6 @@ function Body() {
             <button
               className="btn small"
               disabled={!selected}
-              title={t("Use the size of the object that is selected")}
               onClick={() => selected && (setW(+selected.w.toFixed(3)), setH(+selected.h.toFixed(3)))}
             >
               {t("Use the selected object's size")}

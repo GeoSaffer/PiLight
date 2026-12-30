@@ -65,8 +65,6 @@ export interface OpenForm {
   /** the values the picture shows, and whether a newer one is on its way */
   shown: Values | null;
   working: boolean;
-  /** true for design-only plugins (no `laser.*` permissions), which stay usable while the laser runs */
-  allowWhileRunning?: boolean;
   change(v: Values): void;
   /** the values, or null: canceled */
   close(v: Values | null): void;
@@ -394,16 +392,14 @@ class Running implements Caller {
     if (run.canceled) throw new Error("The user closed the window.");
     if (++run.forms > 20) throw new Error("Too many windows.");
     if (state.form) throw new Error("Another plugin window is open.");
-    const me = find(this.id);
-    const allowWhileRunning = !!me && !me.manifest.permissions.some((perm) => perm.startsWith("laser."));
-    if (!allowWhileRunning && (s.progress?.running || s.framing)) throw new Error("A window can't open while the laser is working.");
+    if (s.progress?.running || s.framing) throw new Error("A window can't open while the laser is working.");
     if (run.tab !== s.tabId) throw new Error("Another design came to the front meanwhile.");
     if (args.length > 200_000) throw new Error("That's too much for one window.");
     const [v, pictures] = JSON.parse(args) as unknown[], form = readForm(v, find(this.id)?.values[CHOSEN]);
     this.form = { id, asked: null, next: null, last: valuesOf(form.fields) };
     const words = form.fields.flatMap((x) => (x.type === "text" ? [x.id] : []));
     set({ form: {
-      plugin: this.id, by: me?.included ? "" : this.name, form, preview: null, pictures: pictures === true, shown: null, working: false, allowWhileRunning,
+      plugin: this.id, by: find(this.id)?.included ? "" : this.name, form, preview: null, pictures: pictures === true, shown: null, working: false,
       change: (x) => {
         const f = this.form;
         if (pictures !== true || f?.id !== id) return;

@@ -240,13 +240,15 @@ fn unplaced(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) -> R
     let (sx, sy) = machine.to_design(0.0, 0.0);
     let start = Pt::new(sx, sy);
     let mut b = Builder::at(start, false, crate::plugin::plugin_for(machine).rapid_feed(machine));
-    // on a rotary the object turns: what's finished doesn't stay where the smoke goes
     b.optimize = doc.optimize.clone();
-    let exhaust = if !doc.optimize.extractor_side.is_empty() {
-        doc.optimize.extractor_side.as_str()
-    } else {
-        machine.exhaust.as_str()
+    // a side chosen for this job counts only while its lines go toward it, as only then it's shown
+    let to_smoke = doc.optimize.order == crate::model::CutOrder::Extractor;
+    let exhaust = match doc.optimize.extractor_side.as_str() {
+        side if to_smoke && !side.is_empty() => side,
+        _ if to_smoke && machine.exhaust.is_empty() => "rear",
+        _ => machine.exhaust.as_str(),
     };
+    // on a rotary the object turns: what's finished doesn't stay where the smoke goes
     b.towards = match exhaust {
         _ if machine.rotary.enabled => None,
         "rear" => Some(Pt::new(0.0, -1.0)),
@@ -811,10 +813,10 @@ fn place(job: &mut Job, machine: &Machine, whole: Option<BBox>) -> [f64; 2] {
 
 // ---------------------------------------------------------------- line mode
 
-/// Returns whether anything was left out for being outside the work area.
 /// Bands of this width (mm) are burned one after the other when cutting towards the smoke extractor.
 const EXTRACTOR_BAND: f64 = 25.0;
 
+/// Returns whether anything was left out for being outside the work area. `units`: which group each path belongs to.
 fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, area: &WorkArea) -> bool {
     let opt = b.optimize.clone();
     let mut cut = false;
@@ -875,12 +877,7 @@ fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, a
     let mut blocks: Vec<usize> = if opt.inner_first { (0..n).map(|i| (0..n).filter(|&j| contains(i, j)).count()).collect() } else { vec![0; n] };
     let mut done = vec![false; n];
     // Cut Optimization: which outline is next. By default the nearest; `rank` puts some ahead of others first.
-    // When ordering towards the extractor without a configured machine exhaust, default to the rear wall (y = 0, typical CO2).
-    let towards = if opt.order == crate::model::CutOrder::Extractor {
-        Some(b.towards.unwrap_or(Pt::new(0.0, -1.0)))
-    } else {
-        None
-    };
+    let towards = if opt.order == crate::model::CutOrder::Extractor { b.towards } else { None };
     let unit_of = |i: usize| units.get(i).copied().unwrap_or(i);
     let rank = |i: usize| -> (i64, usize) {
         let band = match towards {
@@ -2122,6 +2119,13 @@ mod paging_tests {
         ];
         let d_ext = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: ext_items, optimize: Optimize { order: CutOrder::Extractor, extractor_side: "rear".into(), ..Default::default() }, ..Default::default() };
         assert!(first_burn_xy(&d_ext, &m).1 > 150.0, "Extractor=rear cuts front-most shape first, progressing toward rear extractor");
+        // not on a rotary, and a side left over from before counts only in this order
+        let mut turning = m.clone();
+        turning.rotary.enabled = true;
+        let at = |m: &Machine, o: Optimize| unplaced(&Doc { optimize: o, ..d_ext.clone() }, m, &ImageStore::default(), usize::MAX).unwrap().0.sections[0].moves.list().iter().find(|v| !v.rapid && v.power > 0.0).unwrap().y;
+        assert!(at(&turning, d_ext.optimize.clone()) < 50.0);
+        assert!(at(&m, Optimize { extractor_side: "rear".into(), ..Default::default() }) < 50.0);
+        assert!(at(&m, Optimize { order: CutOrder::Extractor, ..Default::default() }) > 150.0, "no side set: the rear");
 
         // 4. reduce_travel = false preserves original document order even when 2nd item is closer to origin
         let ord_items = vec![

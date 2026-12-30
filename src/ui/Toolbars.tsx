@@ -12,8 +12,7 @@ import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, r
 import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, toApply, maskImage, maskPair, moveLaserToSelection,
-  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, offsetSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, offsetSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, toApply, maskImage, maskPair, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, removeOverlaps, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { takesGcode } from "../lib/macros";
@@ -31,6 +30,7 @@ import { MacrosBar } from "./Macros";
 import { aiReady } from "../lib/ask";
 import { PluginIcon } from "./PluginsDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
+import { isMac } from "../lib/shortcuts";
 import { fromRear, upX, upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
 import { loadLastOffset, OffsetForm } from "./OffsetDialog";
@@ -390,11 +390,11 @@ function ShapeBar() {
       </PopButton>
       <span className="tb-sep" />
       <PopButton
-        title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in (Ctrl+click: repeat last offset)"))}
+        title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in. {key}-click repeats the last offset", { key: isMac ? "⌘" : "Ctrl" }))}
         disabled={vecs < 1}
         icon={<MenuIcon id="tools.offset" />}
         onQuickClick={(e) => {
-          if (!e.ctrlKey && !e.metaKey) return false;
+          if (!(isMac ? e.metaKey : e.ctrlKey)) return false;
           e.preventDefault();
           void offsetSelection(loadLastOffset());
           return true;

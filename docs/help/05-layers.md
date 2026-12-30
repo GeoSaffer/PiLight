@@ -45,6 +45,7 @@ Each row shows the layer's color, its name, and a short summary: the mode, speed
 | {{layer.delete}} **Delete layer** | Deletes the selected layer. You can't delete the last layer, or a layer that still has objects on it: move or delete those first. With a sub-layer selected, it deletes that sub-layer. |
 | {{layer.addSub}} **Add sub-layer** | Adds a sub-layer to the selected layer (see below). |
 | {{layer.removeUnused}} **Remove unused layers** | Removes every layer with nothing on it, sub-layers and all, in one step you can undo. A design always keeps at least one layer. |
+| **Layer visibility & output actions** | **Invert Visible** and **Invert Output** swap which layers are shown and which run; **All Visible** and **All Output** turn them all on. |
 
 PiLight adds layers as you pick settings, so empty ones can pile up; **Remove unused layers** clears them away.
 
@@ -71,6 +72,11 @@ Pasting is grayed out where the mode doesn't suit what's on the layer: an Image 
 shapes, or the other way round.
 
 The same menu has **Select Everything on This Layer**, which Shift-clicking the layer does too.
+
+### Default settings for a color
+
+**Make Default**, beside the layer's name, keeps the layer's settings for its color. When **Add layer** picks that color again, the
+new layer starts with them. **To Default** gives them to the layer that's selected, and **✕** forgets them.
 
 ### Sub-layers
 
@@ -422,6 +428,10 @@ Brightness, contrast and other changes to the picture itself are made on the pic
 | **Threshold (B&W)** | Each dot is black or white, nothing between. For logos and line art. |
 | **Grayscale (variable power)** | Changes the power for every shade instead of making dots. |
 | **3D slices (relief)** | Burns a relief, one depth level a pass. Galvo lasers only. |
+
+A new picture layer starts with **Grayscale** on a diode, fiber, MOPA or UV laser that can change its power as it goes, and with
+**Jarvis** on every other laser: a CO2 laser can't vary its power fast enough, and Ruida, Trocen and TopWisdom controllers
+don't take grayscale from PiLight.
 
 In every mode except **Grayscale**, each dot is either burned at **Power** or not burned at all.
 

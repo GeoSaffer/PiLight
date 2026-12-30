@@ -23,10 +23,10 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
   const fields = f.form.fields.map((x) => withOptions(x, "id" in x ? preview?.options[x.id] : undefined)), form = { ...f.form, fields };
   const [v, setV] = useState(() => valuesOf(form.fields));
   const set = (id: string, x: Value) => { const n = { ...v, [id]: x }; setV(n); f.change(n); };
-  // stay out of the way of a working laser (unless this is a design-only plugin) or another design
+  // it never stays in front of a working laser or another design
   const busy = useStore((s) => !!s.progress?.running || s.framing), tab = useStore((s) => s.tabId);
   const [mine] = useState(() => getState().tabId);
-  useEffect(() => { if ((!f.allowWhileRunning && busy) || tab !== mine) f.close(null); }, [busy, tab, f.allowWhileRunning]);
+  useEffect(() => { if (busy || tab !== mine) f.close(null); }, [busy, tab]);
   // what was chosen isn't there any more: the first that is
   useEffect(() => {
     const gone = fields.flatMap((x) => (x.type === "choice" && preview?.options[x.id] && !x.options.some((o) => o.value === v[x.id]) ? [x] : []));

@@ -3,9 +3,10 @@
 import { usePersistentState } from "../lib/persist";
 import { workArea } from "../lib/workArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { getState, setState, useStore } from "../lib/store";
+import { finishEdit, getState, setState, toast, useStore } from "../lib/store";
+import type { Item } from "../lib/types";
 import { unionBox } from "../lib/geom";
-import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, improveNest, stopImproving, type NestFit, type NestGain, defaultRingCentre, gridCopies, nestSelection, nestSettings, pathGuide, previewNest, saveNestSettings, type NestSettings } from "../lib/actions";
+import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, improveNest, stopImproving, type NestFit, type NestGain, defaultRingCentre, gridCopies, nestSelection, nestSettings, numberedCopies, pathGuide, previewNest, saveNestSettings, type NestSettings } from "../lib/actions";
 import { fmtLenU, fmtSizeU } from "../lib/units";
 import { upX, upY } from "../lib/coords";
 import { Num, Select, Toggle, useLengthUnit } from "./fields";
@@ -54,7 +55,7 @@ export function ArrayButton() {
   const [span, setSpan] = useState(360);
   const [clockwise, setClockwise] = usePersistentState("array.clockwise", true);
   const [spin, setSpin] = usePersistentState("array.spin", true);
-  const [custom, setCustom] = usePersistentState("array.custom", false);
+  const [custom, setCustom] = useState(false);
   const [center, setCentre] = useState({ cx: 0, cy: 0 });
 
   const [group, setGroup] = usePersistentState("array.group", true);
@@ -110,8 +111,10 @@ export function ArrayButton() {
     setOpen(false);
     setState({ ghosts: [] });
     if (keep && l.open && l.kind !== "nest" && l.copies.length) {
-      const inc = l.kind === "grid" && l.autoInc ? { step: l.incStep, perCell: l.items.length } : undefined;
-      commitCopies(l.copies, l.group ? (l.kind === "path" ? "copies" : "all") : undefined, l.items, inc);
+      const put = (copies: Item[]) => commitCopies(copies, l.group ? (l.kind === "path" ? "copies" : "all") : undefined, l.items);
+      if (l.kind !== "grid" || !l.autoInc) return put(l.copies);
+      const st = getState();
+      void numberedCopies(l.copies, l.incStep, l.items.length).then((c) => finishEdit(st, l.items, () => put(c)), (e) => toast(String(e), "error"));
     }
   };
   useEffect(() => () => finish(false), []);
@@ -186,7 +189,7 @@ export function ArrayButton() {
               type="button"
               className={`btn small${dirX === -1 ? " on" : ""}`}
               style={{ minWidth: 28, padding: "2px 6px" }}
-              title={t("Horizontal direction: copy to the left or right")}
+              title={t("Copies go right or left")}
               onClick={() => setDirX(dirX === 1 ? -1 : 1)}
             >
               {dirX === 1 ? "→" : "←"}
@@ -195,41 +198,41 @@ export function ArrayButton() {
               type="button"
               className={`btn small${dirY === -1 ? " on" : ""}`}
               style={{ minWidth: 28, padding: "2px 6px" }}
-              title={t("Vertical direction: copy down or up")}
+              title={t("Copies go down or up")}
               onClick={() => setDirY(dirY === 1 ? -1 : 1)}
             >
               {dirY === 1 ? "↓" : "↑"}
             </button>
             <span className="spacer" />
-            <span className="muted-text" style={{ fontSize: 11, fontFamily: "var(--mono)" }} title={t("Total cells in the grid (including the original)")}>
+            <span className="muted-text" style={{ fontSize: 11, fontFamily: "var(--mono)" }} title={t("With the original")}>
               {t("Total: {total}", { total: cols * rows })}
             </span>
           </div>
           {gridSize && (
             <div className="row" style={{ gap: 6, alignItems: "center", justifyContent: "space-between", fontSize: 11 }}>
               <span className="muted-text">{t("Grid size")}</span>
-              <span className="muted-text" style={{ fontFamily: "var(--mono)" }} title={t("Total width × height of the resulting grid")}>
+              <span className="muted-text" style={{ fontFamily: "var(--mono)" }}>
                 {fmtSizeU(gridSize.w, gridSize.h, gapUnits)}
               </span>
             </div>
           )}
           <div className="toggles">
-            <Toggle label={t("Mirror alternate columns (X)")} value={mirrorX} onChange={setMirrorX} hint={t("Flip every second column horizontally")} />
-            <Toggle label={t("Mirror alternate rows (Y)")} value={mirrorY} onChange={setMirrorY} hint={t("Flip every second row vertically")} />
+            <Toggle label={t("Mirror every second column")} value={mirrorX} onChange={setMirrorX} />
+            <Toggle label={t("Mirror every second row")} value={mirrorY} onChange={setMirrorY} />
           </div>
           <Select<"none" | "row" | "col">
             label={t("Shift by half")}
             value={shiftHalf}
             onChange={setShiftHalf}
-            options={[["none", t("None")], ["row", t("Shift alternate rows (X)")], ["col", t("Shift alternate columns (Y)")]]}
-            hint={t("Offset every second row or column by half a step (ideal for staggering circles and coasters)")}
+            options={[["none", t("None")], ["row", t("Every second row")], ["col", t("Every second column")]]}
+            hint={t("Every second row or column moves on by half a step, so round parts sit closer")}
           />
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
             <Toggle
-              label={t("Auto-increment variable text")}
+              label={t("Count up numbers in text")}
               value={autoInc}
               onChange={setAutoInc}
-              hint={t("Increment {n} / {csv:...} variable text tokens or numbered text/barcodes across each cell")}
+              hint={t("Texts and barcodes count on from copy to copy: serial numbers, CSV rows, or the last number in the text")}
             />
             {autoInc && (
               <div style={{ width: 72 }}>

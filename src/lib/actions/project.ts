@@ -16,7 +16,7 @@ import { textsDrawn } from "./text";
 import { isLightBurnFile, openLightBurn } from "./lightburn";
 import { addRecent, dropRecent } from "../recent";
 import { designName } from "../projectName";
-import { defaultSavePath, getLastDir, rememberDir } from "../lastDir";
+import { dirOf, getLastDir, joinDir, rememberDir } from "../lastDir";
 
 // ---------------------------------------------------------------- project
 
@@ -50,7 +50,7 @@ export async function saveProject(as = false): Promise<boolean> {
   if (!path || as) {
     path = await save({
       filters: [{ name: "PiLight Project", extensions: ["pilight"] }],
-      defaultPath: defaultSavePath(`${designName(getState()) ?? "Untitled"}.pilight`, getState().projectPath),
+      defaultPath: joinDir(dirOf(path) ?? getLastDir(), `${designName(getState()) ?? "Untitled"}.pilight`),
     });
     if (!path) return false;
   }

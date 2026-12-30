@@ -283,7 +283,7 @@ export function NodeOptimizeCompare({
         </div>
         <div className="node-opt-actions">
           {mode === "overlay" && before?.dotsD && (
-            <label className="node-opt-check" title={t("Show original nodes in overlay")}>
+            <label className="node-opt-check">
               <input type="checkbox" checked={showBeforeNodes} onChange={(e) => setShowBeforeNodes(e.target.checked)} />
               <span>{t("Original nodes")}</span>
             </label>

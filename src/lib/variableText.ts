@@ -5,6 +5,7 @@
 //   {date}       today, YYYY-MM-DD        → 2026-11-29
 //   {date:DD/MM/YY}  custom (YYYY YY MM DD) → 29/11/26
 //   {time}       HH:MM                    → 14:05
+//   {n+3:4}      3 further on, as an array numbers its copies (also {csv+3:Name})
 //   {csv:Name}   the column "Name" of the current CSV row (or {csv:2}, 1-based)
 //
 // Unknown tokens are left as typed so mistakes are visible on the canvas.
@@ -29,9 +30,17 @@ export interface VarText {
 
 export const defaultVars = (): VarText => ({ serial: 1, step: 1, row: 0, csv: null, autoAdvance: true });
 
-const TOKEN = /\{(n|date|time|csv)(?::([^}]*))?\}/g;
+const TOKEN = /\{(n|date|time|csv)([+-]\d{1,9})?(?::([^}]*))?\}/g;
 
 export const hasTokens = (s: string) => new RegExp(TOKEN.source).test(s);
+
+/** The same text `by` further on: its serial numbers and CSV rows. */
+export const countOn = (s: string, by: number) =>
+  s.replace(TOKEN, (whole, kind: string, off: string | undefined, arg: string | undefined) => {
+    if (kind !== "n" && kind !== "csv") return whole;
+    const n = Number(off ?? 0) + by;
+    return `{${kind}${n ? (n > 0 ? `+${n}` : n) : ""}${arg === undefined ? "" : `:${arg}`}}`;
+  });
 
 const pad2 = (v: number) => String(v).padStart(2, "0");
 
@@ -53,11 +62,12 @@ export function csvValue(csv: CsvData | null, row: number, key: string): string 
 }
 
 export function expand(content: string, v: VarText, now: Date = new Date()): string {
-  return content.replace(TOKEN, (whole, kind: string, arg: string | undefined) => {
+  return content.replace(TOKEN, (whole, kind: string, off: string | undefined, arg: string | undefined) => {
+    const by = Number(off ?? 0);
     switch (kind) {
       case "n": {
         const w = arg ? parseInt(arg, 10) : 0;
-        const n = Math.trunc(v.serial);
+        const n = Math.trunc(v.serial) + by;
         const s = String(Math.abs(n)).padStart(isFinite(w) ? w : 0, "0");
         return n < 0 ? `-${s}` : s;
       }
@@ -66,7 +76,7 @@ export function expand(content: string, v: VarText, now: Date = new Date()): str
       case "time":
         return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
       case "csv":
-        return (arg && csvValue(v.csv, v.row, arg)) ?? whole;
+        return (arg && csvValue(v.csv, v.row + by, arg)) ?? whole;
     }
     return whole;
   });

@@ -169,7 +169,6 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
       { text: t("Paste"), accelerator: "CmdOrCtrl+V", action: () => paste(pasteAt), ...ic("edit.paste") },
       { text: t("Paste in Place"), action: run("edit.pasteInPlace"), ...key("edit.pasteInPlace"), ...ic("edit.paste") },
       { text: t("Duplicate"), action: run("edit.duplicate"), ...key("edit.duplicate"), ...ic("edit.duplicate") },
-      { text: t("Invert Selection"), action: run("tools.invertSelection"), ...key("tools.invertSelection"), ...ic("edit.selectAll") },
       { text: t("Delete"), action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,
     );

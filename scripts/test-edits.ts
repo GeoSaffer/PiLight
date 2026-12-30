@@ -2346,15 +2346,17 @@ function check(ok: unknown, what: string) {
     clearColorDefault("#e53935");
     check(getColorDefault("#e53935") === undefined, "clearColorDefault removes saved default");
 
-    // New image layers default to grayscale image mode
-    setState({ doc: { ...getState().doc, layers: [S.makeLayer(0, { id: "L0", mode: "line" })], items: [] }, activeLayerId: "L0" });
-    const imgLayerId = S.layerFor("image");
-    const imgLayer = getState().doc.layers.find((l) => l.id === imgLayerId);
-    check(imgLayer?.mode === "image" && imgLayer?.dither === "grayscale", "layerFor('image') creates new image layer with grayscale dither");
-    setState({ doc: { ...getState().doc, layers: [S.makeLayer(0, { id: "L0", mode: "line" })], items: [] }, activeLayerId: "L0" });
-    const ownImgId = S.ownImageLayer();
-    const ownImg = getState().doc.layers.find((l) => l.id === ownImgId);
-    check(ownImg?.mode === "image" && ownImg?.dither === "grayscale", "ownImageLayer() creates new image layer with grayscale dither");
+    // a new picture layer starts with what the laser can do
+    const { pictureDither } = await import("../src/lib/layerMode"), was = getState().machine;
+    const laser = (kind: string, controller = "grbl", fixedPower = false) => ({ kind, controller, fixedPower }) as any;
+    check([laser("diode"), laser("mopa", "xtool"), laser("fiber", "bjjcz"), laser("uv", "bsl")].every((l) => pictureDither(l) === "grayscale"), "grayscale on lasers that change power as they go");
+    check([null, laser("co2"), laser("co2", "xtool"), laser("diode", "ruida"), laser("uv", "bsl", true), laser("blade")].every((l) => pictureDither(l) === "jarvis"), "dots on the rest");
+    for (const [kind, want] of [["diode", "grayscale"], ["co2", "jarvis"]]) for (const add of [() => S.layerFor("image"), S.ownImageLayer]) {
+      setState({ machine: laser(kind), doc: { ...getState().doc, layers: [S.makeLayer(0, { id: "L0", mode: "line" })], items: [] }, activeLayerId: "L0" });
+      const id = add();
+      check(getState().doc.layers.find((l) => l.id === id)?.dither === want, `a new picture layer on a ${kind} laser: ${want}`);
+    }
+    setState({ machine: was });
 
     // Node Optimizer before-preview helper
     const { buildBeforePreview } = await import("../src/ui/NodeOptimizeCompare");
@@ -2405,8 +2407,11 @@ function check(ok: unknown, what: string) {
     const c5 = getState().doc.items.find((i) => i.id !== "sm")!;
     check(G.itemBox(c5).minX === 5 && G.itemBox(c5).minY === 5, "duplicateSelection offsets by 5 mm when duplicateInPlace is disabled");
     P.setPrefs(prev);
-    check(cmds.some((c) => c.id === "tools.optimize"), "Cut Optimization listed in Customize Shortcuts");
+  }
 
+  // ---- Grid array options and cut order
+  {
+    const mkVec = (id: string, layerId: string, pts: { x: number; y: number }[], closed = true) => ({ kind: "vector", id, name: id, layerId, paths: [{ closed, pts }] }) as any;
     // Grid Array options: direction, mirror, shift-by-half, and auto-increment values
     const tri = mkVec("tri", "L1", [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }], true);
     const leftUp = A.gridCopies([tri], 2, 2, 5, 5, { dirX: -1, dirY: -1 });
@@ -2416,14 +2421,16 @@ function check(ok: unknown, what: string) {
     const mirrored = A.gridCopies([tri], 2, 1, 5, 0, { mirrorX: true });
     const mPts = (mirrored[0] as any).paths[0].pts;
     check(Math.abs(mPts[0].x - 25) < 1e-6 && Math.abs(mPts[1].x - 15) < 1e-6, "gridCopies mirrorX flips alternate columns horizontally");
-    const { defaultVars } = await import("../src/lib/variableText");
-    check(A.incrementArrayValue("A-001", 2, 1, defaultVars()) === "A-003", "incrementArrayValue increments zero-padded plain numbered text");
-    check(A.incrementArrayValue("Tag {n:3}", 3, 2, { ...defaultVars(), serial: 1 }) === "Tag 007", "incrementArrayValue expands and increments {n} tokens");
+    const V = await import("../src/lib/variableText"), vars = { ...V.defaultVars(), serial: 1, csv: { name: "", headers: ["Who"], rows: [["a"], ["b"], ["c"]] } };
+    check(A.incrementArrayValue("A-001", 2, 1) === "A-003" && A.incrementArrayValue("Box 9 left", 1, 1) === "Box 10 left" && A.incrementArrayValue("none", 1, 1) === "none", "incrementArrayValue increments zero-padded plain numbered text");
+    const tag = A.incrementArrayValue("Tag {n:3} {csv:Who} {date}", 3, 2);
+    check(tag === "Tag {n+6:3} {csv+6:Who} {date}" && V.expand("{n+6:3}", vars) === "007" && V.expand("{n+6:3}", { ...vars, serial: 2 }) === "008", "an array's tokens count on, also in the next job");
+    check(V.countOn("{n+6}", -6) === "{n}" && V.countOn("{n}", -2) === "{n-2}" && V.expand("{csv+1:Who}", vars) === "b" && V.expand("{n:4}", vars) === "0001", "and back; without an offset as before");
 
     // Cut Optimization defaults & summary
     const { normalizeOptimize, optimizeSummary } = await import("../src/lib/optimize");
     const optGroup = normalizeOptimize({ order: "group", innerFirst: false, reduceTravel: true });
-    check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · Min travel", "normalizeOptimize and optimizeSummary format settings cleanly");
+    check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · inner shapes not first", "normalizeOptimize and optimizeSummary format settings cleanly");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);

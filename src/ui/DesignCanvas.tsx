@@ -280,7 +280,7 @@ export function DesignCanvas() {
     return Math.max(0.01, Math.min((g.w - PAD * 2) / g.allW, (g.h - PAD * 2) / g.allH));
   };
   // out until the work area is a tenth of the size that fits the panel (the user, 2026-12-25; half before)
-  const clampScale = (s: number) => Math.max(Math.min(0.005, fitScale() * 0.05, allScale() * 0.5), Math.min(2000, s));
+  const clampScale = (s: number) => Math.max(Math.min(fitScale() * 0.1, allScale()), Math.min(2000, s));
   // Only the zoom is limited. Panning is free, as shapes are often kept or imported well outside the work area (issue
   // 34; the user, 2026-12-19); Fit brings the work area back.
   const clampView = (v: { scale: number; ox: number; oy: number }) => ({ ...v, scale: clampScale(v.scale) });
@@ -1824,13 +1824,14 @@ export function DesignCanvas() {
       drag.current = { kind: "rotate", center, a0: Math.atan2(p.y - center.y, p.x - center.x), before: doc, ids: sel, deg: 0 };
       return;
     }
-    if (h === 9) {
+    if (h === 9 && !e.shiftKey && !(isMac ? e.metaKey : e.ctrlKey)) {
       const its = doc.items.filter((i) => picked.has(i.id));
-      const b = unionBox(its)!;
-      drag.current = { kind: "move", start: p, before: doc, ids: sel, box: b, dx: 0, dy: 0, moved: false };
+      // a plain click still picks what lies under the handle
+      const under = pickAt(p), pick = under && !picked.has(under.id) ? withGroups([under.id], doc.items, levelOf(doc.items, [under.id], pathTo(doc.items, inGroup))) : undefined;
+      drag.current = { kind: "move", start: p, before: doc, ids: sel, box: unionBox(its), dx: 0, dy: 0, moved: false, pick };
       return;
     }
-    if (h >= 0) {
+    if (h >= 0 && h < 9) {
       const its = doc.items.filter((i) => picked.has(i.id));
       const b = unionBox(its)!;
       drag.current = { kind: "scale", handle: h, start: p, before: doc, box: b, ids: sel, anchor: anchorOf(its) ?? DEFAULT_ANCHOR };
@@ -1844,9 +1845,9 @@ export function DesignCanvas() {
       force((n) => n + 1);
       return;
     }
-    const addSel = e.shiftKey || e.ctrlKey || e.metaKey;
-    const toggleSel = e.ctrlKey || e.metaKey;
-    const line = addSel ? null : guideAt(p); // (Shift/Ctrl modifies selection: a box can start anywhere)
+    // Shift or ⌘ / Ctrl adds to the selection, or takes out (a Mac's Ctrl-click is a right-click)
+    const addSel = e.shiftKey || (isMac ? e.metaKey : e.ctrlKey);
+    const line = addSel ? null : guideAt(p); // (then a box can start anywhere)
     if (line) {
       drag.current = { kind: "guide", ...line, at: line.i == null ? null : guidesOf(doc)[line.i].at, sx: e.clientX, sy: e.clientY, moved: false };
       return;
@@ -1863,7 +1864,7 @@ export function DesignCanvas() {
       const path = pathTo(doc.items, inGroup);
       const level = levelOf(doc.items, addSel ? [...sel, hit.id] : [hit.id], path);
       const unit = withGroups([hit.id], doc.items, level);
-      if (addSel) ids = toggleSel && sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...new Set([...withGroups(sel, doc.items, level), ...unit])];
+      if (addSel) ids = sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...new Set([...withGroups(sel, doc.items, level), ...unit])];
       else if (!sel.includes(hit.id)) ids = unit;
       selectItems(ids, { inGroup: level, activeLayerId: hit.layerId });
       if (packed) return;
@@ -1872,17 +1873,10 @@ export function DesignCanvas() {
       const box = unionBox(doc.items.filter((it) => ids.includes(it.id)));
       drag.current = { kind: "move", start: p, before: doc, ids, box, dx: 0, dy: 0, moved: false, pick };
     } else {
-      // Only drag from empty space inside the selection box when at least one selected item actually has visible fill
-      const hasVisibleFill = showFillColor && effFillOp > 0 && sel.some((id) => {
-        const it = doc.items.find((i) => i.id === id);
-        if (!it) return false;
-        if (it.kind === "image") return true;
-        const l = layers.get(it.layerId);
-        return (l?.mode === "fill" || l?.mode === "image") && hasClosed(it.paths);
-      });
-      const sb = hasVisibleFill && !addSel && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
+      // nothing near: inside the current selection's box still drags the selection; a plain click there selects nothing
+      const sb = sel.length && !addSel && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
       if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
-        drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false };
+        drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false, pick: [] };
         return;
       }
       drag.current = { kind: "marquee", start: p, cur: p, add: addSel, beforeSel: sel };
