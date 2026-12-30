@@ -336,7 +336,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.tangent", &tr("Tangent Circles"), None)?)
         .separator()
         .item(&item(app, "tools.trace", &tr("Trace Image Simple"), Some("Alt+T"))?)
-        .item(&item(app, "tools.mask", &tr("Mask Image to Shape"), None)?)
+        .item(&item(app, "tools.mask", &tr("Mask Image"), None)?)
         .separator()
         .item(&item(app, "tools.boxMaker", &tr("Box Maker (finger joints)…"), Some("CmdOrCtrl+Shift+B"))?)
         .item(&item(app, "tools.barcode", &tr("QR Code / Barcode…"), None)?)

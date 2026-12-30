@@ -856,18 +856,16 @@ The picture stays; the outlines are added on top of it.
 
 ### Masking a picture to a shape
 
-To engrave a picture only inside a shape (a photo in a heart, for example), put a closed shape on the picture, right-click the
-picture and choose {{tools.mask}} **Mask Image to Shape**. It's also on the Shape Tools toolbar and in the **Tools** menu. With several
-shapes on the picture, the top one is used; to use others, select them together with the picture first. The crop follows the shape:
-move, resize, turn or node-edit the shape, or move the picture under it, and you see the result at once. While you drag, the rest of
-the picture shows faintly.
+To cut a picture to a shape (a photo in a heart, for example), put a closed shape on the picture where you want it, right-click the
+picture and choose {{tools.mask}} **Mask Image**. It's also on the Shape Tools toolbar and in the **Tools** menu. What's left is a
+picture that fits in the shape. With several shapes on the picture, the top one is used; to use others, select them together with the
+picture first.
 
-- **Keep the shape** to cut the piece out round the photo. Move the picture and the shape together by selecting both.
-- **Apply Mask** (right-click, or {{tools.mask}} again) crops the picture for good: the part outside the shape is cut off and
-  the shape goes away. Only **Undo** brings the rest back.
-- **Delete the shape** instead to keep the crop without cutting anything off. The crop then moves with the picture.
-- **Remove Mask** (right-click the picture or the shape) brings the whole picture back. Once the
-  mask is applied, only the corners round the shape are left to bring back.
+- **The shape stays** in the design, to cut the piece out round the photo for example. Delete it if you don't need it, or select
+  both to move them together.
+- **Remove Mask** (right-click the picture) brings the whole picture back, also after you save and open the project again. To
+  change the crop, remove the mask, move the shape or the picture, and choose **Mask Image** again.
+- **Apply Mask** shows up only for pictures masked with PiLight 1.4, whose crop still follows the shape. It cuts them down too.
 
 ## Art Library
 
@@ -966,7 +964,7 @@ On an object (right-clicking something that isn't selected selects it first):
   and **Nest Parts…**.
 - **Move to Layer**.
 - Depending on what's selected: **Edit Nodes**, **Edit Path**, **Remove Path**, **Edit Barcode…**, **Put Text on Path**,
-  **Mask Image to Shape**, **Remove Mask** and **Apply Mask**.
+  **Mask Image**, **Remove Mask** and **Apply Mask**.
 - **Trace**: **Simple**, **Centerlines** and **Exact**.
 - **Shape Tools**: **Weld / Union**, **Subtract**, **Intersect**, **Exclude**, **Combine**, **Break Apart**,
   **Auto-join** and **Delete Duplicates**.

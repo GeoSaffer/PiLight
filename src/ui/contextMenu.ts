@@ -230,7 +230,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     // on a picture alone too, gray until a shape lies on it; Remove Mask right below, from the shape as well as the
     // picture (the user, 2026-12-29)
     const canMask = !cropped.length && !!maskPair(sel);
-    if (canMask || cropped.length || one?.kind === "image") items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask"), enabled: canMask });
+    if (canMask || cropped.length || one?.kind === "image") items.push({ text: t("Mask Image"), action: () => void maskImage(), ...ic("tools.mask"), enabled: canMask });
     const masked = cropped.length ? cropped : images.filter((i) => i.kind === "image" && i.mask?.length).map((i) => i.id);
     if (masked.length) items.push({ text: t("Remove Mask"), action: () => removeMask(masked) });
     if (toApply().length) items.push({ text: t("Apply Mask"), action: () => void keepCrop() });

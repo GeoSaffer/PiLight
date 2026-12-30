@@ -301,6 +301,9 @@ export interface ImageItem {
   mask?: Path[];
   /** the shapes in the design the mask follows (lib/mask.ts); none: it goes with the picture */
   maskBy?: string[];
+  /** what Apply Mask cut this one out of, for Remove Mask: the whole picture, which part of it this is (0..1 of its width
+   *  and height, so it holds however this one is moved, turned or sized), and what a plugin made the whole one from */
+  whole?: { imageId: string; x: number; y: number; w: number; h: number; made?: import("./plugins/made").Changed };
   /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
   /** how far it leans before it's turned: mm along its width for each mm down its height (none: a rectangle) */

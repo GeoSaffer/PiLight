@@ -2124,9 +2124,10 @@ function check(ok: unknown, what: string) {
     const im = (id = "pic") => getState().doc.items.find((i) => i.id === id) as any;
     const at = (id = "pic") => im(id).mask?.[0].pts[0].x;
     const move = (set: string[], dx: number) => S.commit({ ...getState().doc, items: getState().doc.items.map((i) => (set.includes(i.id) ? G.translate(i, dx, 0) : i)) });
-    const start = () => { reset([pic, sq("a", 10)], ["pic", "a"]); C.maskImage(); };
+    // as PiLight 1.4 masked it
+    const start = () => { reset([{ ...pic, mask: K.closedOf(sq("a", 10).paths), maskBy: ["a"] }, sq("a", 10)], ["a"]); };
     start();
-    check(im().maskBy?.join() === "a" && at() === 10 && getState().selection.join() === "a", "masked, and its shape is selected");
+    check(im().maskBy?.join() === "a" && at() === 10 && getState().selection.join() === "a", "a design from 1.4");
     move(["a"], 7);
     check(at() === 17, "the crop follows the shape");
     S.undo();
@@ -2148,7 +2149,7 @@ function check(ok: unknown, what: string) {
     start();
     S.setState({ selection: ["a"] });
     C.keepCrop();
-    check(ids().join() === "pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Apply Mask");
+    check(ids().sort().join() === "a,pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Apply Mask keeps the shape");
     move(["pic"], 5);
     check(at() === 15, "a kept crop goes with the picture");
     start();
@@ -2162,9 +2163,10 @@ function check(ok: unknown, what: string) {
     const big: any = { ...sq("big", 0), paths: [{ closed: true, pts: [{ x: -5, y: -5 }, { x: 105, y: -5 }, { x: 105, y: 85 }, { x: -5, y: 85 }] }] };
     check(on(sq("a", 10), sq("b", 20)) === "b" && on(sq("a", 10), big) === "a" && on(sq("a", 300)) === "" && on(big) === "" && on() === "", "a picture alone: the shape on it");
     check(on({ ...sq("a", 10), paths: [{ ...sq("a", 10).paths[0], closed: false }] }) === "", "an open line can't crop");
-    on(sq("a", 10)); C.maskImage();
-    check(im().maskBy?.join() === "a" && getState().selection.join() === "a", "masked from the picture alone");
-    S.setState({ selection: ["pic"] }); C.keepCrop();
+    on(sq("a", 10)); await C.maskImage();
+    check(!im().maskBy && at() === 10 && getState().selection.join() === "pic" && ids().sort().join() === "a,pic", "masked from the picture alone; the shape stays");
+    move(["a"], 7);
+    check(at() === 10, "and moving the shape leaves the picture alone");
     check(C.maskPair() === null, "a cropped picture isn't cropped again by itself");
     // applied, the picture is cut down to whole pixels round its crop, and what's left doesn't move
     const near = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
@@ -2173,6 +2175,24 @@ function check(ok: unknown, what: string) {
     check([part.x, part.y, part.w, part.h].join() === "20,40,51,40" && part.place.x === 10 && part.place.y === 20 && Math.abs(part.place.w - 25.5) < 1e-9 && Math.abs(part.place.h - 20) < 1e-9, "Apply Mask: the part it needs");
     check(K.neededPart({ ...pic, mask: box(10, 20, 10.3, 20.3) }, 100, 80)!.w === 1, "at least a pixel");
     check(K.neededPart({ ...pic, mask: box(-5, -5, 105, 85) }, 200, 160) === null && K.neededPart({ ...pic, mask: box(200, 0, 210, 10) }, 200, 160) === null && K.neededPart(pic, 200, 160) === null, "all of it, none of it, no crop");
+    // Remove Mask after Apply Mask: the whole picture is back where it would be now, also turned, mirrored, moved, sized and cropped twice
+    {
+      const near4 = (p: any, q: any) => G.imageCorners(p).every((c: any, i: number) => near(c, G.imageCorners(q)[i]));
+      const cut = (it: any, m: any, id: string, W: number, H: number) => { const { mask: _m, made: _d, ...r } = it, p = K.neededPart({ ...it, mask: m }, W, H)!; return { it: { ...r, mask: m, imageId: id, ...p.place, whole: K.wholeOf(it, p, W, H) }, p }; };
+      const plugin: any = { plugin: "p", command: "c", values: {}, from: "old" };
+      for (const more of [{}, { rotation: 30, skew: 0.2 }, { flipX: true, rotation: -100 }, { flipY: true, flipX: true, skew: -0.1 }] as any[]) {
+        const it: any = { ...pic, ...more, made: plugin }, W = 200, H = 160;
+        const one = cut(it, box(20, 20, 60, 50), "cut1", W, H), two = cut(one.it, box(30, 25, 45, 40), "cut2", one.p.w, one.p.h);
+        for (const c of [one.it, two.it]) {
+          const back = K.unmasked(c, () => true), moved = K.unmasked(G.translate(c, 7, -3) as any, () => true);
+          check(back.imageId === it.imageId && !back.mask && !back.whole && back.made === plugin && near4(back, it) && near4(moved, G.translate(it, 7, -3)), "Remove Mask brings the whole picture back " + JSON.stringify(more));
+        }
+        const big = { ...one.it, w: one.it.w * 2, h: one.it.h * 2 }, all = K.unmasked(big, () => true);
+        check(Math.abs(all.w - it.w * 2) < 1e-9 && Math.abs(all.h - it.h * 2) < 1e-9, "at the size it has now");
+      }
+      const c = cut(pic, box(20, 20, 60, 50), "cut1", 200, 160).it, lost = K.unmasked(c, () => false);
+      check(lost.imageId === "cut1" && !lost.mask && near4(lost, c), "the whole one's file is gone: only the crop goes");
+    }
     check(K.neededPart({ ...pic, mask: box(-5, 10, 50, 85) }, 200, 160)!.w === 100, "a crop past the picture's edge");
     for (const how of [{ rotation: 30 }, { flipX: true }, { flipY: true, rotation: -75 }, { skew: 0.4, rotation: 20, flipX: true }]) {
       const turned = { ...pic, ...how, mask: box(40, 30, 60, 50) }, r = K.neededPart(turned, 200, 160)!;

@@ -1,5 +1,5 @@
 // A picture cropped to shapes that stay in the design: the crop follows them, whatever is done to them, until the user
-// keeps it and the shapes go (PiLight#229). Pure, so it's tested without the app (scripts/test-edits.ts).
+// applies it (PiLight#229). Only designs from PiLight 1.4 have those: Mask Image cuts the picture itself now. Pure, so it's tested without the app (scripts/test-edits.ts).
 import { imageCorners } from "./geom";
 import type { ImageItem, Item, Path, VectorItem } from "./types";
 
@@ -94,4 +94,22 @@ export function neededPart(it: ImageItem, wide: number, high: number): { x: numb
   // it's turned, mirrored and leaned round its own middle, so only that has to be right
   const m = (x0 + w / 2) / wide, n = (y0 + h / 2) / high, W = (it.w * w) / wide, H = (it.h * h) / high;
   return { x: x0, y: y0, w, h, place: { x: a.x + m * ux + n * vx - W / 2, y: a.y + m * uy + n * vy - H / 2, w: W, h: H } };
+}
+
+/** What a picture cut down to `part` (of its `wide` × `high` pixels) came from. Cut again, it's still the first one. */
+export function wholeOf(it: ImageItem, part: { x: number; y: number; w: number; h: number }, wide: number, high: number): NonNullable<ImageItem["whole"]> {
+  const o = it.whole ?? { imageId: it.imageId, x: 0, y: 0, w: 1, h: 1, ...(it.made ? { made: it.made } : {}) };
+  return { ...o, x: o.x + (o.w * part.x) / wide, y: o.y + (o.h * part.y) / high, w: (o.w * part.w) / wide, h: (o.h * part.h) / high };
+}
+
+/** The picture without its crop: the whole one again if it was cut down (and `has` its file), with what it shows now
+ *  staying exactly where it is. */
+export function unmasked(it: ImageItem, has: (imageId: string) => boolean): ImageItem {
+  const { mask: _m, maskBy: _b, whole, ...rest } = it;
+  if (!whole || !(whole.w > 0 && whole.h > 0) || !has(whole.imageId)) return whole ? { ...rest, whole } : rest;
+  const { made: _, ...own } = rest, [a, b, , d] = imageCorners(it), w = it.w / whole.w, h = it.h / whole.h;
+  // the whole one's middle, counted in this one's widths and heights from its corner
+  const m = (0.5 - whole.x) / whole.w, n = (0.5 - whole.y) / whole.h;
+  const cx = a.x + m * (b.x - a.x) + n * (d.x - a.x), cy = a.y + m * (b.y - a.y) + n * (d.y - a.y);
+  return { ...own, imageId: whole.imageId, x: cx - w / 2, y: cy - h / 2, w, h, ...(whole.made ? { made: whole.made } : {}) };
 }

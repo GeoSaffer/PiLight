@@ -33,8 +33,13 @@ export function changedOf(it: { made?: unknown } | undefined | null): Changed | 
   const m = it?.made as Changed | undefined;
   return proper(m) && text(m.from) ? m : null;
 }
-/** The pictures an object needs: the one it shows, and the one a plugin made that from */
-export const picturesOf = (it: { kind: string; imageId?: string; made?: unknown }): string[] => (it.kind === "image" ? [it.imageId!, ...(changedOf(it) ? [changedOf(it)!.from] : [])] : []);
+type Shows = { kind?: string; imageId?: string; made?: unknown; whole?: { imageId?: unknown; made?: unknown } };
+/** The pictures an object needs: the one it shows, the one a plugin made that from, and the same for the whole one it was cropped from */
+export const picturesOf = (it: Shows): string[] => {
+  if (it.kind !== "image") return [];
+  const from = changedOf(it)?.from, w = it.whole, ids = [it.imageId!, ...(from ? [from] : [])];
+  return w && text(w.imageId) ? [...ids, w.imageId as string, ...(changedOf(w) ? [changedOf(w)!.from] : [])] : ids;
+};
 
 export const frameOf = (b: MadeBox): Made["frame"] => [{ x: b.x, y: b.y }, { x: b.x + b.width, y: b.y }, { x: b.x, y: b.y + b.height }];
 /** The record after the object was moved, turned or scaled by `f` */

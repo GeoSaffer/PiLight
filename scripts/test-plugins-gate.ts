@@ -497,6 +497,7 @@ export default async function (check: Check) {
       S.undo();
       check(at().imageId === "old" && !at().made, "in one step for Undo");
       S.redo();
+      check(picturesOf({ kind: "image", imageId: "cut", whole: { imageId: "all", made: { plugin: "p", command: "c", values: {}, from: "first" } } }).join() === "cut,all,first", "and the whole one it was cropped from");
       check(picturesOf(at()).join() === "new,old" && picturesOf({ kind: "vector" }).length === 0 && picturesOf({ kind: "image", imageId: "a", made: { from: 5 } }).join() === "a", "a project takes both pictures along");
       from = [];
       const again = (await go(mine, "design.picture", ["pic", { original: true }])) as any;

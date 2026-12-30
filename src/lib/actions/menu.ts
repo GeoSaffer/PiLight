@@ -143,7 +143,7 @@ export function handleMenu(id: string) {
     "tools.boxMaker": () => setState({ boxMakerOpen: true }),
     "tools.barcode": () => setState({ barcodeOpen: true }),
     "tools.join": () => cleanUp("join"),
-    "tools.mask": () => (toApply().length ? void keepCrop() : maskImage()),
+    "tools.mask": () => (toApply().length ? void keepCrop() : void maskImage()),
     "tools.artLibrary": () => setState({ artLibraryOpen: true }),
     "arrange.breakApart": breakApart,
     "arrange.breakSegments": breakIntoSegments,
