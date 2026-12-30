@@ -7,9 +7,11 @@ import { PERMISSIONS, platform, readPlatforms, type Permission, type Platform } 
 
 /** What a listed plugin is for, in the order the Plugins window shows them. PiLight's list says which, not the plugin, so one can be
  *  moved without a new version of it. */
-export const CATEGORIES = ["pictures", "projects", "shapes", "lasers"] as const;
+export const CATEGORIES = ["images", "projects", "patterns", "drawing", "text", "devices"] as const;
 export type Category = (typeof CATEGORIES)[number];
-export const categoryName = (c: Category): string => ({ pictures: t("Pictures||plugins"), projects: t("Projects||plugins"), shapes: t("Shapes||plugins"), lasers: t("Lasers||plugins") })[c];
+export const categoryName = (c: Category): string => ({
+  images: t("Images||plugins"), projects: t("Projects||plugins"), patterns: t("Patterns||plugins"), drawing: t("Drawing Tools||plugins"), text: t("Text and Codes||plugins"), devices: t("Lasers and Devices||plugins"),
+})[c];
 /** The categories with something in them, and how many; none when there's nothing to choose between. */
 export function categoriesOf(plugins: Pick<Listed, "category">[]): { id: Category; count: number }[] {
   const some = CATEGORIES.map((id) => ({ id, count: plugins.filter((p) => p.category === id).length })).filter((c) => c.count);

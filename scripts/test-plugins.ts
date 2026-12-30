@@ -104,8 +104,8 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     check(updateFor(l, "a.b", "1.1.9")?.version === "1.2.0" && !updateFor(l, "a.b", "1.2.0") && !updateFor(l, "a.b", "1.10.0") && !updateFor(null, "a.b", "1.0.0"), "an update is a newer one");
     const kinds = (...c: unknown[]) => readList({ plugins: c.map((category, i) => ({ id: `a.b${i}`, version: "1.0.0", category })) }).plugins;
     check(kinds("projects", "games", undefined, "toString").map((p) => p.category).join() === "projects,,,", "only categories it knows");
-    check(categoriesOf(kinds("shapes", "pictures", "shapes")).map((c) => `${c.id} ${c.count}`).join() === "pictures 1,shapes 2", "categories in their own order, without empty ones");
-    check(categoriesOf(kinds("shapes", undefined)).length === 0 && categoriesOf(kinds()).length === 0, "nothing to choose between: none shown");
+    check(categoriesOf(kinds("drawing", "images", "drawing")).map((c) => `${c.id} ${c.count}`).join() === "images 1,drawing 2", "categories in their own order, without empty ones");
+    check(categoriesOf(kinds("drawing", undefined)).length === 0 && categoriesOf(kinds()).length === 0, "nothing to choose between: none shown");
     check(readList(null).plugins.length === 0 && readList("x").blocked.length === 0, "a broken list is an empty one");
   }
   // ---- its window
