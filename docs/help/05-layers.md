@@ -634,8 +634,8 @@ looks best on your material. Then you copy that square's settings into a layer a
    it leaves the test as a card you can keep. In **Outline Settings…**, set the **Margin** and the line's own **Speed**,
    **Power** and **Passes**. Use settings you know go through this material.
 9. Choose where it goes under **Place it**: **Middle of the work area**, or **At position**, then set **X** and **Y**
-   for the test's lower-left corner (labels and outline included). Like the rulers, they count from the lower-left corner of the
-   work area, Y going up. The dialog warns you if the test would run off the work area.
+   for the test's lower-left corner (labels and outline included). They count from the same corner of the work area as the
+   rulers. The dialog warns you if the test would run off the work area.
 10. Click **Frame** to see where it will burn, then **Start**.
 
 Each laser remembers its own Test, Label and Outline settings for the next test.

@@ -9,8 +9,9 @@ on this page follows that choice.
 ## The design area
 
 The big area in the middle is your laser's work area: the space the laser head (or a galvo laser's beam) can reach.
-Coordinates are shown the way the laser counts them: 0, 0 is the lower-left corner and Y goes up. The readout at the
-bottom of the design area shows where the pointer is.
+Coordinates are shown the way the laser counts them: 0, 0 is the lower-left corner and Y goes up, or for a laser
+with its zero at the rear, that corner, and Y goes down the screen
+([Work area](03-lasers.md#work-area)). The readout at the bottom of the design area shows where the pointer is.
 
 <!-- screenshot: the PiLight window with the tool rail on the left, the toolbars along the top and a small design on the work area -->
 
@@ -230,8 +231,8 @@ The **Position & Size** toolbar shows where the selection is and how big it is, 
 - The **anchor** (the 3 × 3 grid of squares): picks which point of the selection X and Y refer to, and which point
   stays put when you resize or rotate. The middle square is the center; the corners and sides are the box's corners
   and sides. Each object remembers its own anchor; when the selected objects have different anchors, no square is
-  lit. New objects always start at the bottom-left corner, so X 0 and Y 0 put an object in the lower-left corner of
-  the work area.
+  lit. New objects start with their corner nearest 0, 0 (the bottom left one, or a top one when positions are
+  counted from the rear), so X 0 and Y 0 put an object right in that corner of the work area.
 - **Rotate**: type an angle in degrees and press **Enter** to turn the selection about its anchor point. A positive
   angle turns counterclockwise, a negative one clockwise.
 

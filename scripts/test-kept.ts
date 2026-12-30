@@ -245,6 +245,11 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
     const seen = (more: any) => { setState({ machine: base("z", { bedW: 700, bedH: 500, motion: "gantry", ...more }) } as any); return [C.upX(100), C.upY(120), C.bedUpX(100), C.bedUpY(120)].join(); };
     check(["frontLeft", "rearLeft", "rearRight", "center"].every((origin) => seen({ origin }) === "100,380,100,380"), "off, every laser counts from the front left");
     check(seen({ origin: "rearLeft", ownZero: true }) === "100,120,100,120" && seen({ origin: "rearRight", ownZero: true }) === "600,120,600,120", "on, from the rear corner it's zeroed in");
+    const add = (more: any) => C.countsFromZero(base("n", { motion: "gantry", ...more }) as any) as any;
+    check(["frontLeft", "rearLeft", "rearRight"].every((origin) => add({ origin }).ownZero === true) && !add({ motion: "galvo", origin: "center" }).ownZero, "a laser just added counts from its own zero, a galvo has none");
+    const K = await import("../src/lib/keptLaser"), old = base("o", { motion: "gantry", origin: "rearLeft" }) as any;
+    check(!K.giveBack(add({ origin: "rearLeft" }), old).ownZero && K.giveBack(add({ origin: "rearLeft" }), { ...old, ownZero: true }).ownZero === true, "one that comes back counts the way it did");
+    check([["frontLeft", true], ["rearLeft", false], ["rearLeft", true], ["rearRight", true]].map(([origin, ownZero]) => C.newAnchor({ origin, ownZero } as any).join()).join(" ") === "0,1 0,1 0,0 1,0", "a new object is held by its corner nearest the zero");
     check(C.upX(C.upX(33)) === 33 && C.upY(C.upY(44)) === 44, "what's typed lands where it's shown");
     check(["frontLeft", "center"].every((origin) => seen({ origin, ownZero: true }) === "100,380,100,380"), "a zero at the front or in the middle changes nothing");
     check(seen({ origin: "rearRight", ownZero: true, rotary: { enabled: true, objectDiameter: 50, frontToBack: false } }).startsWith("100,"), "nor on a rotary");

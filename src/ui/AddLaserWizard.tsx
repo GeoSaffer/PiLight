@@ -9,6 +9,7 @@ import { ask, open as openFile } from "@tauri-apps/plugin-dialog";
 import type { Installed } from "../lib/pidev/installed";
 import { api, type NetLaser, type UsbLaser, type XtoolIdentified } from "../lib/api";
 import { getState, setState, toast, useStore, type ConnKind } from "../lib/store";
+import { countsFromZero } from "../lib/coords";
 import { catalog, forgetRemoved, newLaserId, removedLaserLike, saveMachine } from "../lib/machineSettings";
 import { giveBack, whatComesBack } from "../lib/keptLaser";
 import { LASER_CATALOG, catalogWith, devicePort, fromCatalog, powerUnknown, catalogOn, grblCatalog, guessMaker, variantsOf, UNVERIFIED_NOTE, type CatalogMaker, type CatalogModel } from "../lib/laserCatalog";
@@ -126,13 +127,13 @@ export function AddLaserWizard() {
     for (const v of variants.filter((x) => alsoAdd.includes(x.model))) {
       const vm = fromCatalog(catalog(), draft.maker ?? "", v, draft.watts);
       if (!vm) continue;
-      const added = { ...vm, id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud };
+      const added = { ...countsFromZero(vm), id: newLaserId(), connKind: draft.connKind, address: draft.address, link: draft.link, baud: draft.baud };
       saveMachine(added);
       withMaterials(added);
       extra.push(vm.name);
     }
     const back = restore && comesBack.length > 0 ? before : undefined;
-    const m: Machine = { ...(back ? giveBack(draft, back.machine) : { ...draft, id: newLaserId() }), name: name.trim() };
+    const m: Machine = { ...(back ? giveBack(draft, back.machine) : { ...countsFromZero(draft), id: newLaserId() }), name: name.trim() };
     saveMachine(m);
     if (back) forgetRemoved(m.id);
     const materialCount = withMaterials(m);

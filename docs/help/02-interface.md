@@ -95,8 +95,8 @@ lasers; see [Lasers](03-lasers.md) for ways to start a job from where the head i
 
 - **Rulers** run along the bottom and left edges of the work area, in millimeters or inches.
 - **The pointer position** is shown at the bottom of the window as **X** and **Y**. PiLight measures from the
-  lower-left corner of the work area, with Y going up, as most lasers do. A laser with its
-  zero at the rear can count from there instead: see [Work area](03-lasers.md#work-area).
+  lower-left corner of the work area, with Y going up. For a laser with its zero at the rear it
+  measures from that corner, as the laser itself does; you can switch that off: see [Work area](03-lasers.md#work-area).
 - **Guidelines** help you line things up: drag one out of a ruler onto the work area (see
   [Guidelines](04-designing.md#guidelines)).
 - **A small dot** marks your laser's origin: the corner (or center) it counts its positions from.

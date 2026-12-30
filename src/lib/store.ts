@@ -9,7 +9,7 @@ import { freeLayerColor, LAYER_COLORS, withUniqueColors } from "./layerColors";
 import { modeChoice, modePatch } from "./layerMode";
 import { settingsOf } from "./library";
 import { getPrefs } from "./prefs";
-import { DEFAULT_ANCHOR } from "./anchor";
+import { newAnchor } from "./coords";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
 import { followed } from "./sketch";
 import { followMasks } from "./mask";
@@ -1123,7 +1123,8 @@ export function removeSubLayer(key: string) {
 
 export function addItems(items: Item[], layers = state.doc.layers) {
   // new items take the default anchor unless they bring their own (pasted copies, imported images)
-  items = items.map((it) => (it.anchor ? it : { ...it, anchor: DEFAULT_ANCHOR }));
+  const anchor = newAnchor(state.machine);
+  items = items.map((it) => (it.anchor ? it : { ...it, anchor }));
   commit({ ...state.doc, layers, items: [...state.doc.items, ...items] }, { selection: items.map((i) => i.id) });
 }
 

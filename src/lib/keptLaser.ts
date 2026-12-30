@@ -66,6 +66,8 @@ export function giveBack(fresh: Machine, old: Machine): Machine {
     scanOffset: old.scanOffset ?? fresh.scanOffset,
     // off, as on any laser just added: a flat job would be burned in strips
     rotary: old.rotary ? { ...fresh.rotary, ...old.rotary, enabled: false } : fresh.rotary,
+    // the numbers stay the way they were counted on it
+    ownZero: old.ownZero,
     macros: old.macros ?? fresh.macros,
     testPresets: old.testPresets ?? fresh.testPresets,
     testDefaults: old.testDefaults ?? fresh.testDefaults,
