@@ -61,6 +61,38 @@ core in a native desktop app (Tauri 2).
 
 ## What's new
 
+### 1.5.0
+
+- **Masks for pictures:** choose **Make Mask** on a shape or text, set how much of the picture it hides with a slider from white to black, then
+  **Apply Mask**. Change it later with **Edit Mask**, or take it off with **Remove Mask**.
+- **Background Remover on Windows and Linux:** the free plugin finds the subject of a photo there too, on your own computer. It downloads what
+  it needs once (51 MB), after asking. It's also better with line art, and can keep only the dark or the light parts.
+- **All your settings in one file:** export your lasers, materials, shortcuts and preferences, and import them on another computer.
+- **xTool F1 and F1 Ultra:** each layer picks its laser, fiber or infrared, or the diode.
+- **More for your design:** invert a selection, select by size, more **Grid Array** options with numbering, and holding tabs on open lines.
+  Line ends that meet when you edit nodes become one, and every node of the **Curves** tool is symmetric.
+- **Dimensions** lock only their own side, so you can still edit and weld the rest of the shape.
+- **More for your layers:** choose your own order for cutting, give each layer color its own default settings, and turn many layers on or off at
+  once. New pictures start in grayscale where the laser supports it.
+- **Plugins:** zoom and pan in their pictures, much more time for long calculations, and messages that stay until you've read them. The
+  **Node Optimizer** shows before and after.
+- **New lasers count X and Y from their own zero,** also when that's in a rear corner. Lasers you've already added stay as they are.
+- **Google Gemini** can be the AI service for **Ask PiLight**.
+- **Dansk** has been reviewed by cmiland.
+- **Fixed, lasers:** connecting through a computer's own serial port, arrow keys that moved the head while it was homing, and a search for
+  the camera's squares that missed faint ones. A failed homing now says why. BSL lasers (ComMarker COX, Omni X and Omni XE) could lose their
+  light after connecting, so PiLight now only reads their status until you press something.
+- **Fixed, design:** undoing a new layer brings back the layer you were on, and traced pictures have no more spikes.
+- **Fixed, Linux:** right-click menus open at the mouse pointer, and the AppImage brings what USB cameras need.
+- **Confirmed by their owners:** Atomstack Swift, NEJE Max 4 V2, the Sculpfun V5's 70 mm lens and the ComMarker Omni XE's 150 mm lens.
+
+[Improntus25](https://github.com/Improntus25) made many of these: selection, Grid Array, tabs on open lines, cut order, layer defaults,
+Gemini and the Linux camera fix. [cmiland](https://github.com/cmiland) reviewed the Danish. Thank you!
+
+Not tried on a real laser yet: the diode of an F1 or F1 Ultra, masks, the cut order, tabs on open lines, grayscale as the start for new
+pictures, the homing fixes and the BSL connection. Gemini hasn't been tried with a real account, nor have settings been moved between two
+computers. Stay at the machine, and start with a small job at low power.
+
 ### 1.4.1
 
 - **Focus on BSL galvo lasers** (ComMarker COX, Omni X and Omni XE): when the head is too low, PiLight now sends a different command to

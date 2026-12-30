@@ -13,6 +13,7 @@ The history and the report stay out of the repo.
 import argparse
 import csv
 import datetime as dt
+import re
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -38,6 +39,14 @@ def fetch():
     jq = '.[] | .tag_name as $t | .assets[] | [$t, .name, .download_count] | @tsv'
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/releases", "--jq", jq], check=True, capture_output=True, text=True).stdout
     return [(t, n, int(c)) for t, n, c in (line.split("\t") for line in out.splitlines() if line)]
+
+
+def release_order(tag: str):
+    """Sort key: app versions by number (a beta before its release), other tags such as background-model-1 below them."""
+    m = re.fullmatch(r"v?(\d+(?:\.\d+)*)(.*)", tag)
+    if not m:
+        return (0, [], False, tag)
+    return (1, [int(x) for x in m[1].split(".")], not m[2], m[2])
 
 
 def main():
@@ -84,7 +93,7 @@ def main():
         if s in by_sys:
             lines.append(f"| {s} | {by_sys[s]} | {by_sys_new[s] if prev_date else '–'} |")
     lines += ["", "| Release | All time | New |", "|---|---:|---:|"]
-    for t in sorted(by_rel, key=lambda t: [int(x) if x.isdigit() else x for x in t.lstrip("v").split(".")], reverse=True):
+    for t in sorted(by_rel, key=release_order, reverse=True):
         lines.append(f"| {t} | {by_rel[t]} | {by_rel_new[t] if prev_date else '–'} |")
     lines += ["", "Counts are GitHub's, per file; the first 2 of each 0.24.0 file were link checks after publishing.", ""]
     report = "\n".join(lines)

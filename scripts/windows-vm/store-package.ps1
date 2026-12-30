@@ -22,6 +22,9 @@ $pkg = "$out\package"
 if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
 New-Item "$pkg\Assets" -ItemType Directory -Force | Out-Null
 Copy-Item $exe $pkg
+# ONNX Runtime, for finding a photo's subject (src-tauri/src/finder.rs looks for it beside the program)
+if (-not (Test-Path "$tauri\engine\onnxruntime.dll")) { "No ONNX Runtime in $tauri\engine: npm run engine"; exit 1 }
+Copy-Item "$tauri\engine" "$pkg\engine" -Recurse
 "StoreLogo", "Square44x44Logo", "Square150x150Logo" | ForEach-Object { Copy-Item "$tauri\icons\$_.png" "$pkg\Assets" }
 $x = [IO.File]::ReadAllText("$tauri\windows-store\AppxManifest.xml")
 $esc = { param($s) [Security.SecurityElement]::Escape($s) }
