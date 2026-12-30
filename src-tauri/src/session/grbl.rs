@@ -372,7 +372,12 @@ impl<R: Runtime> Session<R> for Grbl {
         }
         while let Some(pos) = self.linebuf.iter().position(|&b| b == b'\n') {
             let raw: Vec<u8> = self.linebuf.drain(..=pos).collect();
-            let line = String::from_utf8_lossy(&raw).trim().to_string();
+            let mut line = String::from_utf8_lossy(&raw).trim().to_string();
+            // read next, as a line of its own
+            if let Some(at) = report_inside(&line) {
+                let report = line.split_off(at) + "\n";
+                self.linebuf.splice(..0, report.into_bytes());
+            }
             if line.is_empty() {
                 continue;
             }
@@ -597,6 +602,14 @@ impl<R: Runtime> Session<R> for Grbl {
 
 /// The states GRBL 1.1 (and 0.9) begin a status report with.
 const GRBL_STATES: &[&str] = &["Idle", "Run", "Hold", "Jog", "Alarm", "Door", "Check", "Home", "Sleep"];
+
+/// Where a status report starts that came in the middle of another line: some boards (an MKS DLC32) answer `?` before they
+/// have ended the line they're sending, "ok<Idle|MPos:…>". Read as one line, that `ok` was never counted (PiLight#238).
+fn report_inside(line: &str) -> Option<usize> {
+    let at = line.find('<').filter(|&i| i > 0 && line.ends_with('>'))?;
+    let state = line[at + 1..].split(['|', ':', ',', '>']).next()?;
+    GRBL_STATES.contains(&state).then_some(at)
+}
 
 /// Where the work zero is in machine coordinates, from a report that says so ("WCO:0.000,-225.000,0.000")
 fn work_zero(line: &str) -> Option<[f64; 2]> {

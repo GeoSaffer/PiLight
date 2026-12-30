@@ -857,6 +857,40 @@ fn a_beam_found_on_is_reset_once() {
     assert_eq!(written.lock().unwrap().iter().filter(|b| **b == 0x18).count(), 1);
 }
 
+/// A status report in the middle of another line (an MKS DLC32) hides neither: the `ok` counts, so the next command goes
+/// out at once, and the setting is read (PiLight#238).
+#[test]
+fn a_report_in_the_middle_of_a_line_hides_nothing() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-status"]);
+    let machine: Machine = serde_json::from_str(r#"{"bedW":100,"bedH":100}"#).unwrap();
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let says = Arc::new(Mutex::new(b"<Idle|MPos:0,0,0|FS:0,0>\r\n".to_vec()));
+    let wire = Scripted { sent: written.clone(), says: says.clone() };
+    let (tx, rx) = channel();
+    let t = std::thread::spawn(move || run_grbl(h, Box::new(wire), machine, rx, Flow::grbl()));
+    let sent = |what: &str| wait_for(&log, |_| String::from_utf8_lossy(&written.lock().unwrap()).contains(what));
+    assert!(sent("M5"));
+    says.lock().unwrap().extend_from_slice(b"ok\r\n<Idle|MPos:0,0,0|FS:0,0>\r\n");
+    assert!(sent("$I\n"));
+    says.lock().unwrap().extend_from_slice(b"ok\r\n");
+    // too long to be on its way together with the next one
+    let long = format!("G1 X1 ;{}", "x".repeat(100));
+    tx.send(Cmd::Line(long.clone())).unwrap();
+    assert!(sent(&long));
+    tx.send(Cmd::Line(format!("G1 X2 ;{}", "y".repeat(100)))).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!String::from_utf8_lossy(&written.lock().unwrap()).contains("G1 X2"), "it waits for the first one's answer");
+    says.lock().unwrap().extend_from_slice(b"ok<Idle|MPos:3.000,-3.000,0.000|FS:0,0|Pn:P>\r\n\r\n");
+    assert!(sent("G1 X2"));
+    says.lock().unwrap().extend_from_slice(b"$134=300.000<Idle|MPos:3.000,-3.000,0.000|FS:0,0|Pn:P>\r\n\r\n");
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-console" && p.contains("\"$134=300.000\""))));
+    assert!(wait_for(&log, |ev| ev.iter().any(|(n, p)| n == "laser-status" && p.contains("-3.0"))));
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+}
+
 /// The head is shown from the laser's work zero, where jobs are placed from, and a changed origin counts at once
 /// (PiLight#238).
 #[test]
