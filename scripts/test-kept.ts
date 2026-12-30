@@ -37,6 +37,9 @@ const check = (ok: unknown, what: string) => { checks++; if (!ok) { failed++; co
     ...more,
   });
   const none = { camera: false, materials: 0 };
+  // nothing is saved before the settings are read, or an early change could write over them
+  M.rememberChoice("early"); check(file === "", "nothing is saved before the settings are read");
+  await M.loadMachineSettings();
 
   // the COX as calibrated: its own work area, lens calibration, rollers' steps; the rotary left on
   const old = base("old", { bedW: 141, rotary: { ...rot, enabled: true, stepsPerRotation: 4000 }, macros: [{ name: "x" }], jobDone: true, address: "before" });

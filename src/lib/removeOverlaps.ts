@@ -165,13 +165,15 @@ export function removeOverlappingInDoc(
   selection: string[],
   tolerance = 0.05,
   inGroup: string | null = null,
+  /** shapes a parameter holds: they keep their line, the one beside them gives way */
+  held: Set<string> = new Set(),
 ): { doc: Doc; selection: string[]; report: OverlapReport } | { error: string } {
   const tol = Math.max(1e-4, tolerance);
   const selSet = new Set(selection);
   const candidates = doc.items.filter((i): i is VectorItem => {
     if (i.kind !== "vector" || i.barcode) return false;
     if (selSet.size) return selSet.has(i.id);
-    return pickable(i, doc) && (!inGroup || isIn(i, inGroup));
+    return pickable(i, doc) && !held.has(i.id) && (!inGroup || isIn(i, inGroup));
   });
   if (!candidates.length) {
     return { error: tr("Select vector shapes on a Cut or Line layer first.") };
@@ -197,7 +199,8 @@ export function removeOverlappingInDoc(
   const report: OverlapReport = { segmentsRemoved: 0, overlapMm: 0, itemsChanged: 0, itemsRemoved: 0 };
   const replacements = new Map<string, VectorItem | null>();
 
-  for (const items of byLayer.values()) {
+  for (const all of byLayer.values()) {
+    const items = held.size ? [...all.filter((i) => held.has(i.id)), ...all.filter((i) => !held.has(i.id))] : all;
     // Choose adaptive grid cell size from this layer's span
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const it of items) {
@@ -231,7 +234,7 @@ export function removeOverlappingInDoc(
           const a = pts[i];
           const b = pts[(i + 1) % n];
           const len = Math.hypot(b.x - a.x, b.y - a.y);
-          if (len < MIN_SEG) continue;
+          if (len < MIN_SEG) { if (cur.length) cur.push(b); continue; }
 
           const cov = grid.coveredIntervals(a, b, tol);
           const free: [number, number][] = [];
@@ -255,7 +258,8 @@ export function removeOverlappingInDoc(
 
           for (let k = 0; k < free.length; k++) {
             const [lo, hi] = free[k];
-            if (hi - lo <= Math.max(MIN_SEG, tol * 0.5)) continue;
+            // a stub left over beside an overlap; a short piece of a curve that nothing covers stays
+            if (cov.length && hi - lo <= Math.max(MIN_SEG, tol * 0.5)) continue;
             const sPt = lo <= 1e-9 ? a : ptAt(lo);
             const ePt = hi >= len - 1e-9 ? b : ptAt(hi);
             // Index ONLY surviving free sub-segments (including immediately for self-overlap detection!)

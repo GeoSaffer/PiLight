@@ -21,7 +21,7 @@ it's doing, then its answer. It's off, and the line isn't there, until you conne
 
 1. Open Preferences and click the **AI Assistant** tab.
 2. Under **AI service**, pick yours:
-   - **Claude**, **OpenAI** or **DeepSeek**: you need an *API key*, which you make on the service's website
+   - **Claude**, **OpenAI**, **Google Gemini** or **DeepSeek**: you need an *API key*, which you make on the service's website
      (**Get a key…** opens the page). The service charges you for what you use. This is separate from a chat subscription.
    - **Ollama** or **LM Studio**: these run a model on your own computer, and cost nothing to use. Start the app and
      download a model that can use tools first.

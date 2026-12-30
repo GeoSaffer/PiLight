@@ -83,7 +83,6 @@ export function explodePathToSegments(path: Path): Path[] {
 /** Break every selected vector shape completely into individual line/curve segments between nodes. */
 export function breakIntoSegments() {
   const st = getState();
-  if (heldBack(st.selection)) return;
   const sel = new Set(st.selection);
   const chosen = st.doc.items.filter((i): i is VectorItem => sel.has(i.id) && i.kind === "vector");
   if (!chosen.length) return toast(t("Select vector shapes to break into segments."));
@@ -98,18 +97,11 @@ export function breakIntoSegments() {
   const items = st.doc.items.flatMap((it) => {
     const segs = exploded.get(it.id);
     if (!segs || it.kind !== "vector") return [it];
-    const parts: VectorItem[] = segs.map((seg, k) => ({
-      ...plain(it),
-      id: newId(),
-      name: `${it.name} ${k + 1}`,
-      paths: [seg],
-      groupId: undefined,
-      innerGroups: undefined,
-    }));
+    const parts: VectorItem[] = segs.map((seg, k) => cameFrom({ ...plain(it), id: newId(), name: `${it.name} ${k + 1}`, paths: [seg], groupId: undefined, innerGroups: undefined }, [it.id]));
     made.push(...parts);
     return parts;
   });
-  commit({ ...st.doc, items }, { selection: made.map((m) => m.id) });
+  if (!commit({ ...st.doc, items }, { selection: made.map((m) => m.id) })) return;
   toast(t("Broke into {n} line segments.", { n: String(made.length) }));
 }
 
@@ -332,14 +324,13 @@ export function removeOverlaps(tolerance = lastOverlapTol) {
   lastOverlapTol = tolerance;
   const st = getState();
   const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : [];
-  if (ids.length && heldBack(ids)) return;
-  const res = removeOverlappingInDoc(st.doc, ids, tolerance, st.inGroup);
+  const res = removeOverlappingInDoc(st.doc, ids, tolerance, st.inGroup, setByParam(st.doc.items));
   if ("error" in res) return toast(res.error, "error");
   const { report } = res;
   if (!report.segmentsRemoved) {
     return toast(t("No overlapping lines found within {tol}.", { tol: fmtLen(tolerance, st.units) }));
   }
-  commit(res.doc, { selection: res.selection });
+  if (!commit(res.doc, { selection: res.selection })) return;
   toast(t("Removed {n} overlapping segment{s} (saved {len} of cutting).", {
     n: String(report.segmentsRemoved),
     s: report.segmentsRemoved === 1 ? "" : "s",

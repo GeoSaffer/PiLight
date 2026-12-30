@@ -377,13 +377,12 @@ export async function cutShapesSelection() {
   clearBooleanPreview();
   const s = getState();
   const items = s.selection.map((id) => s.doc.items.find((i) => i.id === id)).filter((i): i is VectorItem => i?.kind === "vector");
-  if (heldBack(s.selection)) return;
   try {
     const res = await cutShapesInDoc(s.doc, s.selection);
     if ("error" in res) return toast(res.error, "error");
-    finishEdit(s, items, () => {
-      commit(res.doc, { selection: res.selection });
-    });
+    let kept = true;
+    const done = finishEdit(s, items, () => { kept = commit(res.doc, { selection: res.selection }); });
+    if (!done || !kept) return;
     toast(tr("Cut into {n} pieces.", { n: String(res.pieces) }));
   } catch (e) {
     toast(String(e), "error");

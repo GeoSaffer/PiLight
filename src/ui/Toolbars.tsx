@@ -74,9 +74,6 @@ const CMDS: Partial<Record<ToolbarId, Cmd[]>> = {
     { id: "view.zoomSel", title: t("Zoom to the selection"), more: t("; nothing selected: to the whole design") },
     { id: "view.holdingTabs", title: t("Show/Hide holding tabs"), more: t(": display holding tabs on selected shapes when enabled on their layer") },
   ],
-  display: [
-    { id: "view.holdingTabs", title: t("Show/Hide holding tabs"), more: t(": display holding tabs on selected shapes when enabled on their layer") },
-  ],
   arrange: [
     { id: "arrange.group", title: t("Group"), needs: "two" },
     { id: "arrange.ungroup", title: t("Ungroup"), needs: "sel" },
@@ -303,6 +300,15 @@ export function PagesBar() {
 function PopButton({ title, icon, disabled, children }: { title: string; icon: ReactNode; disabled?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // near the window's right edge it moves left, so all of it can be seen
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!el) return;
+    el.style.translate = "";
+    const over = el.getBoundingClientRect().right - (window.innerWidth - 6);
+    if (over > 0) el.style.translate = `${-over}px 0`;
+  });
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!inPopList(e.target) && !ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -317,7 +323,7 @@ function PopButton({ title, icon, disabled, children }: { title: string; icon: R
         {icon}
         <span className="tb-more">▾</span>
       </button>
-      {open && <div className="tb-pop">{children(() => setOpen(false))}</div>}
+      {open && <div className="tb-pop" ref={pop}>{children(() => setOpen(false))}</div>}
     </div>
   );
 }
@@ -528,7 +534,6 @@ const BODY: Record<ToolbarId, () => ReactNode> = {
   edit: () => <CommandBar id="edit" />,
   view: () => <CommandBar id="view" />,
   arrange: () => <><CommandBar id="arrange" /><MoveMenu /></>,
-  display: () => <CommandBar id="display" />,
   shape: () => <ShapeBar />,
   modes: () => <ModesBar />,
   settings: () => <CommandBar id="settings" />,

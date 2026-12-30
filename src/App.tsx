@@ -332,13 +332,8 @@ export default function App() {
       // panels' own window, which has no menu bar on Windows and Linux; and the ones Linux's menus miss
       const noMenu = isWindows || menuMisses(a) || (!!e.view && e.view === panelsWin() && !/Mac/.test(navigator.platform));
       const id = commandForKey(st.keyMap, new Set(noMenu ? [] : st.menuItems.map(([i]) => i)), a, true);
-      if (a === "CmdOrCtrl+Shift+V" && !inField()) {
-        pasteInPlaceAt = performance.now();
-        e.preventDefault();
-        if (!id && !st.menuItems.some(([m]) => m === "edit.pasteInPlace") && first("edit.pasteInPlace", "key", performance.now())) {
-          runCommand("edit.pasteInPlace");
-        }
-      }
+      // Linux's web view pastes on this key by itself, whichever command has it (Flip Vertical with LightBurn's keys)
+      if (a === "CmdOrCtrl+Shift+V" && !inField()) pasteInPlaceAt = performance.now();
       if (!id) return;
       if (id === "edit.pasteInPlace") pasteInPlaceAt = performance.now();
       e.preventDefault();

@@ -37,8 +37,8 @@ Out of the box there are two rows of toolbars:
 - **Design / Preview:** switch between {{view.design}} drawing your design and {{view.gcode}} previewing the job (see
   [Design and Preview](#design-and-preview)).
 - **Shape Tools:** combine and clean up shapes: {{tools.union}} Weld, {{tools.subtract}} Subtract, {{tools.intersect}} Intersect,
-  {{tools.exclude}} Exclude, {{arrange.breakApart}} Break apart, {{arrange.combine}} Combine, {{tools.join}} Auto-join,
-  {{tools.dedupe}} Delete duplicates, {{tools.offset}} Offset, {{tools.smooth}} Smooth to curves,
+  {{tools.exclude}} Exclude, {{tools.cutShapes}} Cut Shapes, {{arrange.breakApart}} Break apart (also into segments),
+  {{arrange.combine}} Combine, {{tools.join}} Auto-join, {{tools.dedupe}} Delete duplicates or remove overlapping lines, {{tools.offset}} Offset, {{tools.smooth}} Smooth to curves,
   {{tools.mask}} Mask image to shape and {{tools.textOnPath}} Put text on path.
 - **Ask PiLight:** a line to type what you'd like drawn or changed. It's only there once you've connected an AI service: see
   [Using an AI assistant](11-ai-assistant.md#ask-pilight-the-line-in-the-toolbar).
@@ -344,6 +344,8 @@ It happens straight away, without waiting for **OK**.
   the design, off to start with), **Snap to the grid**, **Grid snap step** (0 picks one for you: 1 mm, or
   1/16 in when you work in inches), and **Snap to objects (edges, centers, end points and midpoints)**. Hold **Alt** while dragging to skip
   snapping for that move.
+- **Show fill color** and **Show holding tabs:** whether Fill layers' shapes are shaded in, and whether a selected shape
+  shows its holding tabs. Both are in the **View** menu too. They only change what you see, not the job.
 - **Arrow key nudge:** how far the arrow keys move what's selected, alone, with ⌘ / Ctrl or Alt, and with Shift.
 - **Drawing:** **Switch to the Select tool after drawing a shape**. With it off, the drawing tool stays on so you can
   draw several shapes in a row.

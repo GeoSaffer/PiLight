@@ -3,13 +3,12 @@
 import { useSyncExternalStore } from "react";
 import { t } from "./i18n";
 
-export type ToolbarId = "file" | "edit" | "view" | "arrange" | "display" | "shape" | "modes" | "settings" | "props" | "plugins" | "ask" | "macros";
+export type ToolbarId = "file" | "edit" | "view" | "arrange" | "shape" | "modes" | "settings" | "props" | "plugins" | "ask" | "macros";
 export const TOOLBARS: Record<ToolbarId, string> = {
   file: t("File"),
   edit: t("Edit"),
   view: t("Zoom||toolbar name: the zoom buttons"),
   arrange: t("Arrange"),
-  display: t("Display"),
   shape: t("Shape Tools"),
   modes: t("Design / Preview"),
   settings: t("Settings"),
@@ -33,7 +32,7 @@ export type ToolbarLayout = { rows: ToolbarId[][]; known?: ToolbarId[] };
 export const DEFAULT_TOOLBARS: ToolbarLayout = {
   rows: [
     ["file", "edit", "settings", "modes", "shape", "ask"],
-    ["props", "arrange", "display", "plugins"],
+    ["props", "arrange", "plugins"],
   ],
 };
 

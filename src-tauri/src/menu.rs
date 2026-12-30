@@ -79,6 +79,7 @@ const LIGHTBURN_KEYS: &[(&str, Option<&str>)] = &[
     ("arrange.toPath", Some("CmdOrCtrl+Shift+C")),
     ("arrange.flipH", Some("CmdOrCtrl+Shift+H")),
     ("arrange.flipV", Some("CmdOrCtrl+Shift+V")),
+    ("edit.pasteInPlace", Some("Alt+V")),
     ("tools.union", Some("CmdOrCtrl+W")),
     ("tools.offset", Some("Alt+O")),
     ("tools.join", Some("Alt+J")),

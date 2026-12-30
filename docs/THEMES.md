@@ -99,6 +99,8 @@ theme by sending someone the file.
   leading `--`.
 - **size** (optional): the size of PiLight's text, buttons and panels in percent: 90, 100, 110, 125, 150, 175 or 200.
   If it's missing, it's 100.
+- **fillOpacity** (optional): how solid the color of the shapes on Fill layers is, from 0 (only the outlines) to 1. If it's
+  missing, it's 0.33.
 - **icons** (optional): the name of an icon set (a folder in your icons
   folder, see below). Choosing the theme in Preferences switches to it too, if
   it's there.

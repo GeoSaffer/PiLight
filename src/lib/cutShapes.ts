@@ -6,6 +6,7 @@
 import { api } from "./api";
 import { t as tr } from "./i18n";
 import { newId } from "./store";
+import { cameFrom } from "./sketch";
 import type { Doc, Item, Layer, Path, Pt, VectorItem } from "./types";
 
 const END_EPS = 1e-3;
@@ -315,7 +316,7 @@ export async function cutShapesInDoc(
     if (insidePaths.length) anyInside = true;
     if (outsidePaths.length) anyOutside = true;
 
-    const { shape: _s, text: _t, barcode: _b, made: _m, groupId: _g, innerGroups: _ig, ...rest } = target;
+    const { shape: _s, text: _t, barcode: _b, made: _m, geo: _geo, groupId: _g, innerGroups: _ig, ...rest } = target;
     const pieces: VectorItem[] = [];
     if (insidePaths.length && outsidePaths.length) {
       pieces.push(
@@ -327,6 +328,9 @@ export async function cutShapesInDoc(
     } else if (outsidePaths.length) {
       pieces.push({ ...rest, id: target.id, paths: outsidePaths });
     }
+    // its sizes go along where their sides are still there (none left on an object that keeps its id means: taken off)
+    if (target.geo && pieces.length) pieces[0] = { ...pieces[0], geo: target.geo };
+    for (const p of pieces) cameFrom(p, [target.id]);
     replacement.set(target.id, pieces);
     for (const pc of pieces) madeIds.push(pc.id);
   }

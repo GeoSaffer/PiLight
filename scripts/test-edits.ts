@@ -2258,6 +2258,15 @@ function check(ok: unknown, what: string) {
     check(!("error" in rPart) && Math.abs(rPart.report.overlapMm - 50) < 0.05, "removeOverlaps: trims partial collinear overlap");
     check("error" in removeOverlappingInDoc({ layers: testLayers, items: [mkVec("f1", "LFILL", rectPts(0, 0, 50, 50)), mkVec("f2", "LFILL", rectPts(50, 0, 100, 50))] } as any, ["f1", "f2"], 0.05), "removeOverlaps: protects Fill layers");
 
+    // a rounded end of many short lines stays whole, whatever the tolerance
+    const round = (n: number) => mkVec("r", "LCUT", [{ x: 50, y: 0 }, ...Array.from({ length: n + 1 }, (_, i) => { const a = -Math.PI / 2 + (Math.PI * i) / n; return { x: 100 + 25 * Math.cos(a), y: 25 + 25 * Math.sin(a) }; }), { x: 50, y: 50 }]);
+    for (const [n, tol] of [[200, 0.05], [200, 1], [200, 2], [4000, 0.05]]) {
+      const r = removeOverlappingInDoc({ layers: testLayers, items: [mkVec("a", "LCUT", rectPts(0, 0, 50, 50)), round(n)] } as any, ["a", "r"], tol) as any;
+      const ps = r.doc.items.find((i: any) => i.id === "r").paths;
+      const length = ps.flatMap((p: any) => p.pts.slice(1).map((q: any, i: number) => Math.hypot(q.x - p.pts[i].x, q.y - p.pts[i].y))).reduce((a: number, b: number) => a + b, 0);
+      check(ps.length === 1 && Math.abs(length - 100 - Math.PI * 25) < 0.1, `removeOverlaps: keeps a rounded end of ${n} lines at ${tol} mm`);
+    }
+
     // Break into Segments (rectangle -> 4 open segments; curves preserve handles)
     setState({ doc: { ...getState().doc, layers, items: [mkVec("brk", "L1", rectPts(0, 0, 20, 10), true)] }, selection: ["brk"] });
     breakIntoSegments();

@@ -85,6 +85,7 @@ On Windows and Linux, **Preferences…** and **Device Settings…** are in the *
 | {{edit.cut}} Cut | ⌘X | Ctrl+X |
 | {{edit.copy}} Copy | ⌘C | Ctrl+C |
 | {{edit.paste}} Paste | ⌘V | Ctrl+V |
+| Paste in Place | ⇧⌘V | Ctrl+Shift+V |
 | Duplicate | ⌘D | Ctrl+D |
 | Select All | ⌘A | Ctrl+A |
 
@@ -205,6 +206,7 @@ tables above, including the laser keys.
 | Convert to Path | ⇧⌘C | Ctrl+Shift+C |
 | Flip Horizontal | ⇧⌘H | Ctrl+Shift+H |
 | Flip Vertical | ⇧⌘V | Ctrl+Shift+V |
+| Paste in Place | ⌥V | Alt+V |
 | Weld / Union | ⌘W | Ctrl+W |
 | Offset Shapes… | ⌥O | Alt+O |
 | Auto-join Shapes | ⌥J | Alt+J |

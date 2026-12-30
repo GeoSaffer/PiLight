@@ -460,12 +460,21 @@ On the Shape Tools toolbar, rest the pointer on one of these buttons to see the 
 click: it's shaded in, and the shapes it replaces fade back. Move to another button to compare. On a Mac, highlighting
 them in the **Tools** menu or the right-click **Shape Tools** menu shows the result the same way.
 
+### Cut Shapes
+
+{{tools.cutShapes}} **Cut Shapes** (**Tools ▸ Cut Shapes**) slices shapes along the outline of another. Select what you want to cut,
+then Shift-click the cutter: a closed shape on a Line or Cut layer. The cutter disappears, and you keep the pieces on both
+sides of it. On Line and Cut layers the pieces are open lines along the old outline; on Fill layers they stay closed, so
+they still engrave.
+
 ### Combine and Break Apart
 
 - {{arrange.combine}} **Combine** (**Arrange ▸ Combine**, **⌥⌘C**, Ctrl+Alt+C) makes several objects into one, so shapes inside other
   shapes act as holes when engraved. Unlike Weld, the outlines themselves don't change.
 - {{arrange.breakApart}} **Break Apart** (**Arrange ▸ Break Apart**, **⌥⌘B**, Ctrl+Alt+B) does the opposite: one object per shape. Holes
   stay with the shape they're in; break a single shape apart and its holes become objects too. Text isn't broken apart.
+- {{arrange.breakSegments}} **Break into Segments** (**Arrange ▸ Break into Segments**) takes a shape apart completely: every line or curve
+  between two nodes becomes an object of its own.
 
 ### Auto-join and Delete Duplicates
 
@@ -476,6 +485,9 @@ nothing is selected, except objects on locked and hidden layers.
   outlines.
 - {{tools.dedupe}} **Delete Duplicates** (**Tools ▸ Delete Duplicates**) removes shapes and lines lying on top of each other, so nothing
   is cut twice.
+- {{tools.removeOverlaps}} **Remove Overlapping Lines** (**Tools ▸ Remove Overlapping Lines**) is for parts that touch, such as boxes side
+  by side: a wall they share is cut once, also where only part of it is shared. Every part stays an object of its own. It works on Line
+  and Cut layers. From the toolbar you can set how far apart two lines may be to count as one (0.05 mm to start with).
 
 ### Optimize Nodes
 
@@ -953,8 +965,9 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
   there, and if there isn't one, their layer comes along with its settings.
 - **Paste** also takes what you copied in another drawing app, such as Adobe Illustrator or Inkscape: select the shapes
   there, copy, and paste in PiLight. Each color goes on a layer of its own, as when you import a file. Text has to be turned
-  into outlines before you copy it. A copied picture can be pasted too. PiLight pastes whatever was copied last, here or in
+  into outlines before you copy it. A copied picture can be pasted too, and copied words become a text object. PiLight pastes whatever was copied last, here or in
   the other app.
+- **Edit ▸ Paste in Place** (**⇧⌘V**, Ctrl+Shift+V) puts what you copied or cut in PiLight exactly where it was.
 - **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step.
 
 Copies of grouped objects get groups of their own, so they never join the originals' groups.

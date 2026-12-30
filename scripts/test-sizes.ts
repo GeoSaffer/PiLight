@@ -213,6 +213,21 @@ function check(ok: unknown, what: string, got?: unknown) {
   check(doc().items.length === 2 && doc().items.filter((i: any) => i.geo).length === 1, "and Break Apart gives it to the piece it's on", doc().items.map((i: any) => !!i.geo));
   await Z.setParams([{ name: "W", value: "55" }]);
   check(doc().items.some((i) => { const b = G.itemBox(i); return Math.abs(b.maxX - b.minX - 55) < 0.02; }), "which follows");
+  // Cut Shapes and Break into Segments give it to the piece that still has the side
+  await plate([rect("b", -5, 25, 200, 100)]);
+  setState({ selection: ["a", "b"] }); await B.cutShapesSelection(); await wait();
+  check(doc().items.length === 2 && doc().items.filter((i: any) => i.geo?.rules.some((r: any) => r.by)).length === 1, "Cut Shapes keeps the size on the piece with that side", [doc().items.map((i: any) => i.geo?.rules), getState().toast]);
+  await Z.setParams([{ name: "W", value: "55" }]);
+  check(doc().items.some((i) => { const b = G.itemBox(i); return Math.abs(b.maxX - b.minX - 55) < 0.02; }), "and it follows", doc().items.map((i) => G.itemBox(i)));
+  await plate([]);
+  setState({ selection: ["a"] }); A.breakIntoSegments(); await wait();
+  check(doc().items.length === 4 && doc().items.filter((i: any) => i.geo?.rules.some((r: any) => r.by)).length === 1, "so does Break into Segments", [doc().items.map((i: any) => i.geo?.rules), getState().toast]);
+  // Remove Overlapping Lines: the wall a parameter sets stays, whichever shape comes first
+  reset([rect("a", 0, 0, 50, 30)]);
+  pick([[25, 30]]); check(await Z.typeSize("W = 50"), "the shared wall gets a size", Z.sizeState());
+  commit({ ...doc(), items: [rect("n", 0, 30, 50, 30), ...doc().items] }); await wait();
+  setState({ selection: ["n", "a"] }); A.removeOverlaps(); await wait();
+  check(it("a").paths[0].closed && !it("n").paths[0].closed, "the neighbor gives way to the sized wall", [it("a").paths, it("n").paths, getState().toast]);
   // a rule between shapes goes along
   await plate([rect("b", 45, 5, 20, 10), circle("hole", 10, 25, 2)]);
   Z.clearSizes(); Z.pickSize({ x: 10, y: 25 }, 0.5, false); Z.pickSize({ x: 0, y: 12 }, 0.5, true);

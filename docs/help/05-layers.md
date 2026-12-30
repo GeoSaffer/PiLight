@@ -275,7 +275,7 @@ way it was drawn), **Clockwise ↻** or **Counterclockwise ↺**.
 **Holding tabs** leaves small uncut bridges so parts stay in the sheet until you snap them out. It isn't offered
 while **Perforate** is on.
 
-- **Tabs per shape**: how many bridges on each closed shape, spread evenly round it. Starts at 4. With 0, only the tabs
+- **Tabs per shape**: how many bridges on each shape, spread evenly along it, open lines too. Starts at 4. With 0, only the tabs
   you place by hand are left.
 - **Tab width** (mm): how long each bridge is along the cut. Starts at 0.5 mm. Make it wider for thick or heavy
   parts.
@@ -285,10 +285,13 @@ while **Perforate** is on.
 **Place by Hand** picks the {{tools.tabs}} **Holding tabs** tool, which is also in the flyout of the {{tools.size}}
 Parameters button. It shows every tab on the design: a ring is one PiLight spread out, a filled dot is one you placed.
 
-- **Click a cut** to add a tab there. Any closed shape on a Line or Cut layer can have them, holes too.
+- **Click a cut** to add a tab there. Any shape on a Line or Cut layer can have them, holes and open lines too.
 - **Drag a tab** along the outline to move it.
 - **Click a tab** to remove it: under the mouse it turns red, with an ×. **Delete** does the same. Right-click it for
   **Remove All Tabs from This Shape**.
+
+Outside this tool, a selected shape shows its tabs as well. **Visible** beside the button, or
+**View ▸ Show/Hide Holding Tabs**, hides them.
 
 **Esc** finishes. A shape you change this way keeps its tabs where they are, also when you move, turn or resize it. Its
 automatic ones become yours to move, and **Tabs per shape** and **Skip inner shapes** no longer count for it. **Make
@@ -363,6 +366,12 @@ stronger raised detail. Two fields appear:
 
 **Fill shapes individually** finishes each shape before moving on to the nearest next one, instead of scanning
 across all of them at once. It's much faster when the shapes are spread out.
+
+### Fill groups together
+
+**Fill groups together** finishes one group before moving on to the nearest next one, and scans across everything in a
+group at once. Use it when each piece is a group of several shapes, such as badges with a name and a logo. Objects that aren't in a group
+count as one each. It can't be on together with **Fill shapes individually**.
 
 ### Outline after engraving
 
