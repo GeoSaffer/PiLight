@@ -396,10 +396,13 @@ The {{tools.nodeCut}} **Scissors** are in the flyout of the {{tools.size}} Param
 line and the piece a click cuts out turns red: it runs from one crossing to the next, or to the end of the line. Other
 shapes count, and so do the shape's own lines, but not hidden layers. Where nothing crosses the line, the piece runs from
 node to node. Hold **Alt** (⌥) to cut from node to node anyway. Click text once first, as cutting it turns it into plain
-lines. A shape held by a parameter can't be cut.
+lines. A side or size that a parameter sets can't be cut.
 
 Cutting a piece out of a closed shape leaves it open. That's fine for Line and Cut layers, but Fill layers only engrave
 closed shapes.
+
+Where the ends of two lines meet after a cut, they become one line. So to make one outline of two shapes that overlap, cut
+out the lines inside: once the last one is gone, what's left is a single closed shape. The lines have to be on the same layer.
 
 ### Moving and selecting nodes
 
@@ -407,6 +410,8 @@ With {{tools.node}} **Edit nodes**:
 
 - Drag a node to move it. Drag an orange handle to change the curve next to it. Hold Alt while dragging a handle to
   move it on its own, which makes a sharp corner from a smooth one.
+- Drag the end of a line onto the end of another, or onto its own other end, and they join into one node. A node dragged
+  onto the next one becomes one with it too.
 - Click a node to select it; Shift-click or drag a box to select several.
 - Click a line to select the nodes at both its ends. Drag a line to bend it.
 - Double-click a line to add a node there.

@@ -26,7 +26,7 @@ These are in the registry now, and all of them are free:
   heart, and a bin and a tool holder for the wall. Try the hinge, the drawer and the bent walls on scrap first.
 - **Color Split** turns a picture with a few flat colors, such as a logo, into clean shapes, with each color on a layer of its own. It
   needs PiLight 1.4.0 or newer.
-- **Photo on White Tile** prepares photos for white tiles painted with titanium dioxide paint, and has a test card that measures how
+- **Norton White Tile Image** prepares photos for white tiles painted with titanium dioxide paint, and has a test card that measures how
   dark your own laser and paint come out. It needs PiLight 1.4.0 or newer.
 - **Open Shape Finder** finds shapes that look closed but aren't, and closes the gaps up to the size you choose. It needs PiLight 1.4.0
   or newer.

@@ -6,6 +6,7 @@ import { radiusCapable, shapePaths, simplifyPts } from "../geom";
 import { libInfo } from "../shapeLibrary";
 import { autoSmooth, autoSymmetric, hasHandles, insertAt, nodesOf, pathHasCurves, segment, withNodes } from "../bezier";
 import { commit, getState, selectedItems, setState, toast } from "../store";
+import { joinTouching } from "../touching";
 import { splitPiece, type Piece } from "../trim";
 import { t } from "../i18n";
 import type { CurveNode, Item, Path, Pt, VectorItem } from "../types";
@@ -22,20 +23,20 @@ export function fromNodes(nodes: CurveNode[], closed: boolean): Path {
   return nodes.some(hasHandles) ? withNodes(nodes, closed) : { closed, pts: nodes.map((n) => ({ x: n.x, y: n.y })) };
 }
 
-/** Replace an item's paths, turning editable shapes / text into plain paths. False: a parameter holds what it would change. */
-export function setPaths(id: string, paths: Path[], extra: Partial<import("../store").AppState> = {}): boolean {
+/** Replace an item's paths, turning editable shapes / text into plain paths. `join`: line ends this brings together become
+ *  one. False: a parameter holds what it would change. */
+export function setPaths(id: string, paths: Path[], extra: Partial<import("../store").AppState> = {}, join = false): boolean {
   const doc = getState().doc;
-  return commit(
-    {
-      ...doc,
-      items: doc.items.map((it) => {
-        if (it.id !== id || it.kind !== "vector") return it;
-        const { shape: _s, text: _t, made: _m, ...rest } = it;
-        return { ...rest, paths };
-      }),
-    },
-    extra,
-  );
+  const next = {
+    ...doc,
+    items: doc.items.map((it) => {
+      if (it.id !== id || it.kind !== "vector") return it;
+      const { shape: _s, text: _t, made: _m, ...rest } = it;
+      return { ...rest, paths };
+    }),
+  };
+  const joined = join ? joinTouching(doc, next, id) : null;
+  return joined ? commit(joined, { ...extra, nodeSel: [] }) : commit(next, extra);
 }
 
 const editTarget = () => {
@@ -55,7 +56,7 @@ function keysByPath(keys: string[]) {
 }
 
 /** Apply fn to the nodes of every path that has selected nodes (or all paths). */
-function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[] | Path | null, allIfNone = false, extra = {}): boolean {
+function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[] | Path | null, allIfNone = false, extra = {}, join = false): boolean {
   const it = editTarget();
   if (!it) return false;
   const by = keysByPath(getState().nodeSel);
@@ -71,7 +72,7 @@ function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[]
     commit({ ...getState().doc, items: getState().doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
     return true;
   }
-  return setPaths(it.id, kept, extra);
+  return setPaths(it.id, kept, extra, join);
 }
 
 /** Delete one node, selected or not. */
@@ -85,7 +86,7 @@ export function deleteNodes() {
   editNodes((nodes, sel, p) => {
     const left = nodes.filter((_, i) => !sel.has(i));
     return fromNodes(left, p.closed && left.length >= 3);
-  }, false, { nodeSel: [] });
+  }, false, { nodeSel: [] }, true);
 }
 
 /** Open a closed path at the node, or split an open path in two there. */
@@ -193,7 +194,8 @@ export function cutSegments(p: Path, segs: number[]): Path[] {
 
 const openedToast = (it: VectorItem, was: Path[]) => {
   const fill = getState().doc.layers.find((l) => l.id === it.layerId)?.mode === "fill";
-  if (fill && was.some((p) => p.closed)) toast(t("This outline is open now. Fill layers only engrave closed shapes."));
+  const now = getState().doc.items.find((i) => i.id === it.id);
+  if (fill && was.some((p) => p.closed) && now?.kind === "vector" && now.paths.some((p) => !p.closed)) toast(t("This outline is open now. Fill layers only engrave closed shapes."));
 };
 
 /** Scissors: cut one segment out of the shape being edited. Nothing left: the shape goes. */
@@ -203,7 +205,7 @@ export function cutSegmentAt(pi: number, seg: number) {
   const doc = getState().doc;
   const paths = it.paths.flatMap((p, i) => (i === pi ? cutSegments(p, [seg]) : [p]));
   if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
-  if (setPaths(it.id, paths, { nodeSel: [] })) openedToast(it, [it.paths[pi]]);
+  if (setPaths(it.id, paths, { nodeSel: [] }, true)) openedToast(it, [it.paths[pi]]);
 }
 
 /** Scissors: cut the piece between two crossings out of a shape, which is then the one being edited (PiLight#253). */
@@ -216,7 +218,7 @@ export function cutPiece(id: string, piece: Piece) {
     return cutSegments(fromNodes(nodes, p.closed), segs);
   });
   if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== id) }, { selection: [], nodeSel: [] });
-  if (setPaths(id, paths, { selection: [id], nodeSel: [] })) openedToast(it, [it.paths[piece.pi]]);
+  if (setPaths(id, paths, { selection: [id], nodeSel: [] }, true)) openedToast(it, [it.paths[piece.pi]]);
 }
 
 /** Which segments lie between selected nodes, over the shape's paths (the buttons that need some). */
@@ -231,7 +233,7 @@ export function deleteSegments() {
   const it = editTarget(), keys = getState().nodeSel;
   if (!it || !segmentsSelected(it, keys)) return;
   const hit = [...keysByPath(keys)].filter(([pi, ks]) => segmentsIn(it.paths[pi], new Set(ks)).length).map(([pi]) => it.paths[pi]);
-  if (editNodes((_ns, sel, p) => cutSegments(p, segmentsIn(p, sel)), false, { nodeSel: [] })) openedToast(it, hit);
+  if (editNodes((_ns, sel, p) => cutSegments(p, segmentsIn(p, sel)), false, { nodeSel: [] }, true)) openedToast(it, hit);
 }
 
 /** Make the segments between selected nodes (all, with none selected) straight lines, or curves to shape by their handles. */
@@ -255,7 +257,7 @@ export function setSegmentKind(kind: "line" | "curve") {
 export function nudgeNodes(dx: number, dy: number) {
   if (!getState().nodeSel.length) return;
   const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
-  editNodes((nodes, sel, p) => fromNodes(nodes.map((n, i) => (sel.has(i) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)), p.closed));
+  editNodes((nodes, sel, p) => fromNodes(nodes.map((n, i) => (sel.has(i) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)), p.closed), false, {}, true);
 }
 
 /** Smooth: give selected nodes (or all) smooth handles; symmetric: of the same length. Corner: remove their handles. */
@@ -280,7 +282,7 @@ export function moveNodeTo(pi: number, ki: number, x: number, y: number) {
   const dx = x - n.x, dy = y - n.y;
   const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
   ns[ki] = { ...n, x, y, in: mv(n.in), out: mv(n.out) };
-  setPaths(it.id, it.paths.map((p, i) => (i === pi ? fromNodes(ns, p.closed) : p)));
+  setPaths(it.id, it.paths.map((p, i) => (i === pi ? fromNodes(ns, p.closed) : p)), {}, true);
 }
 
 /** Can this item take a corner radius? (closed vector shapes, not ellipses or text) */

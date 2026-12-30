@@ -15,6 +15,7 @@ const boxTouches = (a: Pt, b: Pt) => { const m = getPrefs().boxSelect; return m 
 
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 import { useThemeSeq } from "../lib/themes";
+import { joinTouching } from "../lib/touching";
 import { closesAt, nearestLine, nearestSpot, snapPoint, spotsOf, type SnapLines, type Snapped } from "../lib/snap";
 import { showCanvasMenu, showGuideMenu, showTabMenu, showNodeMenu } from "./contextMenu";
 import { guideNear, guidesOf, placeGuide, rulerAt } from "../lib/guides";
@@ -1939,9 +1940,16 @@ export function DesignCanvas() {
     } else if (d.kind === "nodeMove") {
       d.moved = true;
       // snap the grabbed node; the rest of the selection (and all handles) follow
-      const target = snapPt({ x: d.anchor.x + p.x - d.start.x, y: d.anchor.y + p.y - d.start.y }, e.altKey, new Set([d.id]));
-      const dx = target.x - d.anchor.x, dy = target.y - d.anchor.y;
       const keys = new Set(d.keys);
+      const to = { x: d.anchor.x + p.x - d.start.x, y: d.anchor.y + p.y - d.start.y };
+      // also to the shape's own nodes that stay where they are
+      const own = d.before.items.find((i) => i.id === d.id), r = 7 / view.scale;
+      const still = e.altKey || !getState().snapObjects || own?.kind !== "vector" ? undefined
+        : own.paths.flatMap((q, pi) => (q.nodes ?? q.pts).filter((n, ki) => !keys.has(nodeKey(pi, ki)) && Math.hypot(n.x - to.x, n.y - to.y) < r))
+          .sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y))[0];
+      if (still) guides.current = [];
+      const target = still ?? snapPt(to, e.altKey, new Set([d.id]));
+      const dx = target.x - d.anchor.x, dy = target.y - d.anchor.y;
       const mv = (q?: Pt) => q && { x: q.x + dx, y: q.y + dy };
       previewNodes(d.before, d.id, (pi, ns) => ns.map((n, ki) => (keys.has(nodeKey(pi, ki)) ? { ...n, x: n.x + dx, y: n.y + dy, in: mv(n.in), out: mv(n.out) } : n)));
     } else if (d.kind === "bend") {
@@ -1983,6 +1991,11 @@ export function DesignCanvas() {
     setCanvasInteracting(false);
     guides.current = [];
     if (!d) return;
+    if (d.kind === "nodeMove" && d.moved) {
+      // let go on another line's end, or on the next node: they become one
+      const joined = joinTouching(d.before, getState().doc, d.id);
+      if (joined) { preview(joined); setState({ nodeSel: [] }); }
+    }
     if (d.kind === "move" && d.moved) {
       preview(movedBy(d.before, new Set(d.ids), d.dx, d.dy));
       setDragOffset(null);

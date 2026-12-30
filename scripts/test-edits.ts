@@ -723,11 +723,52 @@ function check(ok: unknown, what: string) {
       cut([circle, two], 1, [], 0, 0);
       check(paths().length === 2 && paths()[0].closed && paths()[1].pts.every((q: any) => q.x > 4.97), "Scissors: paths of one shape cross each other");
       cut([line([0, 0], [20, 0], [20, 10], [10, 10], [10, -10])], 0, [], 15, 0);
-      check(paths().length === 2 && xy(paths()[0]) === "0,0 10,0" && xy(paths()[1]) === "10,0 10,-10", "Scissors: a line's own loop");
+      check(paths().length === 1 && xy(paths()[0]) === "0,0 10,0 10,-10", "Scissors: without its own loop, a line is still one line");
       check(!cut([square], 0, [], 5, 0) && !cut([square], 0, [line([5, -5], [5, 5])], 0, 5), "Scissors: nothing crosses, or only once: from node to node instead");
       const many = Array.from({ length: 4000 }, (_, i) => line([i / 100, -5], [i / 100 + 0.004, 15])), t0 = Date.now();
       T.crossingsOn([line(...Array.from({ length: 4000 }, (_, i) => [i / 100, Math.sin(i / 50)] as [number, number]))], 0, many);
       check(Date.now() - t0 < 1500, `Scissors: thousands of lines take a moment (${Date.now() - t0} ms)`);
+    }
+    // Ends that meet become one (the user, 2026-12-29)
+    {
+      const T = await import("../src/lib/trim"), J = await import("../src/lib/touching");
+      const all = () => S.getState().doc.items as any[];
+      const vec = (id: string, ps: any[], more = {}) => ({ kind: "vector", id, name: id, layerId: "L1", paths: ps, ...more });
+      const load = (...its: any[]) => S.setState({ doc: { ...S.getState().doc, layers: [...layers, S.makeLayer(3, { id: "L4" })], items: its }, selection: [its[0].id], nodeSel: [], inGroup: null } as any);
+      const snip = (id: string, x: number, y: number) => {
+        const it = all().find((i) => i.id === id), rest = all().filter((i) => i.id !== id).flatMap((i) => i.paths);
+        const pc = T.pieceAt(it.paths[0], 0, T.crossingsOn(it.paths, 0, rest), T.nearestOn(it.paths[0], { x, y }).at);
+        if (pc) N.cutPiece(id, pc);
+      };
+      const box = (x: number, y: number) => ({ closed: true, pts: [{ x, y }, { x: x + 10, y }, { x: x + 10, y: y + 10 }, { x, y: y + 10 }] });
+      load(vec("a", [box(0, 0)]), vec("b", [box(5, 5)]));
+      snip("a", 10, 8); check(all().length === 2 && !all()[0].paths[0].closed, "Join: after one cut they're still two");
+      snip("b", 5, 8);
+      check(all().length === 1 && all()[0].id === "b" && all()[0].paths.length === 1 && all()[0].paths[0].closed && all()[0].paths[0].pts.length === 8, `Join: with the inner lines cut out, two squares are one closed outline: ${all().map((i) => i.paths.map(xy))}`);
+      S.undo(); check(all().length === 2 && all()[1].paths[0].closed, "Join: Undo takes the cut and the join back");
+      load(vec("a", [box(0, 0)]), vec("b", [box(5, 5)], { layerId: "L4" })); snip("a", 10, 8); snip("b", 5, 8);
+      check(all().length === 2, "Join: not across layers");
+      load(vec("a", [circle]), vec("b", [B.withNodes(B.ellipseNodes(10, 0, 10, 10), true)])); snip("a", 10, 0); snip("b", 0, 0);
+      check(all().length === 1 && all()[0].paths[0].closed && !!all()[0].paths[0].nodes, "Join: two circles too, and they stay curves");
+      load(vec("a", [line([0, 0], [10, 0])]), vec("b", [line([20, 5], [10, 5])]));
+      S.setState({ nodeSel: ["0:1"] }); N.nudgeNodes(0, 5);
+      check(all().length === 1 && xy(all()[0].paths[0]) === "0,0 10,5 20,5", "Join: an end nudged onto another's");
+      load(vec("a", [line([0, 0], [10, 0])]), vec("b", [line([20, 5], [10, 5])]), vec("c", [line([10, 5], [10, 9])]));
+      S.setState({ nodeSel: ["0:1"] }); N.nudgeNodes(0, 5);
+      check(all().length === 3, "Join: three ends at one spot stay apart");
+      load(vec("a", [line([0, 0], [10, 0], [10, 10], [0, 5])])); N.moveNodeTo(0, 3, 0, 0);
+      check(all()[0].paths[0].closed && xy(all()[0].paths[0]) === "0,0 10,0 10,10", "Join: an end moved onto its own other end closes the line");
+      load(vec("a", [line([0, 0], [4, 0], [10, 0], [10, 10])])); N.moveNodeTo(0, 1, 10, 0);
+      check(xy(all()[0].paths[0]) === "0,0 10,0 10,10", "Join: a node moved onto the next one");
+      load(vec("a", [box(0, 0)])); S.setState({ nodeSel: ["0:0"] }); N.breakAtNode();
+      check(!all()[0].paths[0].closed && all()[0].paths[0].pts.length === 5, "Join: Break still leaves two ends");
+      S.setState({ nodeSel: ["0:2"] }); N.nudgeNodes(1, 0);
+      check(!all()[0].paths[0].closed, "Join: and moving another node doesn't close it again");
+      const lots = (y: number) => Array.from({ length: 5000 }, (_, i) => line([i, y], [i + 0.5, y + 10]));
+      load(vec("a", lots(50)), vec("b", lots(150)));
+      const moved = { ...S.getState().doc, items: all().map((i) => (i.id === "a" ? { ...i, paths: [line([0, 0], [1, 1]), ...i.paths.slice(1)] } : i)) }, t0 = Date.now();
+      J.joinTouching(S.getState().doc, moved as any, "a");
+      check(Date.now() - t0 < 500, `Join: thousands of lines take a moment (${Date.now() - t0} ms)`);
     }
     put([square], ["0:0", "0:1", "0:2"]); N.deleteSegments();
     check(paths().map(xy).join("|") === "10,10 0,10 0,0", "Delete segment: every one between selected nodes, and no node left on its own");
