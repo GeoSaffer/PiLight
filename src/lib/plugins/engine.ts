@@ -13,16 +13,19 @@ export interface Limits {
   /** and its compiled code besides, if it has any */
   nativeMemory: number;
   stack: number;
-  /** longest it may work without a pause, ms: at its start, for a command, for an event or an answer */
+  /** longest it may work without a pause, ms: at its start; for a command and its window's preview, which the user waits for
+   *  and can cancel; for its part of a job or a layer; for an event, a panel or a drag. It works in a thread of its own, so
+   *  this only has to end one that never finishes: a slow computer can take ten times as long as a fast one. */
   startMs: number;
   commandMs: number;
+  stepMs: number;
   eventMs: number;
   /** longest request or log line, characters */
   callChars: number;
   logChars: number;
 }
 export const LIMITS: Limits = {
-  memory: 64 << 20, nativeMemory: 128 << 20, stack: 256 << 10, startMs: 3000, commandMs: 10000, eventMs: 2000, callChars: 8 << 20, logChars: 2000,
+  memory: 64 << 20, nativeMemory: 128 << 20, stack: 256 << 10, startMs: 10_000, commandMs: 120_000, stepMs: 20_000, eventMs: 10_000, callChars: 8 << 20, logChars: 2000,
 };
 
 /** What the plugin does reaches PiLight through these, and nothing else. */
@@ -158,7 +161,7 @@ export class Engine {
   }
   /** The values in the window it opened with request `id`: it answers with a picture (`ui.preview`). */
   preview(id: number, json: string) {
-    this.enter("preview", this.limits.eventMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
+    this.enter("preview", this.limits.commandMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
   }
   /** What's under a panel's fields, for these values: it answers with `panel.view`. */
   draw(panel: string, json: string) {
@@ -178,11 +181,11 @@ export class Engine {
   }
   /** Its part at a set moment, with a picture's pixels if it's about one; `Hooks.step` has what it gave back. */
   step(run: number, when: string, json: string, pixels: ArrayBuffer | null) {
-    this.enter("step", this.limits.commandMs, [this.ctx.newNumber(run), this.ctx.newString(when), this.ctx.newString(json), pixels ? this.ctx.newArrayBuffer(pixels) : this.ctx.undefined]);
+    this.enter("step", this.limits.stepMs, [this.ctx.newNumber(run), this.ctx.newString(when), this.ctx.newString(json), pixels ? this.ctx.newArrayBuffer(pixels) : this.ctx.undefined]);
   }
   /** A layer's shapes for the job: it answers with `layer.shapes`. */
   shape(id: number, json: string) {
-    this.enter("shape", this.limits.commandMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
+    this.enter("shape", this.limits.stepMs, [this.ctx.newNumber(id), this.ctx.newString(json)]);
   }
   /** The parts of one of its boxes, for these values: it answers with `box.parts`. */
   box(id: number, name: string, json: string) {

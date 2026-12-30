@@ -118,6 +118,9 @@ class Running implements Caller {
   /** messages it hasn't dealt with yet: the time by which the oldest has to be */
   private owed: number[] = [];
   private watch = 0;
+  /** how many messages it was sent, and has dealt with */
+  private sent = 0;
+  private dealt = 0;
   private asked: { id: number; method: string; args: string; pixels: Uint8Array | null }[] = [];
   private busy = false;
   private runs = new Map<number, { tab: string; command: { title: string }; changes: number; /** the design before and after its changes */ undo?: { first: Doc; last: Doc }; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
@@ -153,7 +156,14 @@ class Running implements Caller {
       this.up = true;
       w.onmessage = (e: MessageEvent<FromWorker>) => this.heard(e.data);
       w.onerror = (e) => this.end(e.message || t("It couldn't be started."));
-      this.watch = window.setInterval(() => { if (this.owed.length && Date.now() > this.owed[0]) this.end(t("It stopped answering.")); }, 500);
+      let last = Date.now();
+      this.watch = window.setInterval(() => {
+        // while the computer slept or PiLight itself was busy, its answer couldn't get here: that time doesn't count
+        const now = Date.now(), lost = now - last - 500;
+        last = now;
+        if (lost > 500) this.owed = this.owed.map((x) => x + lost);
+        else if (this.owed.length && now > this.owed[0]) this.end(t("It stopped answering."));
+      }, 500);
       const { id, name, version } = this.p.manifest;
       this.post({ do: "start", wasm: bytes, source: this.p.source, native: this.p.native, info: { id, name, version, pilight: APP_VERSION, app: APP_ID, language: language(), texts: this.p.texts }, limits: LIMITS }, LIMITS.startMs + 5000);
       this.waiting.splice(0).forEach((m) => this.send(m));
@@ -166,11 +176,12 @@ class Running implements Caller {
 
   private send(m: ToWorker) {
     if (!this.worker) return void (this.up || this.waiting.push(m));
-    this.post(m, m.do === "event" || m.do === "preview" || m.do === "draw" || m.do === "drag" || m.do === "box" ? LIMITS.eventMs : LIMITS.commandMs);
+    this.post(m, m.do === "event" || m.do === "draw" || m.do === "drag" || m.do === "box" ? LIMITS.eventMs : m.do === "step" || m.do === "shape" ? LIMITS.stepMs : LIMITS.commandMs);
   }
   private post(m: ToWorker, ms: number) {
     // each is allowed its time after the ones before it
     this.owed.push(Math.max(Date.now(), this.owed[this.owed.length - 1] ?? 0) + ms + GRACE);
+    this.sent++;
     this.worker!.postMessage(m, (m.do === "step" || m.do === "answer") && m.pixels ? [m.pixels] : []);
   }
 
@@ -178,6 +189,7 @@ class Running implements Caller {
     if (!this.worker) return;
     if (m.is === "idle") {
       this.owed.shift();
+      this.dealt++;
       // the next one's time starts now, not when it was sent
       if (this.owed.length) this.owed[0] = Math.min(this.owed[0], Date.now() + LIMITS.commandMs + GRACE);
     } else if (m.is === "asks") {
@@ -421,6 +433,9 @@ class Running implements Caller {
           if (p) { patch(this.id, { values: { ...p.values, [CHOSEN]: { ...p.values[CHOSEN], ...Object.fromEntries(form.remember.map((f) => [f, x[f]])) } } }); void save(); }
         }
         this.send({ do: "answer", id, ok: true, text: JSON.stringify(x), long: true });
+        // canceled in the middle of a long calculation: it's started afresh, so it can be used again at once
+        const upTo = this.sent;
+        if (!x) setTimeout(() => { if (this.worker && this.dealt < upTo) afresh(this.id, this); }, 1000);
       },
     } });
     if (pictures === true) this.ask(valuesOf(form.fields));
@@ -653,6 +668,15 @@ function halt(id: string) {
   running.delete(id);
 }
 
+/** Stop a plugin in the middle of something and start it again */
+function afresh(id: string, r: Running) {
+  if (running.get(id) !== r) return;
+  const panels = r.openPanels();
+  halt(id);
+  patch(id, { running: false });
+  panels.forEach((x) => openPanel(id, x));
+}
+
 /** Beside its panels' values: what was chosen last in its windows, for the fields they remember (no panel can have this id) */
 const CHOSEN = "last chosen";
 /** The values of a panel's fields */
@@ -710,11 +734,7 @@ subscribeStore(() => {
   if (tabs === tabsWere) return;
   tabsWere = tabs;
   for (const [id, r] of [...running]) {
-    if (!r.strayed(tabs)) continue;
-    const panels = r.openPanels();
-    halt(id);
-    patch(id, { running: false });
-    panels.forEach((x) => openPanel(id, x));
+    if (r.strayed(tabs)) afresh(id, r);
   }
 });
 
