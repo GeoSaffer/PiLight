@@ -13,8 +13,8 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import { croppedBy } from "../lib/mask";
 import {
-  booleanSelection, clearBooleanPreview, previewBoolean, breakApart, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
-  moveSelectionTo, moveSelectionToLaser, putTextOnPath, rotateSelection, smoothSelection, textAndGuide,
+  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
+  moveSelectionTo, moveSelectionToLaser, putTextOnPath, removeOverlaps, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { takesGcode } from "../lib/macros";
 import {
@@ -324,13 +324,17 @@ function PopButton({ title, icon, disabled, children }: { title: string; icon: R
 
 function ShapeBar() {
   const sel = useStore((s) => s.selection);
-  const items = useStore((s) => s.doc.items);
+  const doc = useStore((s) => s.doc);
+  const items = doc.items;
   const ids = new Set(sel);
   const picked = items.filter((i) => ids.has(i.id));
   const vecs = picked.filter((i) => i.kind === "vector").length;
+  const canCut = canCutShapes(doc, sel);
   const canMask = !!maskPair(picked), cropped = croppedBy(items, sel).length > 0;
   const canOnPath = !!textAndGuide(picked);
   const [tol, setTol] = useState(0.05);
+  const [ovTol, setOvTol] = useState(0.05);
+  const [ovOpen, setOvOpen] = useState(false);
   const tip = useKeyTip();
   /** a command's button: its icon, and its key (if it has one) in the tooltip after `label` */
   const btn = (id: string, label: string, more: string, onClick: () => void, enabled: boolean, hover?: () => void) => (
@@ -343,12 +347,41 @@ function ShapeBar() {
       {btn("tools.subtract", t("Subtract"), t(": cut later picks out of the first one you selected"), () => booleanSelection("subtract"), vecs > 1, () => previewBoolean("subtract"))}
       {btn("tools.intersect", t("Intersect"), t(": keep only the overlap"), () => booleanSelection("intersect"), vecs > 1, () => previewBoolean("intersect"))}
       {btn("tools.exclude", t("Exclude"), t(": keep everything except the overlap"), () => booleanSelection("exclude"), vecs > 1, () => previewBoolean("exclude"))}
+      {btn("tools.cutShapes", t("Cut Shapes"), t(": slice the first selected shape(s) using the second selected closed Cut/Line shape, then remove the cutter (Fill targets stay closed)"), cutShapesSelection, canCut)}
       <span className="tb-sep" />
-      {btn("arrange.breakApart", t("Break apart"), t(": one object per shape with its holes; a single shape comes apart from its holes"), breakApart, vecs > 0)}
+      <PopButton title={tip("arrange.breakApart", t("Break apart"), t(": separate shapes/holes or explode every edge into individual line segments"))} disabled={vecs < 1} icon={<MenuIcon id="arrange.breakApart" />}>
+        {(close) => (
+          <div className="tb-pop-menu">
+            <button className="btn small wide" title={tip("arrange.breakApart", t("Break apart (shapes / holes)"), t(": one object per shape with its holes; a single shape comes apart from its holes"))} onClick={() => { breakApart(); close(); }}>
+              <MenuIcon id="arrange.breakApart" size={15} /> {t("Break apart (shapes / holes)")}
+            </button>
+            <button className="btn small wide" title={tip("arrange.breakSegments", t("Break into segments"), t(": split every selected shape into individual line/curve segments between nodes"))} onClick={() => { breakIntoSegments(); close(); }}>
+              <MenuIcon id="arrange.breakSegments" size={15} /> {t("Break into segments")}
+            </button>
+          </div>
+        )}
+      </PopButton>
       {btn("arrange.combine", t("Combine"), t(": one object, so inner shapes act as holes"), combineSelection, vecs > 1)}
       <span className="tb-sep" />
       {btn("tools.join", t("Auto-join"), t(": weld open lines whose ends touch (within {dist}) into continuous outlines — fixes broken DXF / SVG imports", { dist: fmtLen(0.1, getState().units) }), () => cleanUp("join"), vecs > 0)}
-      {btn("tools.dedupe", t("Delete duplicates"), t(": remove shapes and lines lying on top of each other, so nothing is cut twice"), () => cleanUp("dedupe"), vecs > 0)}
+      <PopButton title={tip("tools.dedupe", t("Delete duplicates / Remove overlapping lines"), t(": remove repeated shapes or trim shared partial edges"))} disabled={vecs < 1} icon={<MenuIcon id="tools.dedupe" />}>
+        {(close) => (
+          <div className="tb-pop-menu">
+            <button className="btn small wide" title={tip("tools.dedupe", t("Delete duplicates"), t(": remove shapes and lines lying on top of each other"))} onClick={() => { setOvOpen(false); cleanUp("dedupe"); close(); }}>
+              <MenuIcon id="tools.dedupe" size={15} /> {t("Delete duplicates")}
+            </button>
+            <button className={`btn small wide${ovOpen ? " primary" : ""}`} title={tip("tools.removeOverlaps", t("Remove overlapping lines"), t(": trim shared walls and partial overlaps on Cut/Line layers"))} onClick={() => setOvOpen((v) => !v)}>
+              <MenuIcon id="tools.removeOverlaps" size={15} /> {t("Remove overlapping lines…")}
+            </button>
+            {ovOpen && (
+              <div className="tb-pop-sub">
+                <Num label={t("Tolerance")} unit="mm" pick="tolerance" value={ovTol} min={0.005} max={2} step={0.01} onChange={setOvTol} hint={t("Maximum gap between two overlapping lines to merge into a single cut (0.05 mm default; increase for rough CAD exports).")} />
+                <button className="btn small primary wide" onClick={() => { removeOverlaps(ovTol); setOvOpen(false); close(); }}>{t("Remove Overlaps")}</button>
+              </div>
+            )}
+          </div>
+        )}
+      </PopButton>
       <span className="tb-sep" />
       <PopButton title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in"))} disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
         {(close) => <OffsetForm done={close} />}

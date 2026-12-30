@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { getPrefs, setPrefs } from "../prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { align, booleanSelection, copySelection, cutSelection, deleteSelection, distribute, duplicateSelection, enterGroup, exitGroup, flip, groupSelection, paste, pasteInPlace, rotateSelection, traceSelection } from "./arrange";
+import { align, booleanSelection, copySelection, cutSelection, cutShapesSelection, deleteSelection, distribute, duplicateSelection, enterGroup, exitGroup, flip, groupSelection, paste, rotateSelection, traceSelection } from "./arrange";
 import { openLaserTest, openSetupChecklist, openHelp, reportIssue } from "./help";
 import { importDialog } from "./importing";
 import { openSimWindow } from "../simLink";
@@ -19,7 +20,7 @@ import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, fram
 import { exportArtworkSvg } from "./printAndCut";
 import { chooseLanguage, importLightBurnDialog, newProject, openProject, openRecent, requestClose, saveProject, startWithoutPlugins } from "./project";
 import { startTangentCircles } from "./tangent";
-import { breakApart, cleanUp, combineSelection, convertToPath, keepCrop, maskImage, ungroupOrBreakApart } from "./shapes";
+import { breakApart, breakIntoSegments, cleanUp, combineSelection, convertToPath, keepCrop, maskImage, removeOverlaps, ungroupOrBreakApart } from "./shapes";
 
 // ---------------------------------------------------------------- units
 
@@ -112,6 +113,7 @@ export function handleMenu(id: string) {
     "tools.subtract": () => booleanSelection("subtract"),
     "tools.intersect": () => booleanSelection("intersect"),
     "tools.exclude": () => booleanSelection("exclude"),
+    "tools.cutShapes": () => cutShapesSelection(),
     "tools.offset": () =>
       getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
         ? setState({ offsetOpen: true })
@@ -136,9 +138,11 @@ export function handleMenu(id: string) {
     "tools.mask": () => (croppedBy(getState().doc.items, getState().selection).length ? keepCrop() : maskImage()),
     "tools.artLibrary": () => setState({ artLibraryOpen: true }),
     "arrange.breakApart": breakApart,
+    "arrange.breakSegments": breakIntoSegments,
     "arrange.combine": combineSelection,
     "arrange.toPath": convertToPath,
     "tools.dedupe": () => cleanUp("dedupe"),
+    "tools.removeOverlaps": () => removeOverlaps(),
     "tools.library": () => setState({ libraryOpen: true }),
     "laser.add": () => setState({ addLaserOpen: true }),
     "laser.connect": () => (getState().connected ? null : connectOrOffer()),

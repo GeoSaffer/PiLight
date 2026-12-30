@@ -14,7 +14,7 @@ import { guidesOf, placeGuide } from "../lib/guides";
 import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/layerSettings";
 import { findLayer } from "../lib/subLayers";
 import {
-  breakAtNode, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
+  breakAtNode, canCutShapes, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
   clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, keepCrop, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
@@ -256,12 +256,15 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
           { text: t("Subtract"), action: run("tools.subtract"), ...key("tools.subtract"), ...ic("tools.subtract"), enabled: two },
           { text: t("Intersect"), action: run("tools.intersect"), ...key("tools.intersect"), ...ic("tools.intersect"), enabled: two },
           { text: t("Exclude"), action: run("tools.exclude"), ...key("tools.exclude"), ...ic("tools.exclude"), enabled: two },
+          { text: t("Cut Shapes"), action: run("tools.cutShapes"), ...key("tools.cutShapes"), ...ic("tools.cutShapes"), enabled: canCutShapes(st.doc, st.selection) },
           SEP,
           { text: t("Combine"), action: run("arrange.combine"), ...key("arrange.combine"), ...ic("arrange.combine"), enabled: two },
           { text: t("Break Apart"), action: run("arrange.breakApart"), ...key("arrange.breakApart"), ...ic("arrange.breakApart"), enabled: breakable },
+          { text: t("Break into Segments"), action: run("arrange.breakSegments"), ...key("arrange.breakSegments"), ...ic("arrange.breakSegments"), enabled: breakable },
           SEP,
           { text: t("Auto-join"), action: run("tools.join"), ...key("tools.join"), ...ic("tools.join") },
           { text: t("Delete Duplicates"), action: run("tools.dedupe"), ...key("tools.dedupe"), ...ic("tools.dedupe") },
+          { text: t("Remove Overlapping Lines"), action: run("tools.removeOverlaps"), ...key("tools.removeOverlaps"), ...ic("tools.removeOverlaps") },
         ],
       });
     }
