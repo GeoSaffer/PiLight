@@ -1,4 +1,5 @@
 // Print & Cut: registration marks, aligning to a print, exporting the artwork.
+import { isMask } from "../mask";
 import { t as tr } from "../i18n";
 import { fmtLen } from "../units";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -352,7 +353,7 @@ export function alignToPrint(m1: Pt, m2: Pt, allowScale: boolean) {
 
 /** Artwork as an SVG at true size (mm), for printing: images embedded, fills black, lines and marks as hairlines. */
 export async function exportArtworkSvg() {
-  const doc = withoutCutLine(getState().doc);
+  const all = withoutCutLine(getState().doc), doc = { ...all, items: all.items.filter((i) => !isMask(i)) };
   const b = unionBox(doc.items);
   if (!b) return toast(tr("Nothing to export."), "error");
   const pad = 5;

@@ -261,6 +261,9 @@ export interface VectorItem {
   text?: TextSpec;
   barcode?: BarcodeSpec;
   shape?: ShapeSpec;
+  /** it's a mask for the picture it lies on, and is never engraved (lib/mask.ts): from 0, white (the picture shows as it
+   *  is), to 1, black (nothing of it shows) */
+  maskShade?: number;
   /** holding tabs placed by hand, points on its outlines (lib/holdTabs.ts); none: the layer's automatic ones */
   tabs?: Pt[];
   /** made by a plugin that can edit it (lib/plugins/made.ts) */
@@ -304,6 +307,9 @@ export interface ImageItem {
   /** what Apply Mask cut this one out of, for Remove Mask: the whole picture, which part of it this is (0..1 of its width
    *  and height, so it holds however this one is moved, turned or sized), and what a plugin made the whole one from */
   whole?: { imageId: string; x: number; y: number; w: number; h: number; made?: import("./plugins/made").Changed };
+  /** the shapes it was masked with, which Remove Mask puts back, and the picture's top left, top right and bottom left
+   *  corners when they left the design */
+  cutBy?: { shapes: VectorItem[]; at: Pt[] };
   /** degrees about the image center (clockwise on screen); x/y/w/h are the unrotated picture */
   rotation?: number;
   /** how far it leans before it's turned: mm along its width for each mm down its height (none: a rectangle) */

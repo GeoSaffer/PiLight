@@ -8,7 +8,7 @@ import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type NestOptions, type NestPlacement } from "../api";
-import { closedOf, croppedBy, neededPart, unmasked, wholeOf } from "../mask";
+import { canBeMask, closedOf, croppedBy, isMask, type Mask, masksOn, neededPart, notMask, shadeOf, shapesOf, toPixels, unmasked, wholeOf, withShapes } from "../mask";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, shapePaths, translate, unionBox } from "../geom";
 import { commit, commitWithPages, finishEdit, getState, inBurnOrder, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { freeLayerColor } from "../layerColors";
@@ -207,46 +207,35 @@ export async function convertToBitmap() {
 
 // ---------------------------------------------------------------- image masks
 
-/** The selected image and the closed shape(s) to mask it with, if that's what's selected. */
-/** What a picture on its own is masked to: the closed shape (with its group) lying highest on it. One all around the
- *  picture would crop nothing, so it isn't meant. */
-function shapesOn(im: ImageItem): VectorItem[] {
-  const { doc } = getState(), b = itemBox(im), can = (i: Item): i is VectorItem => i.kind === "vector" && pickable(i, doc) && closedOf(i.paths).length > 0;
-  const drawn = inBurnOrder(doc);
-  for (let n = drawn.length - 1; n >= 0; n--) {
-    const it = drawn[n];
-    if (!can(it)) continue;
-    const o = itemBox(it);
-    if (o.maxX <= b.minX || o.minX >= b.maxX || o.maxY <= b.minY || o.minY >= b.maxY) continue;
-    if (o.minX <= b.minX && o.maxX >= b.maxX && o.minY <= b.minY && o.maxY >= b.maxY) continue;
-    const all = new Set(withGroups([it.id]));
-    return all.has(im.id) ? [it] : doc.items.filter((i): i is VectorItem => all.has(i.id) && can(i));
-  }
-  return [];
+/** The selected shapes become masks, to be put on a picture (the user, 2026-12-30). */
+export function makeMask() {
+  const ids = selectedItems().filter(canBeMask).map((i) => i.id);
+  if (!ids.length) return toast(t("Select a closed shape first."), "error");
+  updateItems(ids, (it) => ({ ...it, maskShade: 0 }) as Item);
+  setState({ selection: ids });
 }
 
-export function maskPair(items: Item[] = selectedItems()) {
-  const one = items.length === 1 ? items[0] : null;
-  if (one?.kind === "image") {
-    const on = one.mask?.length ? [] : shapesOn(one);
-    return on.length ? { image: one, shapes: on } : null;
-  }
-  const imgs = items.filter((i): i is ImageItem => i.kind === "image");
-  const shapes = items.filter((i): i is VectorItem => i.kind === "vector" && i.paths.some((p) => p.closed));
-  if (imgs.length !== 1 || !shapes.length || imgs.length + shapes.length !== items.length) return null;
-  return { image: imgs[0], shapes };
+const onScreen = (doc: Doc) => { const hidden = new Set(doc.layers.filter((l) => l.hidden).map((l) => l.id)); return inBurnOrder(doc).filter((i) => !hidden.has(i.layerId)); };
+/** The pictures with masks on them, each with its masks, that the selection is about: the picture or one of the masks. */
+export function masksToApply(): { pic: ImageItem; masks: Mask[] }[] {
+  const { doc, selection } = getState();
+  if (!selection.length) return [];
+  const sel = new Set(selection), by = new Map(doc.items.map((i) => [i.id, i]));
+  return [...masksOn(onScreen(doc))].map(([id, masks]) => ({ pic: by.get(id) as ImageItem, masks })).filter(({ pic, masks }) => sel.has(pic.id) || masks.some((m) => sel.has(m.id)));
+}
+export const canApplyMask = () => toApply().length > 0 || masksToApply().length > 0;
+
+/** Cut the pictures to the masks on them, faded where a mask is gray: what's left is a picture that fits in the mask. The
+ *  masks leave the design; Edit Mask and Remove Mask bring them back with the whole picture (the user, 2026-12-30). */
+export async function applyMask() {
+  if (toApply().length) return keepCrop();
+  const on = masksToApply();
+  if (!on.length) return toast(selectedItems().some(isMask) ? t("Drag the mask onto a picture first.") : t("Turn a shape into a mask with Make Mask, and put it on the picture."), "error");
+  const masks = on.flatMap((o) => o.masks);
+  await cropPictures(on.map((o) => o.pic), on.map((o) => ({ ...o.pic, mask: o.masks.flatMap((m) => closedOf(m.paths)), maskBy: o.masks.map((m) => m.id) })), masks);
 }
 
-/** Cut the selected picture to the shape: what's left is a picture that fits in it. The shape stays, to cut the piece out
- *  round the photo for example, and Remove Mask brings the whole picture back (the user, 2026-12-30). */
-export async function maskImage() {
-  const pair = maskPair();
-  if (!pair) return toast(t("Put a closed shape on the picture, then select the picture."), "error");
-  const { image } = pair, mask = pair.shapes.flatMap((s) => closedOf(s.paths));
-  if (await cropPictures([image], [{ ...image, mask }])) toast(t("Masked. The shape is still there, and Remove Mask brings the whole picture back."));
-}
-
-/** What Apply Mask works on, in designs from before Mask Image cut the picture itself: the pictures whose crop follows a shape, or else selected ones with a crop of their own that
+/** What Apply Mask works on in designs from PiLight 1.4: the pictures whose crop follows a shape, or else selected ones with a crop of their own that
  *  still have the rest of the picture round it (applied by 1.4, or the shape was deleted). */
 export function toApply(): ImageItem[] {
   const { doc, selection } = getState(), follow = croppedBy(doc.items, selection);
@@ -258,40 +247,59 @@ const partOf = (it: ImageItem) => {
 };
 
 export async function keepCrop() {
-  const pics = toApply();
-  if (pics.length) await cropPictures(pics, pics);
+  const pics = toApply(), by = new Set(pics.flatMap((p) => p.maskBy ?? []));
+  if (pics.length) await cropPictures(pics, pics, getState().doc.items.filter((i): i is VectorItem => i.kind === "vector" && by.has(i.id)));
 }
 
 /** The pictures `was` become `pics`, the same ones with a crop: they're cut down to it, so nothing of the old edges is left
  *  (PiLight#229), and the whole one is kept for Remove Mask. The outline stays with the picture, for a clean edge that isn't
- *  a rectangle. */
-async function cropPictures(was: ImageItem[], pics: ImageItem[]): Promise<boolean> {
+ *  a rectangle. The shapes they're cropped to are kept with them. */
+async function cropPictures(was: ImageItem[], pics: ImageItem[], shapes: VectorItem[]): Promise<boolean> {
   const st = getState();
   const cut = new Map<string, Partial<ImageItem>>();
   try {
     for (const it of pics) {
-      const part = partOf(it);
+      const { dataUrl, el } = imageCache.get(it.imageId) ?? {};
+      const loaded = dataUrl && el?.complete && el.naturalWidth;
+      if (!loaded && !shapes.some(isMask)) continue; // a crop from 1.4 stays as it is without its picture
+      if (!loaded) throw new Error(t("The picture is still loading. Try again in a moment."));
+      const W = el.naturalWidth, H = el.naturalHeight, gray = shapes.filter(isMask).filter((m) => it.maskBy?.includes(m.id) && shadeOf(m) > 0);
+      const part = neededPart(it, W, H) ?? (gray.length ? { x: 0, y: 0, w: W, h: H, place: { x: it.x, y: it.y, w: it.w, h: it.h } } : null);
       if (!part) continue;
-      const { dataUrl, el } = imageCache.get(it.imageId)!, c = document.createElement("canvas");
+      const c = document.createElement("canvas"), x = c.getContext("2d")!, at = toPixels(it, W, H);
       c.width = part.w; c.height = part.h;
-      c.getContext("2d")!.drawImage(el, part.x, part.y, part.w, part.h, 0, 0, part.w, part.h);
+      x.drawImage(el, part.x, part.y, part.w, part.h, 0, 0, part.w, part.h);
+      // a gray mask fades the picture to what isn't engraved; what's see-through stays that
+      x.globalCompositeOperation = "source-atop";
+      x.fillStyle = it.invert ? "#000" : "#fff";
+      for (const m of gray) {
+        x.globalAlpha = shadeOf(m);
+        x.beginPath();
+        for (const p of closedOf(m.paths)) {
+          p.pts.map(at).forEach((q, i) => (i ? x.lineTo(q.x - part.x, q.y - part.y) : x.moveTo(q.x - part.x, q.y - part.y)));
+          x.closePath();
+        }
+        x.fill("evenodd");
+      }
       // photos stay JPEG (smaller projects); anything that may be transparent stays PNG
       const url = /^data:image\/jpe?g/i.test(dataUrl) ? c.toDataURL("image/jpeg", 0.95) : c.toDataURL("image/png");
       if (!url.startsWith("data:image/")) continue;
       const info = await api.importImage(url.slice(url.indexOf(",") + 1));
       await cacheImage(info.id, url);
-      cut.set(it.id, { imageId: info.id, ...part.place, whole: wholeOf(it, part, el.naturalWidth, el.naturalHeight) });
+      cut.set(it.id, { imageId: info.id, ...part.place, whole: wholeOf(it, part, W, H) });
     }
   } catch (e) {
     toast(String(e), "error");
     return false;
   }
-  const by = new Map(pics.map((p) => [p.id, cropTo(p, cut.get(p.id))]));
+  const gone = new Set(shapes.map((s) => s.id));
+  // of several pictures, each keeps its own shapes
+  const by = new Map(pics.map((p) => [p.id, withShapes(cropTo(p, cut.get(p.id)), shapes.filter((s) => !p.maskBy || p.maskBy.includes(s.id)))]));
   const put = () => {
     const { doc } = getState();
-    commit({ ...doc, items: doc.items.map((it) => by.get(it.id) ?? it) }, { selection: [...by.keys()] });
+    commit({ ...doc, items: doc.items.flatMap((it) => (gone.has(it.id) ? [] : [by.get(it.id) ?? it])) }, { selection: [...by.keys()] });
   };
-  if (cut.size) return finishEdit(st, was, put);
+  if (cut.size) return finishEdit(st, [...was, ...shapes], put);
   put();
   return true;
 }
@@ -302,8 +310,38 @@ const cropTo = (it: ImageItem, to?: Partial<ImageItem>): ImageItem => {
 };
 const uncropped = ({ maskBy: _b, ...rest }: ImageItem): ImageItem => rest;
 
-export function removeMask(ids: string[]) {
-  updateItems(ids, (it) => unmasked(it as ImageItem, (id) => imageCache.has(id)));
+/** The whole pictures again, with the masks that cut them; `then` says what becomes of those. */
+function uncut(ids: string[], then: (shape: VectorItem) => VectorItem) {
+  const { doc } = getState(), of = new Set(ids), used = new Set(doc.items.map((i) => i.id)), layers = new Set(doc.layers.map((l) => l.id));
+  // a layer that's gone: the first one shapes can go on
+  const other = (doc.layers.find((l) => l.mode !== "image") ?? doc.layers[0])?.id, back: string[] = [];
+  const items = doc.items.flatMap((it): Item[] => {
+    if (!of.has(it.id)) return [it];
+    if (it.kind !== "image") return [isMask(it) ? notMask(it) : it];
+    const shapes = shapesOf(it).map((s) => {
+      const id = used.has(s.id) ? newId() : s.id; // a copy of the picture brings masks of its own
+      used.add(id); back.push(id);
+      return then({ ...s, id, layerId: layers.has(s.layerId) ? s.layerId : other });
+    });
+    return [unmasked(it, (id) => imageCache.has(id)), ...shapes];
+  });
+  return { doc: { ...doc, items }, back };
+}
+
+/** Pictures are whole again, and masks are ordinary shapes again. */
+export const removeMask = (ids: string[]) => void commit(uncut(ids, notMask).doc);
+
+/** What Remove Mask works on: the selected masks and masked pictures. */
+export const masksToRemove = (): string[] => {
+  const { doc, selection } = getState(), old = croppedBy(doc.items, selection).map((p) => p.id);
+  return old.length ? old : selectedItems().filter((i) => isMask(i) || (i.kind === "image" && !!i.mask?.length)).map((i) => i.id);
+};
+
+/** Back to before Apply Mask, with the masks selected, to change them and apply them again. */
+export const canEditMask = (it: Item | undefined): it is ImageItem => it?.kind === "image" && !it.maskBy?.length && shapesOf(it).length > 0;
+export function editMask(id: string) {
+  const { doc, back } = uncut([id], (s) => ({ ...s, maskShade: s.maskShade ?? 0 }));
+  if (back.length) commit(doc, { selection: back });
 }
 
 // ---------------------------------------------------------------- clean-up

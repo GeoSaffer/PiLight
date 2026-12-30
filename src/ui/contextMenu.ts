@@ -8,14 +8,14 @@ import { Image } from "@tauri-apps/api/image";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import ICONS from "../lib/icons.json";
-import { croppedBy } from "../lib/mask";
+import { canBeMask, isMask } from "../lib/mask";
 import { allPages, commit, getState, selectedItems, setState, toast } from "../lib/store";
 import { guidesOf, placeGuide } from "../lib/guides";
 import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/layerSettings";
 import { findLayer } from "../lib/subLayers";
 import {
   breakAtNode, canCutShapes, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
-  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, keepCrop, toApply, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
+  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, applyMask, canApplyMask, canEditMask, editMask, makeMask, masksToRemove, removeMask, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
@@ -226,14 +226,13 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     if (onPath) items.push({ text: t("Edit Path"), action: () => editTextPath(one.id), ...ic("tools.textOnPath") }, { text: t("Remove Path"), action: () => takeTextOffPath(one.id) });
     if (sel.length === 1 && vectors.length === 1 && !isText) items.push({ text: t("Edit Nodes"), action: () => setState({ tool: "node" }), ...ic("tools.node") });
     if (textAndGuide(sel)) items.push({ text: t("Put Text on Path"), action: () => putTextOnPath(), ...ic("tools.textOnPath") });
-    const cropped = croppedBy(st.doc.items, st.selection).map((p) => p.id);
-    // on a picture alone too, gray until a shape lies on it; Remove Mask right below, from the shape as well as the
-    // picture (the user, 2026-12-29)
-    const canMask = !cropped.length && !!maskPair(sel);
-    if (canMask || cropped.length || one?.kind === "image") items.push({ text: t("Mask Image"), action: () => void maskImage(), ...ic("tools.mask"), enabled: canMask });
-    const masked = cropped.length ? cropped : images.filter((i) => i.kind === "image" && i.mask?.length).map((i) => i.id);
+    // masking (the user, 2026-12-30): a shape is made a mask, put on a picture and applied; it can be changed again or
+    // removed at any time
+    if (vectors.some((v) => canBeMask(v)) && !sel.some(isMask)) items.push({ text: t("Make Mask"), action: makeMask, ...ic("tools.makeMask") });
+    if (canApplyMask() || sel.some(isMask)) items.push({ text: t("Apply Mask"), action: () => void applyMask(), ...ic("tools.mask"), enabled: canApplyMask() });
+    if (canEditMask(one ?? undefined)) items.push({ text: t("Edit Mask"), action: () => editMask(one!.id) });
+    const masked = masksToRemove();
     if (masked.length) items.push({ text: t("Remove Mask"), action: () => removeMask(masked) });
-    if (toApply().length) items.push({ text: t("Apply Mask"), action: () => void keepCrop() });
     // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
     if (images.length) {
       items.push({

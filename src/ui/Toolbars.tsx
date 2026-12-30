@@ -10,9 +10,10 @@ import { Menu } from "@tauri-apps/api/menu";
 import { freshParts } from "../lib/groups";
 import { addPage, getState, holdHistory, nextPageNames, removePage, type Page, renamePage, selectedItems, setState, switchPage, updateItems, useDragOffset, useStore, type View } from "../lib/store";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { canBeMask } from "../lib/mask";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import {
-  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, offsetSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, toApply, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, offsetSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, applyMask, canApplyMask, makeMask, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, removeOverlaps, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { takesGcode } from "../lib/macros";
@@ -336,7 +337,6 @@ function ShapeBar() {
   const picked = items.filter((i) => ids.has(i.id));
   const vecs = picked.filter((i) => i.kind === "vector").length;
   const canCut = canCutShapes(doc, sel);
-  const canMask = !!maskPair(picked), cropped = toApply().length > 0;
   const canOnPath = !!textAndGuide(picked);
   const [tol, setTol] = useState(0.05);
   const [ovTol, setOvTol] = useState(0.05);
@@ -411,9 +411,8 @@ function ShapeBar() {
         )}
       </PopButton>
       <span className="tb-sep" />
-      {cropped
-        ? btn("tools.mask", t("Apply Mask"), t(": the picture stays cropped as it is now, and no longer follows the shape"), () => void keepCrop(), true)
-        : btn("tools.mask", t("Mask Image"), t(": cut the selected picture to the shape on it"), () => void maskImage(), canMask)}
+      {btn("tools.makeMask", t("Make Mask"), t(": turn the selected shape into a mask, to put on a picture"), makeMask, picked.some(canBeMask))}
+      {btn("tools.mask", t("Apply Mask"), t(": cut the picture to the mask on it"), () => void applyMask(), canApplyMask())}
       {btn("tools.textOnPath", t("Put text on path"), t(": lay the text along the other selected shape"), putTextOnPath, canOnPath)}
     </>
   );

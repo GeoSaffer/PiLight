@@ -1458,6 +1458,11 @@ textarea.gcode-block { width: 100%; resize: vertical; font-size: 11px; backgroun
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow);
 }
 .text-options .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* a mask's white-to-black slider, under it on the design */
+.mask-bar { position: absolute; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 8px var(--shadow); }
+.mask-bar input { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 12px; margin: 0; border: 1px solid var(--muted); border-radius: 6px; background: linear-gradient(to right, #fff, #000); cursor: pointer; }
+.mask-bar input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 20px; border: 2px solid var(--panel); border-radius: 5px; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mask-bar .btn { flex: none; }
 .shape-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; padding: 0; }
 /* just the fields, stacked, no title (the user knows what they selected) */
 .shape-options { width: auto; padding: 8px 10px; }

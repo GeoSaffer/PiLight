@@ -2149,7 +2149,7 @@ function check(ok: unknown, what: string) {
     start();
     S.setState({ selection: ["a"] });
     C.keepCrop();
-    check(ids().sort().join() === "a,pic" && !im().maskBy && at() === 10 && getState().selection.join() === "pic", "Apply Mask keeps the shape");
+    check(ids().join() === "pic" && !im().maskBy && im().cutBy.shapes[0].id === "a" && at() === 10 && getState().selection.join() === "pic", "Apply Mask takes the shape along");
     move(["pic"], 5);
     check(at() === 15, "a kept crop goes with the picture");
     start();
@@ -2158,16 +2158,59 @@ function check(ok: unknown, what: string) {
     start();
     C.removeMask(["pic"]);
     check(!im().mask && !im().maskBy && ids().length === 2, "Remove Mask");
-    // the picture on its own: the shape highest on it, not one all around it or beside it
-    const on = (...items: any[]) => { reset([pic, ...items], ["pic"]); return C.maskPair()?.shapes.map((i) => i.id).join() ?? ""; };
-    const big: any = { ...sq("big", 0), paths: [{ closed: true, pts: [{ x: -5, y: -5 }, { x: 105, y: -5 }, { x: 105, y: 85 }, { x: -5, y: 85 }] }] };
-    check(on(sq("a", 10), sq("b", 20)) === "b" && on(sq("a", 10), big) === "a" && on(sq("a", 300)) === "" && on(big) === "" && on() === "", "a picture alone: the shape on it");
-    check(on({ ...sq("a", 10), paths: [{ ...sq("a", 10).paths[0], closed: false }] }) === "", "an open line can't crop");
-    on(sq("a", 10)); await C.maskImage();
-    check(!im().maskBy && at() === 10 && getState().selection.join() === "pic" && ids().sort().join() === "a,pic", "masked from the picture alone; the shape stays");
-    move(["a"], 7);
-    check(at() === 10, "and moving the shape leaves the picture alone");
-    check(C.maskPair() === null, "a cropped picture isn't cropped again by itself");
+    // Make Mask, Apply Mask, Edit Mask
+    const cache = (await import("../src/lib/actions/importing")).imageCache, el: any = { complete: true, naturalWidth: 200, naturalHeight: 160 };
+    cache.set("i", { el, dataUrl: "data:image/png;base64,AA" } as any);
+    const box2 = (id: string, x: number, y: number, w: number, h: number): any => ({ ...sq(id, 0), paths: [{ closed: true, pts: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] }] });
+    const mk = (id: string, x: number, w = 20, shade = 0): any => ({ ...box2(id, x, 10, w, 20), maskShade: shade });
+    const on = (items: any[], shift?: any) => [...K.masksOn(items, shift)].map(([p, ms]) => `${p}:${ms.map((m) => m.id).join("+")}`).join();
+    const pic9 = { ...pic, id: "pic9", x: 90 };
+    check(on([pic, mk("a", 10)]) === "pic:a" && on([mk("a", 10), pic]) === "pic:a" && on([pic, box2("a", 10, 10, 20, 20)]) === "" && on([pic, mk("a", 300)]) === "", "a mask goes with the picture it lies on, a shape doesn't");
+    check(on([pic, pic9, mk("a", 85)]) === "pic9:a" && on([pic, pic9, mk("a", 75)]) === "pic:a" && on([pic, { ...pic, id: "pic9" }, mk("a", 10)]) === "pic9:a", "the picture it covers most of, the top one of two");
+    check(on([pic, mk("a", 300)], (id: string) => (id === "a" ? [-280, 0] : [0, 0])) === "pic:a" && on([{ ...pic, mask: K.closedOf(sq("a", 10).paths) }, mk("a", 10)]) === "", "while it's dragged; not on one that's cut already");
+    check([K.shadeOf(mk("a", 0, 1, -3)), K.shadeOf(mk("a", 0, 1, 7)), K.shadeOf(mk("a", 0, 1, NaN)), K.shadeOf(mk("a", 0, 1, 0.4))].join() === "0,1,0,0.4", "shades stay between white and black");
+    reset([pic, sq("a", 10), { ...sq("line", 20), paths: [{ ...sq("line", 20).paths[0], closed: false }] }], ["a", "line"]);
+    C.makeMask();
+    const a0 = () => getState().doc.items.find((i) => i.id === "a") as any;
+    check(a0().maskShade === 0 && (getState().doc.items[2] as any).maskShade === undefined && getState().selection.join() === "a", "Make Mask takes closed shapes");
+    {
+      const R = await import("../src/lib/runOnly"), run = R.runDoc(getState().doc, getState() as any);
+      check(run.items.map((i) => i.id).join() === "pic,line", "a mask is never engraved");
+      const w = (o: any = {}) => K.maskWaits({ ...getState(), ...o });
+      check(w() && !w({ selectedOnly: true }) && w({ selectedOnly: true, selection: ["pic"] }) && !w({ doc: { ...getState().doc, items: [pic, sq("a", 10)] } }), "said before a job when it isn't applied");
+    }
+    C.removeMask(["a"]);
+    check(!("maskShade" in a0()), "Remove Mask makes it a shape again");
+    S.undo();
+    // the shape is an engraver's box inside the picture; no page here to cut it with, so a stand-in canvas
+    const drew: any[] = [], had = (globalThis as any).document;
+    const g2: any = new Proxy({}, { get: (o, k) => (k in o ? o[k as any] : (...v: any[]) => { drew.push([k, o.globalAlpha, o.fillStyle, ...v]); }), set: (o, k, v) => ((o[k as any] = v), true) });
+    (globalThis as any).document = { ...had, createElement: () => ({ getContext: () => g2, toDataURL: () => "data:nothing" }) };
+    reset([pic, { ...a0(), maskShade: 0.4 }], ["pic"]);
+    check(C.canApplyMask(), "applied from the picture or the mask");
+    await C.applyMask();
+    (globalThis as any).document = had;
+    check(drew.some((d) => d[0] === "fill" && d[1] === 0.4 && d[2] === "#fff"), "a gray mask fades the picture");
+    check(!im().maskBy && at() === 10 && getState().selection.join() === "pic" && ids().join() === "pic" && im().cutBy.shapes[0].maskShade === 0.4, "Apply Mask cuts the picture; the mask leaves");
+    check(C.canEditMask(im()), "and can be edited");
+    C.editMask("pic");
+    check(ids().join() === "pic,a" && a0().maskShade === 0.4 && getState().selection.join() === "a" && !im().mask, "Edit Mask brings it back as it was, selected");
+    S.undo();
+    {
+      const masked = getState().doc, a = () => getState().doc.items.find((i) => i.id === "a") as any, x = (i: any) => i.paths[0].pts[0].x, was = sq("a", 10);
+      C.removeMask(["pic"]);
+      check(ids().join() === "pic,a" && !im().mask && !im().cutBy && !("maskShade" in a()) && JSON.stringify(a().paths) === JSON.stringify(was.paths), "Remove Mask puts the shape back");
+      S.commit(masked); move(["pic"], 7); C.removeMask(["pic"]);
+      check(x(a()) === x(was) + 7, "where the picture is now");
+      S.commit({ ...masked, items: masked.items.map((i) => G.rotateAbout(G.scaleAbout(i, 0, 0, 2, 2), 0, 0, 90)) }); C.removeMask(["pic"]);
+      const p = a().paths[0].pts[0], q = was.paths[0].pts[0];
+      check(Math.hypot(p.x + 2 * q.y, p.y - 2 * q.x) < 1e-6, "turned and sized with it");
+      S.commit({ ...masked, items: [...masked.items, { ...masked.items[0], id: "pic2" } as any] }); C.removeMask(["pic", "pic2"]);
+      check(ids().length === 4 && new Set(ids()).size === 4, "a copy has a shape of its own");
+      S.commit({ ...masked, items: masked.items.map((i: any) => ({ ...i, cutBy: { shapes: "x" } })) }); C.removeMask(["pic"]);
+      check(ids().join() === "pic" && !im().mask, "a broken record brings nothing");
+      S.commit(masked);
+    }
     // applied, the picture is cut down to whole pixels round its crop, and what's left doesn't move
     const near = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
     const box = (x0: number, y0: number, x1: number, y1: number) => [{ closed: true, pts: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }];

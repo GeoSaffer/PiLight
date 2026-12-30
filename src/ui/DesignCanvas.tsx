@@ -23,6 +23,7 @@ import { TextInPlace } from "./TextInPlace";
 import { PathBadge, TextBadge } from "./TextBadge";
 import { ShapeBadge } from "./ShapeBadge";
 import { ImageBadge } from "./ImageBadge";
+import { MaskBadge, MaskBar } from "./MaskBar";
 import { PluginBadge } from "./PluginBadge";
 import { isRtl, t } from "../lib/i18n";
 
@@ -48,7 +49,7 @@ import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, d
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { crossingsOn, nearestOn, pieceAt, splitPiece, type Piece } from "../lib/trim";
-import { cropMoves, inMask, isCropped } from "../lib/mask";
+import { closedOf, cropMoves, inMask, isCropped, isMask, type Mask, masksOn, shadeOf } from "../lib/mask";
 import { tiedOut } from "../lib/sketch";
 import { clearSizes, deleteSize, hoverSize, pickSize } from "../lib/sizes";
 import { ParamsPopup } from "./ParamsPanel";
@@ -218,7 +219,7 @@ export function DesignCanvas() {
       fillsTogether(
         ordered.filter((it): it is VectorItem => {
           const l = layers.get(it.layerId);
-          return it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && showFillColor && hasClosed(it.paths);
+          return it.kind === "vector" && !isMask(it) && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && showFillColor && hasClosed(it.paths);
         }),
         itemBox,
       ),
@@ -407,12 +408,13 @@ export function DesignCanvas() {
     for (const it of inBurnOrder(drawn).reverse()) { // the one drawn on top first
       if (!pickable(it, doc) || !filter(it)) continue;
       const m = modes.get(it.layerId);
-      let d = hitDist(it, p, tol, m === "fill" || m === "image");
+      let d = hitDist(it, p, tol, m === "fill" || m === "image" || isMask(it));
       if (d != null && it.kind === "image" && it.mask?.length) {
         // what's cropped away can't be clicked, and the outline of the shape that crops it comes before the picture
         if (!inMask(it, p)) continue;
         if (isCropped(it)) d = tol;
       }
+      if (d === 0 && isMask(it)) d = -1; // a mask is taken before the picture it lies on
       if (d != null && (!best || d < best.d - 1e-9)) best = { it, d };
     }
     return best?.it ?? null;
@@ -608,6 +610,15 @@ export function DesignCanvas() {
     const outline = (l: Layer | undefined, it: VectorItem) => {
       const [mdx, mdy] = shiftOf(it.id);
       inMm(drawnPath(it.paths), (p) => {
+        if (isMask(it)) { // light under dark dashes, to be seen on any picture
+          ctx.lineWidth = 1.5 / s;
+          ctx.strokeStyle = "#fff";
+          ctx.stroke(p);
+          ctx.setLineDash([5 / s, 4 / s]);
+          ctx.strokeStyle = "#111";
+          ctx.stroke(p);
+          return;
+        }
         if (isNote(l, it)) { ctx.fillStyle = l!.color; ctx.fill(p, "evenodd"); return; }
         ctx.strokeStyle = l?.color ?? "#888";
         ctx.lineWidth = 1.25 / s;
@@ -624,14 +635,29 @@ export function DesignCanvas() {
     const lastImage = ordered.map((it) => it.kind === "image" && !layers.get(it.layerId)?.hidden).lastIndexOf(true);
     const fills = (it: Item): it is VectorItem => {
       const l = layers.get(it.layerId);
-      return showFillColor && effFillOp > 0 && it.kind === "vector" && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && hasClosed(it.paths);
+      return showFillColor && effFillOp > 0 && it.kind === "vector" && !isMask(it) && !l?.hidden && (l?.mode === "fill" || l?.mode === "image") && !textPaths.has(it.id) && hasClosed(it.paths);
     };
     const faint = (it: Item) => fading.has(it.id) || outside.has(it.id);
     const filled = new Set<string>();
     const selectedBitmaps = new Map<string, DrawnBitmap>();
+    const seenItems = ordered.filter((it) => !layers.get(it.layerId)?.hidden);
+    // masks lying on pictures: what each leaves of its picture shows as it will be, the rest faintly (the user, 2026-12-30)
+    const masksFor = masksOn(seenItems, shiftOf);
+    const clipTo = (masks: Mask[], outside = false) => {
+      ctx.beginPath();
+      if (outside) ctx.rect(-10, -10, size.w + 20, size.h + 20);
+      for (const m of masks) {
+        const [dx, dy] = shiftOf(m.id);
+        for (const p of closedOf(m.paths)) {
+          p.pts.forEach((q, i) => { const v = toPx({ x: q.x + dx, y: q.y + dy }); if (i) ctx.lineTo(v.x, v.y); else ctx.moveTo(v.x, v.y); });
+          ctx.closePath();
+        }
+      }
+    };
     for (const it of ordered) {
       const l = layers.get(it.layerId);
       if (l?.hidden) continue;
+      if (isMask(it)) continue; // on top, below
       const color = l?.color ?? "#888";
       const off = l && !l.enabled;
       const baseAlpha = (off && !isNote(l, it) ? 0.3 : 1) * (faint(it) ? 0.25 : 1);
@@ -641,7 +667,12 @@ export function DesignCanvas() {
         const img = imageCache.get(it.imageId)?.el;
         const c = toPx({ x: it.x + mdx + it.w / 2, y: it.y + mdy + it.h / 2 });
         const w = it.w * s, h = it.h * s;
+        const over = masksFor.get(it.id);
+        const parts: { a: number; clip?: () => void }[] = over ? [{ a: 0.2, clip: () => { clipTo(over, true); ctx.clip("evenodd"); } }, ...over.map((m) => ({ a: 1 - shadeOf(m), clip: () => { clipTo(over); ctx.clip("evenodd"); clipTo([m]); ctx.clip("evenodd"); } }))] : [{ a: 1 }];
+        for (const part of parts) {
         ctx.save();
+        ctx.globalAlpha = baseAlpha * part.a;
+        part.clip?.();
         // masked: show only what will be engraved (the mask is in design space, so clip before turning)
         const mask = it.mask?.filter((p) => p.closed && p.pts.length >= 3) ?? [];
         if (mask.length) {
@@ -691,6 +722,7 @@ export function DesignCanvas() {
           ctx.strokeRect(-w / 2, -h / 2, w, h);
         }
         ctx.restore();
+        }
       } else {
         const isFill = fills(it);
         const group = isFill ? together.get(it.id)?.filter((x) => faint(x) === faint(it) && (movingIds?.has(x.id) ?? false) === (movingIds?.has(it.id) ?? false)) ?? [it] : [it];
@@ -719,7 +751,7 @@ export function DesignCanvas() {
     for (let i = 0; i < lastImage; i++) {
       const it = ordered[i];
       const l = layers.get(it.layerId);
-      if (it.kind !== "vector" || l?.hidden || selectedBitmaps.has(it.id)) continue;
+      if (it.kind !== "vector" || isMask(it) || l?.hidden || selectedBitmaps.has(it.id)) continue;
       const b = itemBox(it);
       if (!ordered.some((o, j) => j > i && o.kind === "image" && !layers.get(o.layerId)?.hidden && overlaps(itemBox(o), b))) continue;
       const baseAlpha = (l && !l.enabled && !isNote(l, it) ? 0.3 : 1) * (fading.has(it.id) || outside.has(it.id) ? 0.25 : 1);
@@ -731,6 +763,14 @@ export function DesignCanvas() {
         ctx.globalAlpha = baseAlpha;
         outline(l, it);
       }
+    }
+    const covering = new Set([...masksFor.values()].flat().map((m) => m.id));
+    for (const it of seenItems) {
+      if (!isMask(it)) continue;
+      const g = Math.round(255 * (1 - shadeOf(it)));
+      ctx.globalAlpha = faint(it) ? 0.25 : 1;
+      if (!covering.has(it.id)) inMm(drawnPath(it.paths), (p) => { ctx.fillStyle = `rgb(${g} ${g} ${g} / 0.6)`; ctx.fill(p, "evenodd"); }, ...shiftOf(it.id));
+      outline(layers.get(it.layerId), it);
     }
     ctx.globalAlpha = 1;
 
@@ -2451,6 +2491,8 @@ export function DesignCanvas() {
       {!packed && <PathBadge view={view} />}
       {!packed && <ShapeBadge view={view} />}
       {!packed && <ImageBadge view={view} />}
+      {!packed && <MaskBadge view={view} />}
+      {!packed && !(drag.current && drag.current.kind !== "pan") && <MaskBar view={view} size={size} />}
       {!packed && <PluginBadge view={view} />}
       <div className="canvas-foot">
       <PagesBar />

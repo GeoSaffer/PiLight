@@ -856,16 +856,26 @@ The picture stays; the outlines are added on top of it.
 
 ### Masking a picture to a shape
 
-To cut a picture to a shape (a photo in a heart, for example), put a closed shape on the picture where you want it, right-click the
-picture and choose {{tools.mask}} **Mask Image**. It's also on the Shape Tools toolbar and in the **Tools** menu. What's left is a
-picture that fits in the shape. With several shapes on the picture, the top one is used; to use others, select them together with the
-picture first.
+A mask cuts a picture to a shape, a photo in a heart for example:
 
-- **The shape stays** in the design, to cut the piece out round the photo for example. Delete it if you don't need it, or select
-  both to move them together.
-- **Remove Mask** (right-click the picture) brings the whole picture back, also after you save and open the project again. To
-  change the crop, remove the mask, move the shape or the picture, and choose **Mask Image** again.
-- **Apply Mask** shows up only for pictures masked with PiLight 1.4, whose crop still follows the shape. It cuts them down too.
+1. Draw a closed shape, right-click it and choose {{tools.makeMask}} **Make Mask**. The shape gets a dashed outline and a slider.
+2. Drag the mask onto the picture. What the mask keeps shows as it will be, and the rest of the picture turns faint. Move, size or
+   turn the mask until you like what you see.
+3. Set the slider: white keeps the picture as it is, gray fades it, and black hides it.
+4. Click **Apply Mask** beside the slider. What's left is a picture that fits in the mask, and you can move it anywhere.
+
+- **To change the mask later,** select the picture and click {{tools.makeMask}} **Edit Mask** at the corner of its frame. The whole
+  picture and the mask come back. Click **Apply Mask** again when you're done.
+- **Remove Mask** (right-click) brings the whole picture back at any time and turns the mask into an ordinary shape again. This and
+  Edit Mask also work after you save and open the project again.
+- **A mask is never engraved.** Until you apply it, the whole picture is, so PiLight asks before it starts such a job.
+- **Several masks** can lie on one picture, each with its own shade. They're applied together. A mask that touches two pictures
+  goes with the one it covers most of.
+- **To cut the piece out round the photo as well,** copy the shape before you make it a mask, and after applying the mask choose
+  **Paste in Place** (right-click).
+- In a design from PiLight 1.4, a crop may still follow its shape. **Apply Mask** cuts that picture down too.
+
+**Make Mask** and **Apply Mask** are also on the Shape Tools toolbar and in the **Tools** menu.
 
 ## Art Library
 
@@ -964,7 +974,7 @@ On an object (right-clicking something that isn't selected selects it first):
   and **Nest Parts…**.
 - **Move to Layer**.
 - Depending on what's selected: **Edit Nodes**, **Edit Path**, **Remove Path**, **Edit Barcode…**, **Put Text on Path**,
-  **Mask Image**, **Remove Mask** and **Apply Mask**.
+  **Make Mask**, **Apply Mask**, **Edit Mask** and **Remove Mask**.
 - **Trace**: **Simple**, **Centerlines** and **Exact**.
 - **Shape Tools**: **Weld / Union**, **Subtract**, **Intersect**, **Exclude**, **Combine**, **Break Apart**,
   **Auto-join** and **Delete Duplicates**.

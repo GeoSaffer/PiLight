@@ -2,6 +2,7 @@
 // (`onPath.shape`), hidden, so nobody has to delete it (the user, 2026-12-19). Edit Path puts it back in the design as
 // an ordinary object, to node-edit, move or resize while the text follows (`onPath.shown`: its id there). It's in the
 // design only while it's selected by itself: select anything else and it goes back into the text. It never runs.
+import { isMask } from "./mask";
 import { nodesOf, symmetricNodes, withNodes } from "./bezier";
 import { groupPath, noGroups, putIn } from "./groups";
 import { layoutOnPath, type Glyph, type OnPath } from "./textPath";
@@ -49,7 +50,7 @@ export function shownPaths(doc: Pick<Doc, "items">): Set<string> {
 }
 export function withoutShownPaths(doc: Doc): Doc {
   const shown = shownPaths(doc);
-  return shown.size ? { ...doc, items: doc.items.filter((i) => !shown.has(i.id)) } : doc;
+  return shown.size || doc.items.some(isMask) ? { ...doc, items: doc.items.filter((i) => !shown.has(i.id) && !isMask(i)) } : doc;
 }
 
 /**

@@ -39,7 +39,7 @@ Out of the box there are two rows of toolbars:
 - **Shape Tools:** combine and clean up shapes: {{tools.union}} Weld, {{tools.subtract}} Subtract, {{tools.intersect}} Intersect,
   {{tools.exclude}} Exclude, {{tools.cutShapes}} Cut Shapes, {{arrange.breakApart}} Break apart (also into segments),
   {{arrange.combine}} Combine, {{tools.join}} Auto-join, {{tools.dedupe}} Delete duplicates or remove overlapping lines, {{tools.offset}} Offset, {{tools.smooth}} Smooth to curves,
-  {{tools.mask}} Mask image and {{tools.textOnPath}} Put text on path.
+  {{tools.makeMask}} Make Mask, {{tools.mask}} Apply Mask and {{tools.textOnPath}} Put text on path.
 - **Ask PiLight:** a line to type what you'd like drawn or changed. It's only there once you've connected an AI service: see
   [Using an AI assistant](11-ai-assistant.md#ask-pilight-the-line-in-the-toolbar).
 - **Position & Size:** the selection's **X**, **Y**, **Width**, **Height** and **Rotate**, with a

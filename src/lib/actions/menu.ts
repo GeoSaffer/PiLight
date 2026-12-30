@@ -18,7 +18,7 @@ import { connectOrOffer, simulateLaser, disconnectLaser, exportMachineFile, fram
 import { exportArtworkSvg } from "./printAndCut";
 import { chooseLanguage, importLightBurnDialog, newProject, openProject, openRecent, requestClose, saveProject, startWithoutPlugins } from "./project";
 import { startTangentCircles } from "./tangent";
-import { breakApart, breakIntoSegments, cleanUp, combineSelection, convertToPath, keepCrop, maskImage, toApply, removeOverlaps, ungroupOrBreakApart } from "./shapes";
+import { breakApart, breakIntoSegments, cleanUp, combineSelection, convertToPath, makeMask, applyMask, removeOverlaps, ungroupOrBreakApart } from "./shapes";
 
 // ---------------------------------------------------------------- units
 
@@ -143,7 +143,8 @@ export function handleMenu(id: string) {
     "tools.boxMaker": () => setState({ boxMakerOpen: true }),
     "tools.barcode": () => setState({ barcodeOpen: true }),
     "tools.join": () => cleanUp("join"),
-    "tools.mask": () => (toApply().length ? void keepCrop() : void maskImage()),
+    "tools.makeMask": makeMask,
+    "tools.mask": () => void applyMask(),
     "tools.artLibrary": () => setState({ artLibraryOpen: true }),
     "arrange.breakApart": breakApart,
     "arrange.breakSegments": breakIntoSegments,

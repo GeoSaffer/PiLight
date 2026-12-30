@@ -1,10 +1,47 @@
+// Masking pictures (the user, 2026-12-30). Make Mask turns a shape into a mask, which is never engraved; while it lies on a
+// picture the canvas shows what it leaves of it. Apply Mask cuts the picture itself, and it keeps the whole one and its masks
+// for Edit Mask and Remove Mask.
+//
 // A picture cropped to shapes that stay in the design: the crop follows them, whatever is done to them, until the user
-// applies it (PiLight#229). Only designs from PiLight 1.4 have those: Mask Image cuts the picture itself now. Pure, so it's tested without the app (scripts/test-edits.ts).
-import { imageCorners } from "./geom";
-import type { ImageItem, Item, Path, VectorItem } from "./types";
+// applies it (PiLight#229). Only designs from PiLight 1.4 have those. Pure, so it's tested without the app (scripts/test-edits.ts).
+import { imageCorners, itemBox, mapItem, translate } from "./geom";
+import type { Doc, ImageItem, Item, Path, Pt, VectorItem } from "./types";
 
 type Cropped = Extract<Item, { kind: "image" }> & { maskBy: string[] };
 export const isCropped = (it: Item | undefined): it is Cropped => it?.kind === "image" && !!it.maskBy?.length;
+
+export type Mask = VectorItem & { maskShade: number };
+export const isMask = (it: Item | undefined): it is Mask => it?.kind === "vector" && typeof it.maskShade === "number";
+/** 0 white … 1 black, whatever a file says */
+export const shadeOf = (it: Mask) => (it.maskShade > 0 ? Math.min(1, it.maskShade) : 0);
+export const canBeMask = (it: Item): it is VectorItem => it.kind === "vector" && !isMask(it) && closedOf(it.paths).length > 0;
+export const notMask = ({ maskShade: _m, ...rest }: VectorItem): VectorItem => rest;
+
+/** Which masks lie on which picture (by its id): each goes with the one it covers most of, the topmost if it's a tie.
+ *  Pictures that have been cut already are left alone. `items` in the order they're drawn; `shift`: a drag that isn't in
+ *  the design yet. */
+export function masksOn(items: Item[], shift: (id: string) => [number, number] = () => [0, 0]): Map<string, Mask[]> {
+  const out = new Map<string, Mask[]>(), masks = items.filter(isMask).filter((m) => closedOf(m.paths).length > 0);
+  if (!masks.length) return out;
+  const box = (it: Item) => { const b = itemBox(it), [x, y] = shift(it.id); return { x0: b.minX + x, y0: b.minY + y, x1: b.maxX + x, y1: b.maxY + y }; };
+  const pics = items.filter((i) => i.kind === "image" && !i.mask?.length).map((i) => ({ id: i.id, b: box(i) }));
+  for (const m of masks) {
+    const a = box(m);
+    let on = "", most = 0;
+    for (const { id, b } of pics) {
+      const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (w > 0 && h > 0 && w * h >= most * (1 - 1e-9)) { on = id; most = Math.max(most, w * h); }
+    }
+    if (on) out.set(on, [...(out.get(on) ?? []), m]);
+  }
+  return out;
+}
+
+/** Whether a picture that's about to be engraved has a mask on it that isn't applied. */
+export function maskWaits(s: { doc: Doc; selection: string[]; selectedOnly?: boolean }): boolean {
+  const layers = new Map(s.doc.layers.map((l) => [l.id, l])), runs = new Set(s.doc.items.filter((i) => layers.get(i.layerId)?.enabled && (!s.selectedOnly || s.selection.includes(i.id))).map((i) => i.id));
+  return [...masksOn(s.doc.items.filter((i) => !layers.get(i.layerId)?.hidden)).keys()].some((id) => runs.has(id));
+}
 
 const kept = new WeakMap<Path[], Path[]>();
 /** A shape's closed outlines, as a picture keeps them: the same ones as long as the shape is the same. */
@@ -82,8 +119,8 @@ export function neededPart(it: ImageItem, wide: number, high: number): { x: numb
   const [a, b, , d] = imageCorners(it), ux = b.x - a.x, uy = b.y - a.y, vx = d.x - a.x, vy = d.y - a.y, k = ux * vy - uy * vx;
   if (!pts.length || !k || !(wide > 0 && high > 0)) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const q of pts) {
-    const x = (((q.x - a.x) * vy - (q.y - a.y) * vx) / k) * wide, y = ((ux * (q.y - a.y) - uy * (q.x - a.x)) / k) * high;
+  const at = toPixels(it, wide, high);
+  for (const { x, y } of pts.map(at)) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   // a hair over a pixel's edge doesn't take the next one in
@@ -96,6 +133,12 @@ export function neededPart(it: ImageItem, wide: number, high: number): { x: numb
   return { x: x0, y: y0, w, h, place: { x: a.x + m * ux + n * vx - W / 2, y: a.y + m * uy + n * vy - H / 2, w: W, h: H } };
 }
 
+/** From the design to a picture's pixels, `wide` × `high` of them. */
+export function toPixels(it: ImageItem, wide: number, high: number): (p: Pt) => Pt {
+  const [a, b, , d] = imageCorners(it), ux = b.x - a.x, uy = b.y - a.y, vx = d.x - a.x, vy = d.y - a.y, k = ux * vy - uy * vx || 1;
+  return (q) => ({ x: (((q.x - a.x) * vy - (q.y - a.y) * vx) / k) * wide, y: ((ux * (q.y - a.y) - uy * (q.x - a.x)) / k) * high });
+}
+
 /** What a picture cut down to `part` (of its `wide` × `high` pixels) came from. Cut again, it's still the first one. */
 export function wholeOf(it: ImageItem, part: { x: number; y: number; w: number; h: number }, wide: number, high: number): NonNullable<ImageItem["whole"]> {
   const o = it.whole ?? { imageId: it.imageId, x: 0, y: 0, w: 1, h: 1, ...(it.made ? { made: it.made } : {}) };
@@ -105,11 +148,36 @@ export function wholeOf(it: ImageItem, part: { x: number; y: number; w: number; 
 /** The picture without its crop: the whole one again if it was cut down (and `has` its file), with what it shows now
  *  staying exactly where it is. */
 export function unmasked(it: ImageItem, has: (imageId: string) => boolean): ImageItem {
-  const { mask: _m, maskBy: _b, whole, ...rest } = it;
+  const { mask: _m, maskBy: _b, cutBy: _c, whole, ...rest } = it;
   if (!whole || !(whole.w > 0 && whole.h > 0) || !has(whole.imageId)) return whole ? { ...rest, whole } : rest;
   const { made: _, ...own } = rest, [a, b, , d] = imageCorners(it), w = it.w / whole.w, h = it.h / whole.h;
   // the whole one's middle, counted in this one's widths and heights from its corner
   const m = (0.5 - whole.x) / whole.w, n = (0.5 - whole.y) / whole.h;
   const cx = a.x + m * (b.x - a.x) + n * (d.x - a.x), cy = a.y + m * (b.y - a.y) + n * (d.y - a.y);
   return { ...own, imageId: whole.imageId, x: cx - w / 2, y: cy - h / 2, w, h, ...(whole.made ? { made: whole.made } : {}) };
+}
+
+const frame = (it: ImageItem): Pt[] => { const [a, b, , d] = imageCorners(it); return [a, b, d]; };
+
+/** The masked picture with the shapes that leave the design, after any it was masked with before. */
+export const withShapes = (it: ImageItem, shapes: VectorItem[]): ImageItem => {
+  const all = [...shapesOf(it), ...shapes];
+  return all.length ? { ...it, cutBy: { shapes: all, at: frame(it) } } : it;
+};
+
+/** The shapes a picture was masked with, where they belong now: they go along however it was moved, turned or sized. */
+export function shapesOf(it: ImageItem): VectorItem[] {
+  const c = it.cutBy;
+  if (!Array.isArray(c?.shapes) || !Array.isArray(c.at) || c.at.length !== 3) return [];
+  const [a, b, d] = c.at, [A, B, D] = frame(it), same = (p: Pt, q: Pt) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6;
+  const dx = A.x - a.x, dy = A.y - a.y, moved = (p: Pt) => ({ x: p.x + dx, y: p.y + dy });
+  // only moved: it stays what it is (a rectangle, a text)
+  if (same(moved(b), B) && same(moved(d), D)) return Math.hypot(dx, dy) < 1e-6 ? c.shapes : c.shapes.map((s) => translate(s, dx, dy) as VectorItem);
+  const ux = b.x - a.x, uy = b.y - a.y, vx = d.x - a.x, vy = d.y - a.y, k = ux * vy - uy * vx;
+  if (!k) return c.shapes;
+  const f = (p: Pt) => {
+    const x = p.x - a.x, y = p.y - a.y, m = (x * vy - y * vx) / k, n = (ux * y - uy * x) / k;
+    return { x: A.x + m * (B.x - A.x) + n * (D.x - A.x), y: A.y + m * (B.y - A.y) + n * (D.y - A.y) };
+  };
+  return c.shapes.map((s) => mapItem(s, f) as VectorItem);
 }
