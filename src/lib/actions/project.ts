@@ -16,6 +16,7 @@ import { textsDrawn } from "./text";
 import { isLightBurnFile, openLightBurn } from "./lightburn";
 import { addRecent, dropRecent } from "../recent";
 import { designName } from "../projectName";
+import { defaultSavePath, getLastDir, rememberDir } from "../lastDir";
 
 // ---------------------------------------------------------------- project
 
@@ -47,11 +48,15 @@ export async function newProject() {
 export async function saveProject(as = false): Promise<boolean> {
   let path = getState().projectPath;
   if (!path || as) {
-    path = await save({ filters: [{ name: "PiLight Project", extensions: ["pilight"] }], defaultPath: `${designName(getState()) ?? "Untitled"}.pilight` });
+    path = await save({
+      filters: [{ name: "PiLight Project", extensions: ["pilight"] }],
+      defaultPath: defaultSavePath(`${designName(getState()) ?? "Untitled"}.pilight`, getState().projectPath),
+    });
     if (!path) return false;
   }
   await textsDrawn(); // words just typed
   await api.writeText(path, JSON.stringify(projectFile()));
+  rememberDir(path);
   setState({ projectPath: path, projectName: null, dirty: false });
   addRecent(path);
   clearAutosave();
@@ -346,7 +351,11 @@ export async function offerRecovery() {
 /** File ▸ Import LightBurn Project… (the user, 2026-12-21): only LightBurn files, each a new project named after
  *  its file, in a tab as Open has it (2026-12-22). Import Image… adds one to the open design. */
 export async function importLightBurnDialog() {
-  const r = await open({ multiple: true, filters: [{ name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] }] });
+  const r = await open({
+    multiple: true,
+    defaultPath: getLastDir(getState().projectPath),
+    filters: [{ name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] }],
+  });
   if (!r) return;
   for (const path of Array.isArray(r) ? r : [r]) await openProjectFile(path);
 }
@@ -354,6 +363,7 @@ export async function importLightBurnDialog() {
 export async function openProject() {
   // .smeb: projects saved before the app was renamed
   const path = await open({
+    defaultPath: getLastDir(getState().projectPath),
     filters: [
       { name: "PiLight or LightBurn Project", extensions: ["pilight", "smeb", "lbrn2", "lbrn"] },
       { name: "PiLight Project", extensions: ["pilight", "smeb"] },
@@ -393,6 +403,7 @@ let opening = Promise.resolve();
  *  laser, and unsaved work is never in the way (the user, 2026-12-22). The tab is held in front while it loads. */
 async function openProjectFile(path: string) {
   if (!tabForOpening()) return toast(t("Wait until the job has gone to the laser, then open the project."), "info");
+  rememberDir(path);
   await holdTab(async () => {
     if (isLightBurnFile(path)) return openLightBurn(path);
     try {

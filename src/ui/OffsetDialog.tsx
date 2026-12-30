@@ -5,10 +5,18 @@
 import { useEffect, useState } from "react";
 import { clearBooleanPreview, offsetSelection, previewOffset, type Offset } from "../lib/actions";
 import { t } from "../lib/i18n";
+import { readPersisted, writePersisted } from "../lib/persist";
 import { setState, useStore } from "../lib/store";
 import { Num, Segmented, Toggle } from "./fields";
 
-let last: Offset = { distance: 1, direction: "out", corners: "round", outerOnly: false, keep: true };
+const DEFAULT_OFFSET: Offset = { distance: 1, direction: "out", corners: "round", outerOnly: false, keep: true };
+let last: Offset = readPersisted<Offset>("offset.last", DEFAULT_OFFSET);
+
+/** Return the most recently used Offset parameters (for Ctrl+Click quick-repeat on the toolbar button). */
+export function loadLastOffset(): Offset {
+  last = readPersisted<Offset>("offset.last", last);
+  return { ...last };
+}
 
 /** The offset fields and button; `done` is called after offsetting (to close a pop-up or dialog). */
 export function OffsetForm({ done, buttonClass = "btn small primary" }: { done: () => void; buttonClass?: string }) {
@@ -18,7 +26,7 @@ export function OffsetForm({ done, buttonClass = "btn small primary" }: { done: 
   const items = useStore((s) => s.doc.items);
   /** a distance still being typed: the preview follows it */
   const [typing, setTyping] = useState<number | null>(null);
-  const set = (p: Partial<Offset>) => { setTyping(null); setV((o) => (last = { ...o, ...p })); };
+  const set = (p: Partial<Offset>) => { setTyping(null); setV((o) => { last = { ...o, ...p }; writePersisted("offset.last", last); return last; }); };
   // the result on the design while the form is open
   useEffect(() => {
     let stale = false;

@@ -3,6 +3,7 @@ import { t as tr } from "../i18n";
 import { fmtLen } from "../units";
 import { save } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
+import { defaultSavePath, rememberDir } from "../lastDir";
 import { imageToWorld, mapItem, unionBox } from "../geom";
 import { freeLayerColor } from "../layerColors";
 import { modePatch } from "../layerMode";
@@ -373,9 +374,10 @@ export async function exportArtworkSvg() {
     })
     .join("\n");
   const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(3)}mm" height="${h.toFixed(3)}mm" viewBox="0 0 ${w.toFixed(3)} ${h.toFixed(3)}">\n${body}\n</svg>\n`;
-  const path = await save({ filters: [{ name: "SVG", extensions: ["svg"] }], defaultPath: "artwork.svg" });
+  const path = await save({ filters: [{ name: "SVG", extensions: ["svg"] }], defaultPath: defaultSavePath("artwork.svg", getState().projectPath) });
   if (!path) return;
   await api.writeText(path, svg);
+  rememberDir(path);
   toast(tr("Exported {v} — print it at 100 % (actual size).", { v: String(path.split(/[\\/]/).pop()) }));
   if (marksOf(getState().doc)) markPrinted();
 }

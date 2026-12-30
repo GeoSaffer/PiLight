@@ -208,6 +208,7 @@ export function PreferencesDialog() {
                   <section>
                     <h3>{t("Drawing")}</h3>
                     <Toggle label={t("Switch to the Select tool after drawing a shape")} value={p.selectAfterDraw} onChange={(selectAfterDraw) => up({ selectAfterDraw })} hint={t("Off: the drawing tool stays on so you can draw several in a row")} />
+                    <Toggle label={t("Duplicate in place (no offset)")} value={p.duplicateInPlace} onChange={(duplicateInPlace) => up({ duplicateInPlace })} hint={t("On: Duplicate places the copy directly on top of the original. Off: offsets the copy by 5 mm")} />
                   </section>
                   <section>
                     <h3>{t("Box selection")}</h3>

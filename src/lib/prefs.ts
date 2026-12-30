@@ -20,6 +20,8 @@ export interface Prefs {
   autosaveMinutes: number;
   /** go back to the Select tool after drawing a shape, line or curve */
   selectAfterDraw: boolean;
+  /** duplicate objects directly on top of the original instead of offsetting by 5 mm */
+  duplicateInPlace: boolean;
   /** how wide the eraser is, in screen pixels: zoom in to erase something finer (⌘ / Ctrl + scroll, or [ and ]) */
   eraserSize: number;
   /** the user's own keyboard shortcuts (Preferences ▸ Customize Shortcuts): command id → key ("CmdOrCtrl+K"; "" = no
@@ -114,6 +116,7 @@ export const DEFAULT_PREFS: Prefs = {
   fieldUnits: {},
   autosaveMinutes: 0.5,
   selectAfterDraw: false,
+  duplicateInPlace: false,
   eraserSize: 20,
   boxSelect: "direction",
   customKeys: {},

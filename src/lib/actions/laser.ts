@@ -6,6 +6,7 @@ import { expandSubLayers, fullName } from "../subLayers";
 import { pageSendsFor } from "../deviceTabs";
 import { fmtLen } from "../units";
 import { designName } from "../projectName";
+import { defaultSavePath, rememberDir } from "../lastDir";
 import { capsFor, framesWithBeam, holdsRedDot, leftoverOffset, linkCaps, measureHow, NO_OFFSET, offsetKey, rotaryRefused } from "../caps";
 import { openSimWindow } from "../simLink";
 import { testTurn } from "../rotarySim";
@@ -140,10 +141,11 @@ export async function exportMachineFile() {
   const ext = s.drivers.find((d) => d.controller === s.machine?.controller && d.ready)?.ext ?? "gcode";
   // a laser whose jobs are its own binary files (a Ruida's .rd)
   if (ext !== "gcode" && s.machine) {
-    const path = await save({ filters: [{ name: t("Laser job file"), extensions: [ext] }], defaultPath: `job.${ext}` });
+    const path = await save({ filters: [{ name: t("Laser job file"), extensions: [ext] }], defaultPath: defaultSavePath(`job.${ext}`, s.projectPath) });
     if (!path) return;
     try {
       await api.saveMachineFile(path, await laserDoc(runDoc(s.doc, s), s.machine), placedMachine(s.machine));
+      rememberDir(path);
       toast(t("Saved {file}.", { file: path.split(/[\\/]/).pop()! }));
     } catch (e) {
       toast(String(e), "error");
@@ -152,17 +154,19 @@ export async function exportMachineFile() {
   }
   // a vinyl cutter's HPGL (the user, 2026-12-21, PiLight#38)
   if (isBlade(s.machine) && s.machine!.blade?.format !== "gcode") {
-    const path = await save({ filters: [{ name: t("HPGL cut file"), extensions: ["plt", "hpgl"] }], defaultPath: "job.plt" });
+    const path = await save({ filters: [{ name: t("HPGL cut file"), extensions: ["plt", "hpgl"] }], defaultPath: defaultSavePath("job.plt", s.projectPath) });
     if (!path) return;
     await api.writeText(path, out.gcode);
+    rememberDir(path);
     return toast(t("Exported {v}", { v: String(path.split(/[\\/]/).pop()) }));
   }
   if (out.listedOnly) return toast(t("This job is too big to save as G-code. The laser gets it in its own format."), "error");
   // FireControl's files are .tap, with the line ends of the program that usually writes them
   const fire = usesFireControl(s.machine);
-  const path = await save({ filters: [{ name: "G-code file", extensions: fire ? ["tap", "nc"] : [ext, "nc", "gc"] }], defaultPath: `job.${fire ? "tap" : ext}` });
+  const path = await save({ filters: [{ name: "G-code file", extensions: fire ? ["tap", "nc"] : [ext, "nc", "gc"] }], defaultPath: defaultSavePath(`job.${fire ? "tap" : ext}`, s.projectPath) });
   if (!path) return;
   await api.writeText(path, fire ? out.gcode.replace(/\n/g, "\r\n") : out.gcode);
+  rememberDir(path);
   toast(t("Exported {v}", { v: String(path.split(/[\\/]/).pop()) }));
 }
 

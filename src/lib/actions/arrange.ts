@@ -16,6 +16,7 @@ import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "..
 import { freeLayerColor, normColor } from "../layerColors";
 import { autoGroupId, freshGroups, isIn, noGroups, objectsOf, pathTo, popGroup, pushGroup, takeOut, unitOf } from "../groups";
 import { canCutShapes, cutShapesInDoc } from "../cutShapes";
+import { getPrefs } from "../prefs";
 import { imageCache, pasteArt } from "./importing";
 
 // ---------------------------------------------------------------- arrange
@@ -34,7 +35,8 @@ function cloneWithNewGroups(items: Item[], dx: number, dy: number): Item[] {
 }
 
 export function duplicateSelection() {
-  const items = cloneWithNewGroups(selectedItems(), 5, 5);
+  const offset = getPrefs().duplicateInPlace ? 0 : 5;
+  const items = cloneWithNewGroups(selectedItems(), offset, offset);
   if (items.length) addItems(items);
 }
 
