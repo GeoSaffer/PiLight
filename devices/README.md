@@ -55,6 +55,7 @@ same laser as before, for every power. Where the data came from:
   - Atomstack A10 Pro: confirmed by an owner, 2026-12-23.
   - NEJE Master 3 Max: confirmed by an owner over USB, 2026-12-25.
   - Comgrow Z1: confirmed by an owner over USB, 2026-12-28 (PiLight#258).
+  - Atomstack Swift: confirmed by an owner over USB, 2026-12-29 (PiLight#278).
   - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
   - Longer B1, 30 W: an owner's laser test over USB, all five steps, 2026-12-27 (confirmed before by others).
   - Carverall A1 Pro (10 W, new): an owner's laser test over USB, all five steps, 2026-12-27. The work area is what the
