@@ -279,6 +279,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .cut_with_text(tr("Cut"))
         .copy_with_text(tr("Copy"))
         .paste_with_text(tr("Paste"))
+        .item(&item(app, "edit.pasteInPlace", &tr("Paste in Place"), Some("CmdOrCtrl+Shift+V"))?)
         .item(&item(app, "edit.duplicate", &tr("Duplicate"), Some("CmdOrCtrl+D"))?)
         .item(&item(app, "edit.delete", &tr("Delete"), None)?)
         .separator()

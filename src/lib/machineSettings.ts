@@ -22,21 +22,30 @@ interface Saved {
   removed?: RemovedLaser[];
 }
 
-let saved: Saved = { overrides: {}, custom: [] };
-let presets: Record<string, Machine> = {};
-let lastJson = "";
+interface Cache {
+  saved: Saved;
+  presets: Record<string, Machine>;
+  lastJson: string;
+  loaded: boolean;
+}
+// Survive Vite HMR reloads so editing this file while dev is running can never reset `saved` to empty and wipe machines.json
+const g = globalThis as { __pilightMachineCache?: Cache };
+const cache: Cache = (g.__pilightMachineCache ??= { saved: { overrides: {}, custom: [] }, presets: {}, lastJson: "", loaded: false });
 
 export async function loadMachineSettings() {
   try {
     const raw = await invoke<string>("appdata_load", { name: "machines.json" });
     const v = raw.trim() ? JSON.parse(raw) : {};
-    saved = {
+    cache.saved = {
       overrides: v.overrides ?? {}, custom: Array.isArray(v.custom) ? v.custom : [], last: v.last,
       mine: Array.isArray(v.mine) ? v.mine : undefined,
       removed: Array.isArray(v.removed) ? v.removed : undefined,
     };
+    cache.lastJson = JSON.stringify(cache.saved);
   } catch {
-    saved = { overrides: {}, custom: [] };
+    cache.saved = { overrides: {}, custom: [] };
+  } finally {
+    cache.loaded = true;
   }
 }
 
@@ -79,42 +88,43 @@ function jczDelays(m: Machine): Partial<Machine> {
 
 /** A machine as the user has it: preset + their changes. */
 export const withOverrides = (m: Machine): Machine => {
-  const o = saved.overrides[m.id];
+  const o = cache.saved.overrides[m.id];
   if (!o) return fillMachine(m);
   return fillMachine({ ...m, ...o, rotary: { ...m.rotary, ...o.rotary }, startFrom: { ...m.startFrom, ...o.startFrom, headX: 0, headY: 0 } });
 };
 
-export const isCustom = (id: string) => !presets[id];
+export const isCustom = (id: string) => !cache.presets[id];
 
 /** The catalog profiles, as shipped (for the Add Laser wizard). */
-export const catalog = (): Machine[] => Object.values(presets).map(fillMachine);
+export const catalog = (): Machine[] => Object.values(cache.presets).map(fillMachine);
 
 /**
  * Built-in profiles in, the user's lasers out. The first time this version
  * runs, "my lasers" becomes everything the user had set up or used.
  */
 export function machineList(list: Machine[]): Machine[] {
-  presets = Object.fromEntries(list.map((m) => [m.id, m]));
+  cache.presets = Object.fromEntries(list.map((m) => [m.id, m]));
   const base = list[0];
-  const custom = saved.custom.map((c) => fillMachine({ ...base, ...c, rotary: { ...base.rotary, ...c.rotary }, startFrom: { ...base.startFrom, ...c.startFrom } }));
+  const custom = cache.saved.custom.map((c) => fillMachine({ ...base, ...c, rotary: { ...base.rotary, ...c.rotary }, startFrom: { ...base.startFrom, ...c.startFrom } }));
   const all = [...list.map(withOverrides), ...custom];
-  if (!saved.mine) {
-    const ids = [...saved.custom.map((c) => c.id), ...Object.keys(saved.overrides), ...(saved.last ? [saved.last] : [])];
-    saved.mine = [...new Set(ids)].filter((id) => all.some((m) => m.id === id));
+  if (!cache.saved.mine) {
+    const ids = [...cache.saved.custom.map((c) => c.id), ...Object.keys(cache.saved.overrides), ...(cache.saved.last ? [cache.saved.last] : [])];
+    cache.saved.mine = [...new Set(ids)].filter((id) => all.some((m) => m.id === id));
     persist();
   }
-  return saved.mine.map((id) => all.find((m) => m.id === id)).filter((m): m is Machine => !!m);
+  return cache.saved.mine.map((id) => all.find((m) => m.id === id)).filter((m): m is Machine => !!m);
 }
 
-export const lastMachineId = () => saved.last;
+export const lastMachineId = () => cache.saved.last;
 
 function persist() {
-  const json = JSON.stringify(saved);
-  if (json === lastJson) return;
-  lastJson = json;
+  if (!cache.loaded) return;
+  const json = JSON.stringify(cache.saved);
+  if (json === cache.lastJson) return;
+  cache.lastJson = json;
   invoke("appdata_save", { name: "machines.json", json }).catch((e) => {
     // tried again with the next change
-    if (lastJson === json) lastJson = "";
+    if (cache.lastJson === json) cache.lastJson = "";
     toast(t("Couldn't save the device settings: {e}", { e: String(e) }), "error");
   });
 }
@@ -123,9 +133,9 @@ function persist() {
 export function rememberMachine(m: Machine | null) {
   if (!m) return;
   const clean: Machine = { ...m, startFrom: { ...m.startFrom, headX: 0, headY: 0 } };
-  const p = presets[m.id];
+  const p = cache.presets[m.id];
   if (!p) {
-    saved.custom = saved.custom.some((c) => c.id === m.id) ? saved.custom.map((c) => (c.id === m.id ? clean : c)) : [...saved.custom, clean];
+    cache.saved.custom = cache.saved.custom.some((c) => c.id === m.id) ? cache.saved.custom.map((c) => (c.id === m.id ? clean : c)) : [...cache.saved.custom, clean];
   } else {
     // only what differs from the built-in profile
     const diff: Partial<Machine> = {};
@@ -134,17 +144,17 @@ export function rememberMachine(m: Machine | null) {
       if (k === "id") continue;
       if (JSON.stringify(clean[k]) !== JSON.stringify(pf[k])) (diff as Record<string, unknown>)[k] = clean[k];
     }
-    if (Object.keys(diff).length) saved.overrides[m.id] = diff;
-    else delete saved.overrides[m.id];
+    if (Object.keys(diff).length) cache.saved.overrides[m.id] = diff;
+    else delete cache.saved.overrides[m.id];
   }
-  if (!saved.mine?.includes(m.id)) saved.mine = [...(saved.mine ?? []), m.id];
+  if (!cache.saved.mine?.includes(m.id)) cache.saved.mine = [...(cache.saved.mine ?? []), m.id];
   persist();
 }
 
 /** Note which machine is in use, so it's picked again next launch. */
 export function rememberChoice(id: string) {
-  if (saved.last === id) return;
-  saved.last = id;
+  if (cache.saved.last === id) return;
+  cache.saved.last = id;
   persist();
 }
 
@@ -177,11 +187,11 @@ const PLACE = ["bedW", "bedH", "origin", "scaleXPct", "scaleYPct", "offsetX", "o
 /** Take a laser off My Lasers. It's kept aside, so adding the same model again can give its calibration back. */
 export function deleteMachine(id: string) {
   const gone = getState().machines.find((m) => m.id === id);
-  if (gone) saved.removed = withRemoved(saved.removed ?? [], gone, new Date().toISOString());
-  saved.custom = saved.custom.filter((c) => c.id !== id);
-  delete saved.overrides[id];
-  saved.mine = (saved.mine ?? []).filter((x) => x !== id);
-  if (saved.last === id) saved.last = undefined;
+  if (gone) cache.saved.removed = withRemoved(cache.saved.removed ?? [], gone, new Date().toISOString());
+  cache.saved.custom = cache.saved.custom.filter((c) => c.id !== id);
+  delete cache.saved.overrides[id];
+  cache.saved.mine = (cache.saved.mine ?? []).filter((x) => x !== id);
+  if (cache.saved.last === id) cache.saved.last = undefined;
   persist();
   setState((s) => {
     const machines = s.machines.filter((m) => m.id !== id);
@@ -192,20 +202,20 @@ export function deleteMachine(id: string) {
 /** A removed laser like this one, whose calibration can come back (the Add Laser wizard asks). */
 export function removedLaserLike(m: Machine): RemovedLaser | undefined {
   const here = new Set(getState().machines.map((x) => x.id));
-  return removedLike((saved.removed ?? []).filter((r) => !here.has(r.machine.id)), m);
+  return removedLike((cache.saved.removed ?? []).filter((r) => !here.has(r.machine.id)), m);
 }
 
 /** It's back on the list: no longer kept aside. */
 export function forgetRemoved(id: string) {
-  saved.removed = (saved.removed ?? []).filter((r) => r.machine.id !== id);
+  cache.saved.removed = (cache.saved.removed ?? []).filter((r) => r.machine.id !== id);
   persist();
 }
 
 /** Put a built-in profile back to how it shipped. */
 export function resetMachine(id: string): Machine | null {
-  const p = presets[id];
+  const p = cache.presets[id];
   if (!p) return null;
-  delete saved.overrides[id];
+  delete cache.saved.overrides[id];
   persist();
   const pf = fillMachine(p);
   setState((s) => ({ machines: s.machines.map((m) => (m.id === id ? pf : m)), machine: s.machine?.id === id ? pf : s.machine, output: null }));

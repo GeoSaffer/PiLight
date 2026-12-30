@@ -1632,6 +1632,7 @@ export function DesignCanvas() {
   const onDownInner = (e: React.PointerEvent) => {
     const p = toMm(e);
     if (e.button === 1 || tool === "pan" || spaceDown.current) {
+      if (e.button === 1) e.preventDefault();
       drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
       return;
     }
@@ -2275,6 +2276,8 @@ export function DesignCanvas() {
         ref={ref}
         style={{ width: size.w, height: size.h, cursor: cursorStyle }}
         onPointerDown={onDown}
+        onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
         onContextMenu={(e) => {
           e.preventDefault();
           // Ctrl-drag on a corner's dot: on a Mac Ctrl-click also asks for the menu

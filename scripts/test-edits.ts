@@ -2169,6 +2169,35 @@ function check(ok: unknown, what: string) {
     D.setFillHidden(false);
     D.setFillOpacity(undefined);
     check(D.hasClosed([{ closed: true, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }]) && !D.hasClosed([{ closed: false, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }]), "hasClosed distinguishes closed vs open shapes");
+  // Paste in Place (Ctrl+Shift+V): restores exact original coordinates after Cut or Copy + offset Paste
+  {
+    const St = await import("../src/lib/store");
+    const { copySelection, cutSelection, pasteClipboard, pasteInPlace } = await import("../src/lib/actions/arrange");
+    const orig = {
+      kind: "vector" as const,
+      id: "pip-1",
+      layerId: "L1",
+      name: "Box",
+      paths: [{ closed: true, pts: [{ x: 42, y: 73 }, { x: 62, y: 73 }, { x: 62, y: 93 }, { x: 42, y: 93 }] }],
+    };
+    St.setState({ doc: { ...St.getState().doc, layers, items: [orig] }, selection: ["pip-1"] });
+    cutSelection();
+    check(St.getState().doc.items.length === 0, "pasteInPlace: cut removes original item");
+    pasteInPlace();
+    const afterCut = St.getState().doc.items[0] as any;
+    check(
+      St.getState().doc.items.length === 1 &&
+      afterCut.id !== "pip-1" &&
+      afterCut.paths[0].pts[0].x === 42 &&
+      afterCut.paths[0].pts[0].y === 73,
+      "pasteInPlace: restores cut object at exact original coordinates (42, 73)",
+    );
+    St.setState({ selection: [afterCut.id] });
+    copySelection();
+    pasteClipboard({ x: 200, y: 200 });
+    pasteInPlace();
+    const last = St.getState().doc.items[St.getState().doc.items.length - 1] as any;
+    check(last.paths[0].pts[0].x === 42 && last.paths[0].pts[0].y === 73, "pasteInPlace: keeps exact original coordinates even after an offset Paste");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);

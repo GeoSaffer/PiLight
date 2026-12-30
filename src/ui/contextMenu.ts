@@ -145,6 +145,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     if (inside) items.push(exit, SEP);
     items.push(
       { text: t("Paste"), accelerator: "CmdOrCtrl+V", action: () => paste(pasteAt), ...ic("edit.paste") },
+      { text: t("Paste in Place"), action: run("edit.pasteInPlace"), ...key("edit.pasteInPlace"), ...ic("edit.paste") },
       { text: t("Select All"), action: run("edit.selectAll"), ...key("edit.selectAll"), ...ic("edit.selectAll") },
       SEP,
       { text: t("Import Image…"), action: run("file.import"), ...key("file.import"), ...ic("file.import") },
@@ -165,6 +166,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
       { text: t("Cut"), accelerator: "CmdOrCtrl+X", action: run("edit.cut"), ...ic("edit.cut") },
       { text: t("Copy"), accelerator: "CmdOrCtrl+C", action: run("edit.copy"), ...ic("edit.copy") },
       { text: t("Paste"), accelerator: "CmdOrCtrl+V", action: () => paste(pasteAt), ...ic("edit.paste") },
+      { text: t("Paste in Place"), action: run("edit.pasteInPlace"), ...key("edit.pasteInPlace"), ...ic("edit.paste") },
       { text: t("Duplicate"), action: run("edit.duplicate"), ...key("edit.duplicate"), ...ic("edit.duplicate") },
       { text: t("Delete"), action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,
