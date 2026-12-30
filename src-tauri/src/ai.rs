@@ -50,6 +50,12 @@ struct Place {
     host: String,
 }
 
+impl Place {
+    fn is_gemini(&self) -> bool {
+        self.host.starts_with("generativelanguage.googleapis.com:")
+    }
+}
+
 /// Where to ask. A key or a design never goes over an open connection, except to a computer in the house.
 fn place(url: &str) -> R<Place> {
     let url = url.trim().trim_end_matches('/');
@@ -107,8 +113,9 @@ impl Ask<'_> {
             Err(ureq::Error::Status(code, x)) => {
                 let wait = x.header("retry-after").and_then(|v| v.trim().parse().ok());
                 let v: Value = x.into_json().unwrap_or(Value::Null);
-                // {"error":{"message":…}} from nearly all of them, {"error":"…"} from some
-                let said = v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).unwrap_or("").chars().take(300).collect::<String>();
+                // {"error":{"message":…}} from nearly all of them, [{"error":{"message":…}}] from Google, {"error":"…"} from some
+                let err = v.as_array().and_then(|a| a.first()).unwrap_or(&v);
+                let said = err["error"]["message"].as_str().or(err["error"].as_str()).or(err["message"].as_str()).unwrap_or("").chars().take(300).collect::<String>();
                 Err((code, said, wait))
             }
             Err(ureq::Error::Transport(e)) => {
@@ -153,10 +160,22 @@ impl Ask<'_> {
                 ("responses", json!({ "model": self.model, "instructions": blind, "tools": tools, "input": messages, "store": false }))
             }
             Wire::Chat => {
-                let tools: Vec<Value> = seen.map(|t| json!({ "type": "function", "function": { "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] } })).collect();
+                let gemini = self.place.is_gemini();
+                let model = if gemini { self.model.strip_prefix("models/").unwrap_or(self.model) } else { self.model };
+                let tools: Vec<Value> = seen.map(|t| {
+                    // Google's OpenAI-compatible layer rejects empty `properties: {}` on OBJECT schemas;
+                    // OpenAI's Chat Completions spec allows omitting `parameters` for zero-arg functions.
+                    let empty_props = gemini && t["inputSchema"]["properties"].as_object().is_some_and(|p| p.is_empty());
+                    let func = if empty_props {
+                        json!({ "name": t["name"], "description": t["description"] })
+                    } else {
+                        json!({ "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] })
+                    };
+                    json!({ "type": "function", "function": func })
+                }).collect();
                 let mut m = vec![json!({ "role": "system", "content": blind })];
                 m.extend_from_slice(messages);
-                ("chat/completions", json!({ "model": self.model, "tools": tools, "messages": m, "stream": false }))
+                ("chat/completions", json!({ "model": model, "tools": tools, "messages": m, "stream": false }))
             }
         }
     }
@@ -402,7 +421,10 @@ fn models(ask: &Ask) -> R<Vec<String>> {
         e => ask.in_words(e),
     })?;
     let list = v["data"].as_array().ok_or("The service's answer can't be read. Check its address.")?;
-    Ok(list.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
+    let gemini = ask.place.is_gemini();
+    Ok(list.iter().filter_map(|m| m["id"].as_str().map(|s| {
+        if gemini { s.strip_prefix("models/").unwrap_or(s) } else { s }.to_string()
+    })).collect())
 }
 
 #[cfg(test)]
@@ -557,5 +579,29 @@ mod tests {
         let (url, t) = service(vec![(200, json!({ "data": [{ "id": "b" }, { "id": "a" }] }))]);
         assert_eq!(models(&Ask { place: &at(&url, Wire::Chat), model: "", key: "" }).unwrap(), ["b", "a"]);
         assert!(!t.join().unwrap()[0].0.contains("Authorization"));
+    }
+
+    #[test]
+    fn gemini_normalizes_models_and_handles_array_errors() {
+        // Array-wrapped Google error JSON is surfaced in `in_words`
+        let (url, t) = service(vec![(404, json!([{ "error": { "code": 404, "message": "models/models/gemini-2.5-pro is not found" } }]))]);
+        let p = Place { host: "generativelanguage.googleapis.com:443".into(), ..at(&url, Wire::Chat) };
+        let none = |_: Value| -> Value { panic!("no tool should run") };
+        let err = converse(&Ask { place: &p, model: "models/gemini-2.5-pro", key: "k" }, &mut vec![], "hi", &none, &|| true).unwrap_err();
+        let reqs = t.join().unwrap();
+        assert!(err.contains("is not found"), "got: {err}");
+        // Outgoing chat/completions body strips `models/` and omits empty `parameters`
+        assert_eq!(reqs[0].1["model"], "gemini-2.5-pro");
+        let tools = reqs[0].1["tools"].as_array().unwrap();
+        let overview = tools.iter().find(|t| t["function"]["name"] == "get_overview").unwrap();
+        assert!(overview["function"].get("parameters").is_none(), "empty properties should be omitted for Gemini");
+        let add_shape = tools.iter().find(|t| t["function"]["name"] == "add_shape").unwrap();
+        assert!(add_shape["function"].get("parameters").is_some(), "non-empty properties must be kept");
+
+        // `models()` strips leading `models/` for Gemini
+        let (url2, t2) = service(vec![(200, json!({ "data": [{ "id": "models/gemini-2.5-flash" }, { "id": "models/gemini-2.5-pro" }] }))]);
+        let p2 = Place { host: "generativelanguage.googleapis.com:443".into(), ..at(&url2, Wire::Chat) };
+        assert_eq!(models(&Ask { place: &p2, model: "", key: "k" }).unwrap(), ["gemini-2.5-flash", "gemini-2.5-pro"]);
+        t2.join().unwrap();
     }
 }
