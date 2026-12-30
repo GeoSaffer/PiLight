@@ -2,9 +2,9 @@ import { plasmaOf } from "../lib/plasma";
 import { PlasmaLayerFields } from "./PlasmaFields";
 import { BladeLayerFields } from "./BladeFields";
 import { bladeOf, isBlade, isCutter } from "../lib/blade";
-import { addSubLayer, commit, getState, layerName, makeLayer, removeSubLayer, setState, toast, updateLayer, useStore } from "../lib/store";
+import { addSubLayer, commit, getState, layerName, makeLayer, ofMaterial, removeSubLayer, setState, toast, updateLayer, useStore } from "../lib/store";
 import { useWin } from "../lib/panelsWindow";
-import { canClean, findLayer, isSubKey, moveSub, runLastSubs, splitKey, subKey } from "../lib/subLayers";
+import { canClean, findLayer, isSubKey, moveSub, runLastSubs, splitKey, subAsLayer, subKey } from "../lib/subLayers";
 import { MenuIcon } from "./MenuIcon";
 import type { Dither, Layer, SubLayer } from "../lib/types";
 import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields";
@@ -16,7 +16,8 @@ import { capsFor } from "../lib/caps";
 import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
 import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndNameText } from "../lib/library";
 import { chooseDither, MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, turnPasses, type ModeChoice } from "../lib/layerMode";
-import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
+import { applyEntry, materialLabel, saveForJobMaterial, saveLayerAsEntry, setJobMaterial, updateEntryFromLayer } from "../lib/libraryActions";
+import { entriesOf, jobMaterials, materialState, sameMaterial, typePatch } from "../lib/jobMaterial";
 import { fitsLayer, withGroups } from "../lib/actions";
 import { api } from "../lib/api";
 import { freeLayerColor, normColor } from "../lib/layerColors";
@@ -130,7 +131,7 @@ export function LayersPanel() {
   const addLayer = () => {
     const color = freeLayerColor(layers);
     const saved = getColorDefault(color);
-    const l = makeLayer(layers.length, { ...(saved ? structuredClone(saved) : {}), name: layerName(layers.length), color });
+    const l = ofMaterial(makeLayer(layers.length, { ...(saved ? structuredClone(saved) : {}), name: layerName(layers.length), color }));
     commit({ ...getState().doc, layers: [...layers, l] }, { activeLayerId: l.id });
   };
   // the − button deletes the selected layer: never the last one, nor one that has objects on it
@@ -373,6 +374,7 @@ export function LayersPanel() {
             {sl.mode === "tool" ? t("tool · not engraved") : t("{mode} · {speed} · {power}{passes}", { mode: modeName(sl).toLowerCase(), speed: fmtSpeed(sl.speed, su), power: !has("power") ? `${sl.frequencyKhz} kHz` : `${sl.powerMax}%`, passes: sl.passes > 1 ? ` · ×${sl.passes}` : "" })}
           </div>
         </div>
+        {!(sl.cleanEvery && canClean(l, sl)) && <RowMaterial layer={subAsLayer(l, sl)} />}
         {/* a sub-layer is shown and locked with its layer: keep the space so the output dots line up */}
         <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>◉</button>
         <button className="layer-flag" style={{ visibility: "hidden" }} tabIndex={-1} aria-hidden>🔓</button>
@@ -485,6 +487,7 @@ export function LayersPanel() {
         )}
       </div>}
     >
+      <JobMaterialPicker />
       <div className="layer-list" ref={listRef} title={t("Layers run from the top down. Drag a layer to change the order")}>
         {layers.map((l, i) => (
           <Fragment key={l.id}>
@@ -516,6 +519,7 @@ export function LayersPanel() {
                 {blade && l.mode === "line" ? t("cut · {speed} · blade {offset} mm · {n} obj", { speed: fmtSpeed(l.speed, su), offset: bladeOf(l).offset, n: counts.get(l.id) ?? 0 }) : plasma && l.mode === "line" ? t("cut · {speed} · kerf {kerf} mm · {n} obj", { speed: fmtSpeed(l.speed, plasmaSu), kerf: plasmaOf(l, machine).kerf, n: counts.get(l.id) ?? 0 }) : l.mode === "tool" ? t("tool · framed, not engraved · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 })}
               </div>
             </div>
+            <RowMaterial layer={l} />
             <button
               className={`layer-flag ${l.hidden ? "set" : ""}`}
               title={l.hidden ? t("Hidden on the canvas — click to show (output is separate)") : t("Hide on the canvas (still cuts if output is on)")}
@@ -675,7 +679,8 @@ export function LayersPanel() {
               // a sub-layer burns what suits its type of its layer's objects (src/lib/subLayers.ts): any type will do
               if (!isSub && items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
                 return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
-              up(modePatch(c));
+              const st = getState();
+              up(typePatch(layer, c, st.doc.material, st.library.entries, st.machine));
             }}
           />
           {layer.mode !== "tool" && !plasma && (
@@ -1072,6 +1077,72 @@ const LABELS: Record<string, string> = {
   tabs: t("tabs"), tabCount: t("tab count"), tabSize: t("tab width"), tabsSkipInner: t("skip inner tabs"), crosshatch: t("crosshatch"),
   startAtCorners: t("start at corners"), cutDirection: t("cut direction"), leadIn: t("lead-in"), leadOut: t("lead-out"), angleStep: t("angle per pass"), fillIndividually: t("fill individually"), fillGroupsTogether: t("fill groups together"), zOffset: t("focus offset"), zStep: t("Z step"), outline: t("outline"), outlineSpeed: t("outline speed"), outlinePower: t("outline power"), ramp: t("ramp"), rampLength: t("ramp length"), rampMin: t("ramp start power"), dotWidth: t("dot width"), halftoneCell: t("dot size"), halftoneAngle: t("screen angle"), kerfOffset: t("kerf offset"), overcut: t("overcut"), perforate: t("perforation"), perfCut: t("dash"), perfSkip: t("dash gap"),
 };
+
+/** The material for every layer, above the list (the user, 2026-12-30): src/lib/jobMaterial.ts. */
+function JobMaterialPicker() {
+  const tip = useKeyTip();
+  const units = useStore((s) => s.units);
+  const entries = useStore((s) => s.library.entries);
+  const machine = useStore((s) => s.machine);
+  const mat = useStore((s) => s.doc.material);
+  const mats = useMemo(() => {
+    const all = jobMaterials(entries, machine);
+    if (mat && !all.some((m) => sameMaterial(m, mat))) all.unshift({ ...mat, fav: false });
+    // the starred ones first, under a heading of their own
+    const favs = all.filter((m) => m.fav);
+    return favs.length ? [...favs.map((m) => ({ ...m, group: t("Favorites") })), ...all.filter((m) => !m.fav).map((m) => ({ ...m, group: t("Other materials") }))] : all.map((m) => ({ ...m, group: undefined }));
+  }, [entries, machine, mat]);
+  const at = mat ? mats.findIndex((m) => sameMaterial(m, mat)) : -1;
+  return (
+    <div className="row job-material">
+      <PopSelect
+        className="preset grow"
+        value={at < 0 ? "" : String(at)}
+        disabled={!mats.length}
+        placeholder={t("Material for All Layers")}
+        hint={mats.length ? t("The material you're working on: sets every layer from the material library, by its type (Cut, Line, Fill or Image)") : t("The material library has no settings for this laser yet")}
+        onChange={(v) => setJobMaterial(v === "none" ? undefined : mats[+v])}
+        options={[
+          ...(mat ? [{ value: "none", label: t("No material (layers keep their settings)") }] : []),
+          ...mats.map((m, i) => ({ value: String(i), label: materialLabel(m, units), group: m.group })),
+        ]}
+      />
+      <button className="icon-btn" title={tip("tools.library", t("Open the material library"))} aria-label={t("Open the material library")} onClick={() => setState({ libraryOpen: true })}><MenuIcon id="tools.library" size={22} /></button>
+    </div>
+  );
+}
+
+/** On a layer's row: which of the material's settings it has, with a list when there are several that fit. */
+function RowMaterial({ layer }: { layer: Layer }) {
+  const units = useStore((s) => s.units);
+  const su = useSpeedUnit("layer.speed");
+  const machine = useStore((s) => s.machine);
+  const mat = useStore((s) => s.doc.material);
+  const all = useStore((s) => s.library.entries);
+  const entries = useMemo(() => (mat ? entriesOf(mat, all, machine) : []), [mat, all, machine]);
+  if (!mat || layer.mode === "tool") return null;
+  const { choices, has, changed } = materialState(layer, mat, entries, machine);
+  if (!choices.length)
+    return (
+      <button className="row-material none" onClick={(e) => { e.stopPropagation(); saveForJobMaterial(layer.id); }}
+        title={t("“{material}” has no setting for this type of layer in the library, so the layer keeps its own. Once they work, click to save this layer's settings for the material", { material: materialLabel(mat, units) })}>{t("No setting")}</button>
+    );
+  if (choices.length === 1 && has && !changed) return <span className="row-material" title={`${materialLabel(mat, units)} · ${typeAndNameText(has)}`}>✓</span>;
+  const name = !has ? t("Own||settings") : changed ? t("Changed||settings") : has.name || "✓";
+  return (
+    // clicks here, and in the list, aren't clicks on the row
+    <span className="row-material" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <PopSelect
+        className="unit"
+        value=""
+        placeholder={`${name} ▾`}
+        hint={t("Pick which of the material's settings this layer uses")}
+        onChange={(id) => { const e = choices.find((x) => x.id === id); if (e) applyEntry(layer.id, e); }}
+        options={choices.map((e) => ({ value: e.id, label: `${e.thickness ? `${thicknessLabel(e.thickness, units)} · ` : ""}${typeAndNameText(e)} — ${summary(e.settings, units, su)}` }))}
+      />
+    </span>
+  );
+}
 
 /** Pick settings from the material library, save to it, and show drift from the linked entry. */
 /** `cuts`: only settings that cut or mark lines, for the Print & Cut line. */

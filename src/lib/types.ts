@@ -361,6 +361,8 @@ export interface Doc {
   /** named sizes, the same on every page, and the unit plain numbers in sizes are in (lib/sketch.ts) */
   params?: { name: string; value: string }[];
   sizesIn?: "mm" | "in";
+  /** the material picked for every layer (lib/jobMaterial.ts) */
+  material?: { name: string; thickness: number | null };
   /** variable text state (serial number, CSV row) — saved with the project */
   vars?: import("./variableText").VarText;
   /** Print & Cut: where the two registration marks are in the design */

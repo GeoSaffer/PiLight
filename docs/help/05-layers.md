@@ -553,6 +553,31 @@ A layer that got its settings from the library shows the entry's name at the bot
 
 Click the **×** on that line to remove the link. The layer keeps its settings.
 
+### One material for all layers
+
+Pick the material you're working on in the **Material for All Layers** list, above the layers. PiLight sets every layer
+from the Material Library by its type: a Cut layer gets the material's Cut setting, a Fill layer its Fill setting, and
+so on. Sub-layers are set too. It's one step to undo.
+
+- The list has the materials with settings for the current laser, each thickness on its own. Materials with a starred
+  setting come first, under **Favorites**.
+- With several settings that fit, such as a "Light" and a "Dark" fill, the starred one is used. Pick another from the
+  short list on the layer's row.
+- Cut settings are only used for the thickness they were saved with. Line, Fill and Image settings saved for another
+  thickness still fit.
+
+Each row shows how its layer stands: **✓** or the setting's name, **Changed** when you've changed it since, **Own** when
+the layer has settings from somewhere else, and **No setting** when the library has none for that type of layer. A layer
+with no setting keeps the ones it has, which may be from the material before: check it before you start. Once its
+settings work, click **No setting** to save them to the library for this material.
+
+The material is saved with the page. A new layer gets its settings too, and so does a layer you switch to another type,
+unless you've changed its settings. Tool layers, and sub-layers that clean between slices, are left alone. Choose **No
+material** to take the choice off: the layers keep their settings.
+
+In the Material Library, **Apply to All Layers** does the same with the setting you've selected: it goes on every layer
+of its type, and the other layers get that material's other settings.
+
 ### Favorite Materials
 
 The **Favorite Materials** list at the bottom of a layer's settings holds the settings you've starred for the

@@ -10,7 +10,8 @@ import { PlasmaLayerFields } from "./PlasmaFields";
 import { DEFAULT_SETTINGS, entryId, entryLabelText, exportJson, forModel, importJson, importLightBurn, isFavorite, LIBRARY_TYPES, libraryType, libraryTypePatch, suitsLaser, summary, thicknessLabel, typeAndName, typeAndNameText, type LibraryType, type MaterialEntry } from "../lib/library";
 import { catalogWith, type CatalogMaker } from "../lib/laserCatalog";
 import { loadVendors } from "../lib/lbvendor";
-import { addEntries, applyEntry, deleteEntry, duplicateEntry, toggleFavorite, updateEntry } from "../lib/libraryActions";
+import { addEntries, applyEntry, deleteEntry, duplicateEntry, setJobMaterial, toggleFavorite, updateEntry } from "../lib/libraryActions";
+import { materialOf } from "../lib/jobMaterial";
 import { packPhotos, unpackPhotos } from "../lib/materialPhotos";
 import { MaterialPhotos, PhotoImg } from "./MaterialPhotos";
 import type { Dither } from "../lib/types";
@@ -310,6 +311,10 @@ export function MaterialLibrary() {
                     </>
                   )}
                   <span className="spacer" />
+                  <button
+                    className="btn" disabled={!suitsLaser(current, machine)} onClick={() => setJobMaterial(materialOf(current), current.id)}
+                    title={suitsLaser(current, machine) ? tr("Set every layer for this material: this setting on the layers of its type, and the material's other settings on the rest") : tr("This setting is for another laser")}
+                  >{tr("Apply to All Layers")}</button>
                   <button className="btn go" disabled={!activeLayer} onClick={() => { applyEntry(activeLayer!.id, current); toast(tr("Applied to layer “{name}”.", { name: String(activeLayer!.name) })); }}>{tr("Apply to “")}{activeLayer?.name ?? tr("layer")}”
                   </button>
                 </div>

@@ -356,6 +356,11 @@ export function PopSelect(props: {
       ? { left, width: r.width, top: r.bottom + 4, maxHeight: Math.max(80, Math.min(320, below)) }
       : { left, width: r.width, bottom: win.innerHeight - r.top + 4, maxHeight: Math.max(80, Math.min(320, above)) });
   }, [open, props.options.length]);
+  // a list wider than its button is moved left as far as it takes to fit in the window
+  useLayoutEffect(() => {
+    const w = open && pop.current ? pop.current.offsetWidth : 0, left = Math.max(4, Math.min(at.left, win.innerWidth - w - 4));
+    if (w && left < at.left) setAt({ ...at, left });
+  }, [open, at]);
   useEffect(() => {
     if (!open) return;
     const f = (e: MouseEvent) => {

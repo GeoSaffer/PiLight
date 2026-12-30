@@ -1,8 +1,8 @@
 import { t } from "./i18n";
 import { findLayer, isSubKey, patchSub } from "./subLayers";
-import { modePatch } from "./layerMode";
+import { entryPatch, materialOnAll, withThickness, type JobMaterial } from "./jobMaterial";
 import { commit, getState, setState, toast } from "./store";
-import { entryId, entryLabel, entryLabelText, isFavorite, libraryType, loadLibrary, normalizeEntry, saveLibrary, settingsOf, settingsToApply, type MaterialEntry } from "./library";
+import { entryId, entryLabel, entryLabelText, isFavorite, loadLibrary, normalizeEntry, saveLibrary, settingsOf, thicknessLabel, type MaterialEntry } from "./library";
 import { forgetPhotos, type MaterialPhoto } from "./materialPhotos";
 
 let loaded = false;
@@ -86,14 +86,27 @@ export function applyEntry(layerId: string, e: MaterialEntry) {
   const doc = getState().doc;
   const m = getState().machine;
   const isStarter = e.id.startsWith("starter-");
-  // a cut saved without a kerf offset sets 0: one measured on another material would be wrong here
-  const patch = { ...settingsToApply(e.settings), ...(libraryType(e) === "cut" ? { kerfOffset: e.settings.kerfOffset ?? 0 } : {}), ...modePatch(libraryType(e)), material: isStarter ? undefined : { entryId: e.id, label: entryLabel(e) } };
+  const patch = entryPatch(e);
   commit({
     ...doc,
     layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, patch) : doc.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
   });
   if (!isStarter && e.machineId && m && e.machineId !== m.id)
     toast(t("Applied “{v}” — note it was tuned on {machineName}, not this machine.", { v: String(entryLabelText(e)), machineName: String(e.machineName) }));
+}
+
+export const materialLabel = (m: JobMaterial, units: "mm" | "in" = "mm") => `${m.name}${m.thickness != null ? ` · ${thicknessLabel(m.thickness, units)}` : ""}`;
+
+/** Pick the design's material: every layer gets its setting for that type of layer, in one Undo step (jobMaterial.ts). None takes
+ *  the choice off and leaves the layers as they are. `first`: use this setting for the layers it fits. */
+export function setJobMaterial(pick: JobMaterial | undefined, first?: string) {
+  const { doc, library, machine, units } = getState();
+  if (!pick) return commit({ ...doc, material: undefined });
+  const { mat, several } = withThickness(pick, doc.material, library.entries, machine);
+  const r = materialOnAll(doc.layers, mat, library.entries, machine, first);
+  commit({ ...doc, layers: r.layers, material: { name: mat.name, thickness: mat.thickness } });
+  const material = materialLabel(mat, units);
+  toast(r.missing.length && several ? t("“{material}” has settings for several thicknesses: pick yours in the list above the layers to set the rest.", { material }) : r.missing.length ? t("“{material}” has no setting that fits these layers, so they keep their own: {layers}.", { material, layers: r.missing.join(", ") }) : t("Set every layer for “{material}”.", { material }));
 }
 
 /** Save a layer's current settings as a new library entry. */
@@ -119,8 +132,15 @@ export function saveLayerAsEntry(layerId: string, meta: { material: string; thic
   };
   addEntries([e]);
   const doc = getState().doc;
-  commit({ ...doc, layers: doc.layers.map((x) => (x.id === layerId ? { ...x, material: { entryId: e.id, label: entryLabel(e) } } : x)) });
+  const link = { material: { entryId: e.id, label: entryLabel(e) } };
+  commit({ ...doc, layers: isSubKey(layerId) ? patchSub(doc.layers, layerId, link) : doc.layers.map((x) => (x.id === layerId ? { ...x, ...link } : x)) });
   toast(t("Saved “{v}” to the material library.", { v: String(entryLabelText(e)) }));
+}
+
+/** "No setting" on a layer's row: fill the gap with the layer's settings, saved under the design's material (the user, 2026-12-30). */
+export function saveForJobMaterial(layerId: string) {
+  const { doc } = getState(), l = findLayer(doc.layers, layerId), mat = doc.material;
+  if (l && mat) saveLayerAsEntry(layerId, { material: mat.name, thickness: l.mode === "line" ? mat.thickness : null, name: "", notes: "" });
 }
 
 /** Overwrite an entry with a layer's (tweaked) settings. */

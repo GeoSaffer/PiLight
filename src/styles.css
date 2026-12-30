@@ -189,6 +189,11 @@ input.tiny { width: 54px; }
 .layer-row:hover { background: var(--panel-2); }
 .layer-row.active { background: var(--panel-2); border-color: var(--line); }
 .layer-row.off .layer-main { opacity: 0.45; }
+.job-material { flex: none; margin-bottom: 6px; }
+.row-material { flex: none; max-width: 38%; font-size: 11px; color: var(--go); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-material.none { color: var(--accent-2); background: none; border: 0; padding: 0; cursor: pointer; }
+.row-material.none:hover { text-decoration: underline; }
+.row-material .pop-select.unit { max-width: 100%; color: inherit; }
 .swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
 /* name and settings on one line: the name keeps up to about half the row, the settings trim with "…" */
 .layer-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }

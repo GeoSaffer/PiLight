@@ -8,6 +8,7 @@ import type { ConsoleMsg, Doc, DriverInfo, Item, Layer, LaserStatus, Machine, Ou
 import { freeLayerColor, LAYER_COLORS, withUniqueColors } from "./layerColors";
 import { modeChoice, modePatch, pictureDither } from "./layerMode";
 import { settingsOf } from "./library";
+import { withMaterial } from "./jobMaterial";
 import { getPrefs } from "./prefs";
 import { newAnchor } from "./coords";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
@@ -1192,6 +1193,9 @@ export function selectedItems(s = state): Item[] {
   return s.doc.items.filter((i) => set.has(i.id));
 }
 
+/** A new layer with the settings of the material picked for the design, if there is one. */
+export const ofMaterial = (l: Layer) => withMaterial(l, state.doc.material, state.library.entries, state.machine);
+
 export function layerFor(mode: "line" | "fill" | "image"): string {
   // a sub-layer being edited: new objects go on its layer
   const active = state.doc.layers.find((l) => l.id === splitKey(state.activeLayerId)[0]);
@@ -1199,14 +1203,14 @@ export function layerFor(mode: "line" | "fill" | "image"): string {
     if (active?.mode === "image") return active.id;
     const l = state.doc.layers.find((x) => x.mode === "image");
     if (l) return l.id;
-    const nl = makeLayer(state.doc.layers.length, { name: "Image", mode: "image", dither: pictureDither(state.machine), speed: 150, powerMax: 50, color: freeLayerColor(state.doc.layers) });
+    const nl = ofMaterial(makeLayer(state.doc.layers.length, { name: "Image", mode: "image", dither: pictureDither(state.machine), speed: 150, powerMax: 50, color: freeLayerColor(state.doc.layers) }));
     setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
     return nl.id;
   }
   if (active && active.mode !== "image") return active.id;
   const l = state.doc.layers.find((x) => x.mode !== "image");
   if (l) return l.id;
-  const nl = makeLayer(state.doc.layers.length, { color: freeLayerColor(state.doc.layers) });
+  const nl = ofMaterial(makeLayer(state.doc.layers.length, { color: freeLayerColor(state.doc.layers) }));
   setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
   return nl.id;
 }
@@ -1221,7 +1225,7 @@ export function ownImageLayer(): string {
   const taken = new Set(layers.map((l) => l.name));
   let name = "Image";
   for (let n = 2; taken.has(name); n++) name = `Image ${n}`;
-  const nl = makeLayer(layers.length, { name, mode: "image", dither: pictureDither(state.machine), speed: 150, powerMax: 50, color: freeLayerColor(layers) });
+  const nl = ofMaterial(makeLayer(layers.length, { name, mode: "image", dither: pictureDither(state.machine), speed: 150, powerMax: 50, color: freeLayerColor(layers) }));
   setState({ doc: { ...state.doc, layers: [...layers, nl] } });
   return nl.id;
 }
