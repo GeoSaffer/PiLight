@@ -878,6 +878,17 @@ export function nextPageNames(n: number): string[] {
   return out;
 }
 
+/** Names for new pages: those wanted (with a number when there's one like it), else "Page 3" and so on */
+export function pageNames(wanted: string[]): string[] {
+  const taken = new Set(state.pages.map((p) => p.name)), plain = nextPageNames(wanted.length);
+  return wanted.map((w, i) => {
+    let name = w || plain[i];
+    for (let k = 2; taken.has(name); k++) name = `${w || plain[i]} ${k}`;
+    taken.add(name);
+    return name;
+  });
+}
+
 export function renamePage(id: string, name: string) {
   setState({ pages: state.pages.map((p) => (p.id === id ? { ...p, name } : p)), dirty: true });
 }
@@ -1231,10 +1242,12 @@ export function cutLayerFor(kerfOffset: number, name: string): { id: string; lay
   return { id: nl.id, layers: [...layers, nl] };
 }
 
-export function toast(text: string, kind: "info" | "error" = "info", ms = kind === "error" ? 6000 : 3000) {
+/** A message at the bottom of the window: there as long as it takes to read, at an easy pace, unless it's closed (✕). `ms` of
+ *  Infinity: until then. */
+export function toast(text: string, kind: "info" | "error" = "info", ms = Math.max(kind === "error" ? 6000 : 3000, text.length * 90)) {
   setState({ toast: { text, kind } });
   const t = state.toast;
-  setTimeout(() => {
+  if (ms !== Infinity) setTimeout(() => {
     if (state.toast === t) setState({ toast: null });
   }, ms);
 }

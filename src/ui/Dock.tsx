@@ -21,6 +21,7 @@ import { WinContext, learnPlaces, onScreen, openPanels, panelsWin, placeIn, popu
 import { api } from "../lib/api";
 import { isRtl, t } from "../lib/i18n";
 import { getState, setState, toast, useStore } from "../lib/store";
+import { Toast } from "./Toast";
 import { LayersPanel } from "./LayersPanel";
 import { ConsolePane, HistoryPane, JobPane, LaserPane, MovePane, RotaryPane } from "./LaserPanel";
 import { FilesPane } from "./RuidaFilesDialog";
@@ -377,7 +378,6 @@ export const DockPlace = () => (useDock().detached ? null : <DockSidebar />);
 export function PanelsWindow() {
   const { detached } = useDock();
   const drag = useDrag();
-  const message = useStore((s) => s.toast);
   const [behind, setBehind] = useState(false); // a dialog is open in the main window
   const [page, setPage] = useState<{ root: HTMLElement; win: PageWindow } | null>(null);
   useEffect(() => {
@@ -423,7 +423,7 @@ export function PanelsWindow() {
       <DockSidebar />
       {behind && <div className="panels-behind" onMouseDown={() => void getCurrentWindow().setFocus().catch(() => {})} />}
       {drag?.own && <Ghost drag={drag} />}
-      {message && <div className={`toast ${message.kind}`} onClick={() => setState({ toast: null })}>{message.text}</div>}
+      <Toast />
     </WinContext.Provider>,
     page.root,
   );

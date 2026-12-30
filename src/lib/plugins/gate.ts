@@ -3,7 +3,7 @@
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, newId, nextPageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
+import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, newId, pageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { imageCorners, itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
@@ -402,11 +402,12 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   },
   "design.toPages": {
     needs: "design.write", writes: true,
-    f: (_, [v]) => {
+    f: (_, [v, called]) => {
       if (!Array.isArray(v) || !v.length || v.length > 100) throw new No("Give a list of 1 to 100 pages, each a list of object ids.");
+      if (called != null && !(Array.isArray(called) && called.length === v.length)) throw new No("Give a name for each page.");
       const sets = v.map((ids) => new Set(objects(ids, true).map((i) => i.id))), all = new Set(sets.flatMap((x) => [...x]));
       if (all.size !== sets.reduce((n, x) => n + x.size, 0)) throw new No("Each object can go to one page only.");
-      const { doc, selection } = getState(), names = nextPageNames(sets.length);
+      const { doc, selection } = getState(), names = pageNames(sets.map((_, i) => plain((called as unknown[] | undefined)?.[i], 40)));
       // as nesting does: each has this one's layers and settings
       const pages = sets.map((x, i) => ({ name: names[i], doc: { ...doc, layers: structuredClone(doc.layers), items: doc.items.filter((it) => x.has(it.id)) } }));
       commitWithPages({ ...doc, items: doc.items.filter((i) => !all.has(i.id)) }, pages, { selection: selection.filter((id) => !all.has(id)) });
@@ -457,7 +458,8 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       if (!s) throw new No("The message is empty.");
       if (messages.busy(who.id)) throw new No("Too many messages at once.");
       // always with its name, so it can't pass for PiLight's own
-      toast(`${who.name}: ${s}`, kind === "error" ? "error" : "info");
+      // one with something to read stays until it's closed: a map's word about its other pages was gone in 3 seconds
+      toast(`${who.name}: ${s}`, kind === "error" ? "error" : "info", s.length > 60 ? Infinity : undefined);
     },
   },
 };

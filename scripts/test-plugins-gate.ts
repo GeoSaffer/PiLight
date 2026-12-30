@@ -314,7 +314,8 @@ export default async function (check: Check) {
     check(S.getState().pages.length === pages + 1 && S.allPages().find((p) => p.id === second)!.doc.items.map((i) => i.id).join() === "own", "an emptied page goes, one with something else stays");
     const [n, q] = await ask("design.add", [{ type: "path", d, edit: { command: "make", values: {} } }, { type: "rect", width: 7, height: 5 }]);
     await ask("design.redraw", n.id, { d, values, parts: [q.id] });
-    await ask("design.toPages", [[q.id]]);
+    check((await ask("design.toPages", [[q.id]], ["Roads"])).join() === "Roads" && S.allPages().find((p) => p.name === "Roads")?.doc.items[0]?.id === q.id, "a page can have a name");
+    check(S.pageNames(["Roads", "", "Roads"]).join() === `Roads 2,${S.nextPageNames(2)[1]},Roads 3` && await why(() => ask("design.toPages", [[n.id]], ["a", "b"])), "names are made different, one for each page");
     S.joinUndo(full);
     const after = names();
     S.undo(); check(names() === before && doc() === full && [b, c, e].every((x) => there(x.id)), "a change over pages is undone at once"); S.redo(); check(names() === after && there(q.id), "and redone");

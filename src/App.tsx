@@ -9,6 +9,7 @@ import { accelFromEvent, commandForKey, effectiveKeys, isWindows, menuMisses, on
 import { runKey } from "./lib/runOnly";
 import "./lib/plugins/jobShapes";
 import { getState, inBackground, inTab, isCanvasInteracting, log, onCanvasInteracting, setState, tabOfSession, toast as showToast, useStore, type Tool } from "./lib/store";
+import { Toast } from "./ui/Toast";
 import {
   copySelection, cutSelection, generateNow, refreshVariableText, initSeries, watchCutLine, autosaveTick, offerRecovery, openWaitingFiles, requestClose, handleMenu, runCommand, importFile, paste as pasteHere,
 } from "./lib/actions";
@@ -138,7 +139,6 @@ function textSelected() {
 export default function App() {
   const view = useStore((s) => s.view);
   const tool = useStore((s) => s.tool);
-  const toast = useStore((s) => s.toast);
   const machine = useStore((s) => s.machine);
   const outFor = useStore((s) => s.outputFor);
   const doc = useStore((s) => s.doc);
@@ -563,7 +563,7 @@ export default function App() {
       <CameraAlign />
       <HeadCamera />
       <PdfPagePicker />
-      {toast && <div className={`toast ${toast.kind}`} onClick={() => setState({ toast: null })}>{toast.text}</div>}
+      <Toast />
     </div>
   );
 }
