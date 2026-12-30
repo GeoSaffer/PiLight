@@ -2166,6 +2166,20 @@ function check(ok: unknown, what: string) {
     check(im().maskBy?.join() === "a" && getState().selection.join() === "a", "masked from the picture alone");
     S.setState({ selection: ["pic"] }); C.keepCrop();
     check(C.maskPair() === null, "a cropped picture isn't cropped again by itself");
+    // applied, the picture is cut down to whole pixels round its crop, and what's left doesn't move
+    const near = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-6;
+    const box = (x0: number, y0: number, x1: number, y1: number) => [{ closed: true, pts: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }];
+    const part = K.neededPart({ ...pic, mask: box(10, 20, 35.5, 40) }, 200, 160)!;
+    check([part.x, part.y, part.w, part.h].join() === "20,40,51,40" && part.place.x === 10 && part.place.y === 20 && Math.abs(part.place.w - 25.5) < 1e-9 && Math.abs(part.place.h - 20) < 1e-9, "Apply Mask: the part it needs");
+    check(K.neededPart({ ...pic, mask: box(10, 20, 10.3, 20.3) }, 100, 80)!.w === 1, "at least a pixel");
+    check(K.neededPart({ ...pic, mask: box(-5, -5, 105, 85) }, 200, 160) === null && K.neededPart({ ...pic, mask: box(200, 0, 210, 10) }, 200, 160) === null && K.neededPart(pic, 200, 160) === null, "all of it, none of it, no crop");
+    check(K.neededPart({ ...pic, mask: box(-5, 10, 50, 85) }, 200, 160)!.w === 100, "a crop past the picture's edge");
+    for (const how of [{ rotation: 30 }, { flipX: true }, { flipY: true, rotation: -75 }, { skew: 0.4, rotation: 20, flipX: true }]) {
+      const turned = { ...pic, ...how, mask: box(40, 30, 60, 50) }, r = K.neededPart(turned, 200, 160)!;
+      const cut = { ...turned, ...r.place }, all = G.imageCorners(turned), some = G.imageCorners(cut);
+      const spot = (c: any[], u: number, v: number) => ({ x: c[0].x + u * (c[1].x - c[0].x) + v * (c[3].x - c[0].x), y: c[0].y + u * (c[1].y - c[0].y) + v * (c[3].y - c[0].y) });
+      check(near(some[0], spot(all, r.x / 200, r.y / 160)) && near(some[2], spot(all, (r.x + r.w) / 200, (r.y + r.h) / 160)), `every pixel stays where it was: ${JSON.stringify(how)}`);
+    }
   }
 
   // ---- holding tabs placed by hand (PiLight#166)

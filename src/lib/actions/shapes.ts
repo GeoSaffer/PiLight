@@ -8,12 +8,12 @@ import { zoomBus } from "./menu";
 import { fmtLen } from "../units";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type NestOptions, type NestPlacement } from "../api";
-import { closedOf, croppedBy } from "../mask";
+import { closedOf, croppedBy, neededPart } from "../mask";
 import { breakApartGroups, imageCorners, itemBox, rotateAbout, shapePaths, translate, unionBox } from "../geom";
 import { commit, commitWithPages, finishEdit, getState, inBurnOrder, layerFor, makeLayer, newId, nextPageNames, type NestSheets, pickable, selectedItems, setState, toast, updateItems } from "../store";
 import { freeLayerColor } from "../layerColors";
 import { getPrefs } from "../prefs";
-import { cacheImage } from "./importing";
+import { cacheImage, imageCache } from "./importing";
 import { flattenNodes, nodesOf } from "../bezier";
 import type { BBox, CurveNode, Doc, ImageItem, Item, Layer, Path, ShapeSpec, VectorItem } from "../types";
 import { autoGroupId, isIn, openAutoGroup, pathTo, pushGroup, putIn, takeOut, unitOf } from "../groups";
@@ -248,14 +248,53 @@ export function maskImage() {
   toast(t("Masked. Move or change the shape, or move the picture, and see the crop change. When it's right, Apply Mask keeps the crop and takes the shape away."));
 }
 
-/** The crop stays as it is and goes with the picture; its shapes leave the design. */
-export function keepCrop() {
-  const { doc, selection } = getState();
-  const pics = croppedBy(doc.items, selection);
-  if (!pics.length) return;
-  const gone = new Set(pics.flatMap((p) => p.maskBy)), ids = new Set(pics.map((p) => p.id));
-  commit({ ...doc, items: doc.items.flatMap((it) => (gone.has(it.id) ? [] : ids.has(it.id) ? [uncropped(it as ImageItem)] : [it])) }, { selection: [...ids] });
+/** What Apply Mask works on: the pictures whose crop follows a shape, or else selected ones with a crop of their own that
+ *  still have the rest of the picture round it (applied by 1.4, or the shape was deleted). */
+export function toApply(): ImageItem[] {
+  const { doc, selection } = getState(), follow = croppedBy(doc.items, selection);
+  return follow.length ? follow : selectedItems().filter((i): i is ImageItem => i.kind === "image" && !!i.mask?.length && !!partOf(i));
 }
+const partOf = (it: ImageItem) => {
+  const el = imageCache.get(it.imageId)?.el;
+  return el?.complete && el.naturalWidth ? neededPart(it, el.naturalWidth, el.naturalHeight) : null;
+};
+
+/** The crop stays as it is and its shapes leave the design. The picture itself is cut down to it, so nothing of the old
+ *  edges is left (PiLight#229); the outline stays with it, for a clean edge that isn't a rectangle. */
+export async function keepCrop() {
+  const st = getState(), pics = toApply();
+  if (!pics.length) return;
+  const cut = new Map<string, Partial<ImageItem>>();
+  try {
+    for (const it of pics) {
+      const part = partOf(it);
+      if (!part) continue;
+      const { dataUrl, el } = imageCache.get(it.imageId)!, c = document.createElement("canvas");
+      c.width = part.w; c.height = part.h;
+      c.getContext("2d")!.drawImage(el, part.x, part.y, part.w, part.h, 0, 0, part.w, part.h);
+      // photos stay JPEG (smaller projects); anything that may be transparent stays PNG
+      const url = /^data:image\/jpe?g/i.test(dataUrl) ? c.toDataURL("image/jpeg", 0.95) : c.toDataURL("image/png");
+      if (!url.startsWith("data:image/")) continue;
+      const info = await api.importImage(url.slice(url.indexOf(",") + 1));
+      await cacheImage(info.id, url);
+      cut.set(it.id, { imageId: info.id, ...part.place });
+    }
+  } catch (e) {
+    return toast(String(e), "error");
+  }
+  const gone = new Set(pics.flatMap((p) => p.maskBy ?? [])), ids = new Set(pics.map((p) => p.id));
+  const put = () => {
+    const { doc } = getState();
+    commit({ ...doc, items: doc.items.flatMap((it) => (gone.has(it.id) ? [] : ids.has(it.id) ? [cropTo(it as ImageItem, cut.get(it.id))] : [it])) }, { selection: [...ids] });
+  };
+  if (cut.size) finishEdit(st, pics, put);
+  else put();
+}
+/** A plugin's record of the picture it changed is for the whole one, so it goes with the rest of the picture. */
+const cropTo = (it: ImageItem, to?: Partial<ImageItem>): ImageItem => {
+  const { made, ...rest } = uncropped(it);
+  return to ? { ...rest, ...to } : made ? { ...rest, made } : rest;
+};
 const uncropped = ({ maskBy: _b, ...rest }: ImageItem): ImageItem => rest;
 
 export function removeMask(ids: string[]) {

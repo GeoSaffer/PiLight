@@ -15,7 +15,7 @@ import { canPaste, copiedSettings, copySettings, pasteSettings } from "../lib/la
 import { findLayer } from "../lib/subLayers";
 import {
   breakAtNode, canCutShapes, convertToBitmap, deleteNodes, deleteSegments, insertNodeAt, joinEnds, parseKey, segmentsSelected, setNodeKind, setSegmentKind, simplifyNodes, smoothSelection, toggleClosed,
-  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, keepCrop, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
+  clearBooleanPreview, previewBoolean, fitsLayer, handleMenu, isCompound, removeMask, keepCrop, toApply, maskImage, maskPair, moveSelectionToLayer, paste, putTextOnPath, editTextPath, takeTextOffPath, selectedGroup, textAndGuide, traceSelection, withGroups,
 } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import type { Item, Pt } from "../lib/types";
@@ -232,7 +232,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
     if (canMask || cropped.length || one?.kind === "image") items.push({ text: t("Mask Image to Shape"), action: () => maskImage(), ...ic("tools.mask"), enabled: canMask });
     const masked = cropped.length ? cropped : images.filter((i) => i.kind === "image" && i.mask?.length).map((i) => i.id);
     if (masked.length) items.push({ text: t("Remove Mask"), action: () => removeMask(masked) });
-    if (cropped.length) items.push({ text: t("Apply Mask"), action: () => keepCrop() });
+    if (toApply().length) items.push({ text: t("Apply Mask"), action: () => void keepCrop() });
     // no Adjust Image… here: it's on the picture's pencil badge (ImageBadge.tsx; the user, 2026-12-13)
     if (images.length) {
       items.push({

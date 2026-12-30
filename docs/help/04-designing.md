@@ -850,9 +850,11 @@ move, resize, turn or node-edit the shape, or move the picture under it, and you
 the picture shows faintly.
 
 - **Keep the shape** to cut the piece out round the photo. Move the picture and the shape together by selecting both.
-- **Apply Mask** (right-click, or {{tools.mask}} again) keeps the picture as it's cropped now and takes the
-  shape away. The crop then moves with the picture. Deleting the shape does the same.
-- **Remove Mask** (right-click the picture or the shape) brings the whole picture back.
+- **Apply Mask** (right-click, or {{tools.mask}} again) crops the picture for good: the part outside the shape is cut off and
+  the shape goes away. Only **Undo** brings the rest back.
+- **Delete the shape** instead to keep the crop without cutting anything off. The crop then moves with the picture.
+- **Remove Mask** (right-click the picture or the shape) brings the whole picture back. Once the
+  mask is applied, only the corners round the shape are left to bring back.
 
 ## Art Library
 
