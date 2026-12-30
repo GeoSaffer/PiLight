@@ -546,7 +546,10 @@ interface HistoryEntry {
   doc: Doc;
   selection: string[];
   inGroup: string | null;
+  /** the layer new objects went on */
+  activeLayerId: string;
 }
+const nowEntry = (): HistoryEntry => ({ doc: state.doc, selection: state.selection, inGroup: state.inGroup, activeLayerId: state.activeLayerId });
 
 const undoStack: HistoryEntry[] = [];
 const redoStack: HistoryEntry[] = [];
@@ -583,7 +586,7 @@ export function selectItems(selection: string[], extra: Partial<AppState> = {}, 
   // with an undone edit still to redo, a click only selects: it must not take Redo away
   const canRedoEdit = redoStack.some((e) => e.doc !== state.doc);
   if (!heldEntry && !canRedoEdit && (!sameSelection(prevSel, selection) || prevGroup !== nextGroup)) {
-    pushEntry({ doc: state.doc, selection: prevSel, inGroup: prevGroup });
+    pushEntry({ ...nowEntry(), selection: prevSel, inGroup: prevGroup });
   }
   setState({ selection, ...extra });
 }
@@ -605,7 +608,7 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}): boolean {
     doc = { ...doc, items: doc.items.map((it) => (had.has(it.id) || isIn(it, inside) ? it : putIn(it, path))) };
   }
   if (!heldEntry) {
-    pushEntry({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+    pushEntry(nowEntry());
   } else {
     redoStack.length = 0;
   }
@@ -648,7 +651,7 @@ export function takeBack(before: Doc) {
 /** Make every commit until the returned function is called one undo step (a spinner button held down). */
 export function holdHistory(): () => void {
   if (heldEntry) return () => {};
-  const mine = (heldEntry = { doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  const mine = (heldEntry = nowEntry());
   return () => { if (heldEntry === mine) endHold(); };
 }
 /** End a run of changes now: before an undo, or before another page or tab comes to the front. */
@@ -677,7 +680,7 @@ let toldOf: Doc | null = null;
 /** Push the doc as it was before a live drag began. */
 export function pushHistory(before: Doc) {
   dragFrom = null;
-  pushEntry({ doc: before, selection: state.selection, inGroup: state.inGroup });
+  pushEntry({ ...nowEntry(), doc: before });
   setState({ dirty: true });
 }
 
@@ -685,14 +688,24 @@ function restoreEntry(e: HistoryEntry) {
   dragFrom = null;
   const validSel = e.selection.filter((id) => e.doc.items.some((i) => i.id === id));
   const validGroup = e.inGroup && pathTo(e.doc.items, e.inGroup).length ? e.inGroup : null;
-  setState({ doc: e.doc, selection: validSel, inGroup: validGroup });
+  setState({ doc: e.doc, selection: validSel, inGroup: validGroup, activeLayerId: activeAfter(e) });
+}
+
+/** The active layer after a step back or forward: a step that added or took away a layer brings back the one that was
+ *  active with it (PiLight#289); any other step leaves it alone, as the user may have picked another since. */
+function activeAfter(e: HistoryEntry): string {
+  const keys = (d: Doc) => d.layers.flatMap((l) => [l.id, ...(l.subs ?? []).map((s) => subKey(l.id, s.id))]);
+  const then = keys(e.doc), now = new Set(keys(state.doc));
+  const same = then.length === now.size && then.every((k) => now.has(k));
+  const choices = same ? [state.activeLayerId] : [e.activeLayerId, state.activeLayerId, splitKey(e.activeLayerId)[0]];
+  return choices.find((k) => then.includes(k)) ?? e.doc.layers[0]?.id ?? "";
 }
 
 export function undo() {
   endHold();
   const e = undoStack.pop();
   if (!e) return;
-  redoStack.push({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  redoStack.push(nowEntry());
   if (e.doc !== state.doc) {
     const sp = spreads.get(state.doc);
     if (sp?.before === e.doc) for (const step of [...sp.steps].reverse()) step.undo();
@@ -733,7 +746,7 @@ export function redo() {
   endHold();
   const e = redoStack.pop();
   if (!e) return;
-  keepStep({ doc: state.doc, selection: state.selection, inGroup: state.inGroup });
+  keepStep(nowEntry());
   if (e.doc !== state.doc) {
     const sp = spreads.get(e.doc);
     if (sp?.before === state.doc) for (const step of sp.steps) step.redo();

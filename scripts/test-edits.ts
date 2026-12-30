@@ -2496,6 +2496,29 @@ function check(ok: unknown, what: string) {
     check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · inner shapes not first", "normalizeOptimize and optimizeSummary format settings cleanly");
   }
 
+  // Undo and the active layer (PiLight#289): a layer taken away again gives way to the one active before it
+  {
+    const S = await import("../src/lib/store"), { subKey } = await import("../src/lib/subLayers");
+    const mk = (n: number, id: string) => S.makeLayer(n, { id });
+    const shape = (id: string, layerId: string): any => ({ kind: "vector", id, layerId, name: id, paths: [{ closed: true, pts: [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 5 }] }] });
+    S.setState({ doc: { items: [], layers: [mk(0, "one"), mk(1, "A")] } as any, activeLayerId: "A", selection: [], inGroup: null });
+    S.resetHistory();
+    const add = (layer: any) => S.commit({ ...getState().doc, layers: [...getState().doc.layers, layer] }, { activeLayerId: layer.id });
+    const draw = (id: string) => S.commit({ ...getState().doc, items: [...getState().doc.items, shape(id, getState().activeLayerId)] });
+    const active = () => getState().activeLayerId;
+    add(mk(2, "B")); draw("s");
+    S.undo(); check(active() === "B", "undoing a shape leaves the active layer");
+    S.undo(); check(active() === "A", `undoing a new layer makes the one before it active again (${active()})`);
+    S.redo(); check(active() === "B", "and redo the new one");
+    S.undo(); draw("t");
+    check((getState().doc.items.at(-1) as any).layerId === "A", "the next shape goes on it");
+    S.setState({ activeLayerId: "one" });
+    S.undo(); check(active() === "one", "a layer picked since stays, when undo changes no layers");
+    S.addSubLayer("A"); const sub = active();
+    S.undo(); check(active() === "one" && sub.startsWith("A"), "the same for a new sub-layer");
+    S.redo(); check(active() === sub && sub === subKey("A", getState().doc.layers[1].subs![0].id), "and its redo");
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();
