@@ -43,7 +43,7 @@ import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, path
 import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
 import { drawnBitmap, drawnFill, drawnPath, drawnTogether, effectiveFillOpacity, fillCss, fillsTogether, hasClosed, movedFrom, pointCount, setFillHidden, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
-import { groupedIds, isIn, levelOf, pathTo, unitOf } from "../lib/groups";
+import { groupedIds, isIn, levelOf, objectsOf, pathTo, unitOf } from "../lib/groups";
 import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
@@ -103,6 +103,10 @@ export function DesignCanvas() {
   const sel = useStore((s) => s.selection);
   const inGroup = useStore((s) => s.inGroup);
   const picked = useMemo(() => new Set(sel), [sel]);
+  const selObjCount = useMemo(
+    () => (sel.length ? objectsOf(doc.items.filter((i) => picked.has(i.id)), inGroup).length : 0),
+    [doc.items, picked, inGroup, sel.length],
+  );
   const tool = useStore((s) => s.tool);
   const tangentPick = useStore((s) => s.tangentPick);
   const machine = useStore((s) => s.machine);
@@ -1339,7 +1343,7 @@ export function DesignCanvas() {
     }
 
     // laser head (bed positions: not on a rotary's surface)
-    if (connected && headHere && !onRotary && status?.hasPos) {
+    if (connected && headHere && !onRotary && status?.hasPos && getPrefs().showHeadMarker) {
       const p = toPx(headOnDesign(status, origin, machine, getState()));
       ctx.strokeStyle = "#ff3d1a"; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke();
@@ -1362,6 +1366,59 @@ export function DesignCanvas() {
       ctx.moveTo(0, y);
       ctx.lineTo(size.w, y);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // ruler cursor position markers along the work area's top/bottom and left rulers (pinned to viewport edges when zoomed in)
+    if (cursor) {
+      const cp = toPx(cursor);
+      const rx = Math.round(cp.x) + 0.5;
+      const ry = Math.round(cp.y) + 0.5;
+      const bedLeft = view.ox, bedRight = view.ox + bedW * s;
+      const bedTop = view.oy, bedBottom = view.oy + bedH * s;
+      ctx.save();
+      ctx.strokeStyle = ctx.fillStyle = col("--accent");
+      ctx.lineWidth = 1.5;
+      // X marker on the top edge (bed top when visible, otherwise viewport top) and on PiLight's bottom X ruler
+      if (rx >= 0 && rx <= size.w) {
+        const topY = bedTop >= 8 && bedTop <= size.h - 24 ? Math.round(bedTop) : 0;
+        ctx.beginPath();
+        ctx.moveTo(rx, topY);
+        ctx.lineTo(rx, topY + (topY === 0 ? 10 : -10));
+        ctx.stroke();
+        ctx.beginPath();
+        if (topY === 0) {
+          ctx.moveTo(rx, 10); ctx.lineTo(rx - 3.5, 5); ctx.lineTo(rx + 3.5, 5);
+        } else {
+          ctx.moveTo(rx, topY); ctx.lineTo(rx - 3.5, topY - 5); ctx.lineTo(rx + 3.5, topY - 5);
+        }
+        ctx.closePath(); ctx.fill();
+
+        if (bedBottom >= 0 && bedBottom <= size.h - 22 && rx >= bedLeft - 1 && rx <= bedRight + 1) {
+          const by = Math.round(bedBottom);
+          ctx.beginPath();
+          ctx.moveTo(rx, by); ctx.lineTo(rx, by + 13);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(rx, by); ctx.lineTo(rx - 3.5, by + 5); ctx.lineTo(rx + 3.5, by + 5);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+      // Y marker on the left ruler (bed left when visible, otherwise viewport left)
+      if (ry >= 0 && ry <= size.h) {
+        const leftX = bedLeft >= 18 && bedLeft <= size.w ? Math.round(bedLeft) : 0;
+        ctx.beginPath();
+        ctx.moveTo(leftX, ry);
+        ctx.lineTo(leftX + (leftX === 0 ? 10 : -14), ry);
+        ctx.stroke();
+        ctx.beginPath();
+        if (leftX === 0) {
+          ctx.moveTo(10, ry); ctx.lineTo(5, ry - 3.5); ctx.lineTo(5, ry + 3.5);
+        } else {
+          ctx.moveTo(leftX, ry); ctx.lineTo(leftX - 5, ry - 3.5); ctx.lineTo(leftX - 5, ry + 3.5);
+        }
+        ctx.closePath(); ctx.fill();
+      }
       ctx.restore();
     }
   });
@@ -2406,6 +2463,7 @@ export function DesignCanvas() {
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
         <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((upX(at.x) / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(upX(at.x).toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>
+        {selObjCount > 0 && <span> · {selObjCount === 1 ? t("1 object selected") : t("{n} objects selected", { n: selObjCount })}</span>}
 
         {tool === "eraser" && <span> · {t("swipe over shapes to erase them · {size} wide · {key} + scroll = bigger or smaller · Shift = straight · Esc to finish", { size: fmtLenU(eraserPx / view.scale, units), key: isMac ? "⌘" : "Ctrl" })}</span>}
         {inGroup && tool === "select" && !onCorner && <span> · {t("editing a group · Esc to leave")}</span>}

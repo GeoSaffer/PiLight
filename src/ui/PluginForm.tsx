@@ -8,6 +8,7 @@ import { valuesOf, withOptions, type Stroke, type Value, type View } from "../li
 import { PluginFields, PluginResult } from "./PluginFields";
 import { PluginPicture } from "./PluginPicture";
 import { PluginIcon } from "./PluginsDialog";
+import { NodeOptimizeCompare } from "./NodeOptimizeCompare";
 
 export function PluginForm() {
   const { form, plugins } = usePlugins();
@@ -22,20 +23,21 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
   const fields = f.form.fields.map((x) => withOptions(x, "id" in x ? preview?.options[x.id] : undefined)), form = { ...f.form, fields };
   const [v, setV] = useState(() => valuesOf(form.fields));
   const set = (id: string, x: Value) => { const n = { ...v, [id]: x }; setV(n); f.change(n); };
-  // it never stays in front of a working laser or another design
+  // stay out of the way of a working laser (unless this is a design-only plugin) or another design
   const busy = useStore((s) => !!s.progress?.running || s.framing), tab = useStore((s) => s.tabId);
   const [mine] = useState(() => getState().tabId);
-  useEffect(() => { if (busy || tab !== mine) f.close(null); }, [busy, tab]);
+  useEffect(() => { if ((!f.allowWhileRunning && busy) || tab !== mine) f.close(null); }, [busy, tab, f.allowWhileRunning]);
   // what was chosen isn't there any more: the first that is
   useEffect(() => {
     const gone = fields.flatMap((x) => (x.type === "choice" && preview?.options[x.id] && !x.options.some((o) => o.value === v[x.id]) ? [x] : []));
     if (gone.length) { const n = { ...v, ...Object.fromEntries(gone.map((x) => [x.id, x.options[0].value])) }; setV(n); f.change(n); }
   }, [preview]);
   const problem = preview?.problem, viewed = form.fields.find((x) => x.type === "view"), painted = form.fields.find((x) => x.type === "brush");
+  const isNodeOptimizer = f.plugin === "com.pilight.node-optimizer";
   const [brush, setBrush] = useState({ kind: painted?.options[0].value ?? "", size: painted?.size ?? 0 });
   return (
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && f.close(null)}>
-      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted || viewed ? "painted" : ""}`} role="dialog" aria-label={form.title} data-modal-key={`plugin:${f.plugin}:${form.title}`}>
+      <div className={`modal plugin-form ${f.pictures ? "wide" : ""} ${painted || viewed ? "painted" : ""} ${isNodeOptimizer ? "node-opt-wide" : ""}`} role="dialog" aria-label={form.title} data-modal-key={`plugin:${f.plugin}:${form.title}`}>
         <header>
           <PluginIcon icon={icon} size={22} />
           <h2>{form.title}</h2>
@@ -49,11 +51,15 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
           </div>
           {f.pictures && (
             <div className="plugin-form-side">
-              <div className="plugin-form-picture">
-                <PluginPicture p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null}
-                  viewing={viewed ? { now: v[viewed.id] as View, shown: (f.shown?.[viewed.id] ?? v[viewed.id]) as View, limits: viewed, change: (x) => set(viewed.id, x) } : null} />
-                {f.working && preview && <span className="spinner plugin-form-busy" role="status" aria-label={t("Working…")} />}
-              </div>
+              {isNodeOptimizer ? (
+                <NodeOptimizeCompare preview={preview} includeTexts={!!v.texts} working={f.working} />
+              ) : (
+                <div className="plugin-form-picture">
+                  <PluginPicture p={preview} painting={painted ? { brush, kinds: painted.options.map((o) => o.value), strokes: v[painted.id] as Stroke[], change: (s) => set(painted.id, s) } : null}
+                    viewing={viewed ? { now: v[viewed.id] as View, shown: (f.shown?.[viewed.id] ?? v[viewed.id]) as View, limits: viewed, change: (x) => set(viewed.id, x) } : null} />
+                  {f.working && preview && <span className="spinner plugin-form-busy" role="status" aria-label={t("Working…")} />}
+                </div>
+              )}
               <div className={problem ? "plugin-warn" : "muted-text"}>{problem || preview?.note || "\u00a0"}</div>
               {!!preview?.rows.length && <PluginResult p={{ ...preview, picture: null, image: null, note: "", problem: "" }} />}
             </div>

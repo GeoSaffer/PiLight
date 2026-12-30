@@ -196,6 +196,7 @@ export const EXTRA_COMMANDS: Record<string, string> = {
   "arrange.rotate45CCW": t("Rotate 45° counter-clockwise"),
   "view.fillColor": t("Show/Hide Fill Color"),
   "view.holdingTabs": t("Show/Hide Holding Tabs"),
+  "view.headMarker": t("Show/Hide Laser Head Position"),
   "arrange.breakSegments": t("Break into Segments"),
   "view.zoomIn": t("Zoom in"), "view.zoomOut": t("Zoom out"), "view.zoomFit": t("Zoom to the work area"), "view.units": t("Switch mm / inches"),
   "laser.connect": t("Connect"), "laser.disconnect": t("Disconnect"), "laser.home": t("Home"), "laser.frame": t("Frame the job"),

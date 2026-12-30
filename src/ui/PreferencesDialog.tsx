@@ -192,6 +192,7 @@ export function PreferencesDialog() {
                     <Toggle label={t("Show fill color")} value={p.showFillColor} onChange={(showFillColor) => up({ showFillColor })} hint={t("Paint the closed shapes of Fill layers with their color. Off shows only their outlines")} />
                     <Toggle label={t("Show holding tabs")} value={p.showHoldingTabs} onChange={(showHoldingTabs) => up({ showHoldingTabs })} hint={t("Display holding tab markers on selected cuts when enabled, even outside Place by Hand")} />
                     <Toggle label={t("Show crosshair")} value={p.showCrosshair} onChange={(showCrosshair) => up({ showCrosshair })} hint={t("Draw thin dashed lines across the workspace following the mouse pointer to check alignment")} />
+                    <Toggle label={t("Show laser head position on canvas")} value={p.showHeadMarker} onChange={(showHeadMarker) => up({ showHeadMarker })} hint={t("Draw the connected laser head's live position marker on the work area")} />
                     <Toggle label={t("Snap to the grid")} value={p.snapGridDefault} onChange={(snapGridDefault) => up({ snapGridDefault })} />
                     <Num label={t("Grid snap step (0 = automatic)")} unit="mm" value={p.snapStep} min={0} max={100} step={0.5} onChange={(snapStep) => up({ snapStep })} hint={t("Automatic: 1 mm, or 1/16 in when working in inches")} />
                     <Toggle label={t("Snap to objects (edges, centers, end points and midpoints)")} value={p.snapObjectsDefault} onChange={(snapObjectsDefault) => up({ snapObjectsDefault })} />

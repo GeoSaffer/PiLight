@@ -19,7 +19,7 @@ import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, ownJobFile, simulating } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
-import { getPrefs, usePrefs } from "../lib/prefs";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
@@ -335,6 +335,7 @@ export function MovePane() {
   const rotary = !galvo && !!machine?.rotary?.enabled;
   const running = useStore((s) => !!s.progress?.running);
   const noJog = useStore((s) => linkCaps(s).noJog);
+  const showHeadMarker = usePrefs().showHeadMarker;
   // never the big steps: Z has little room, and nothing stops the head at the material
   const zStep = Math.min(step, units === "in" ? 2.54 : 10);
   const zBy = units === "in" ? `${+(zStep / 25.4).toFixed(3)} in` : `${zStep} mm`;
@@ -388,6 +389,10 @@ export function MovePane() {
           <JogSteps step={step} setStep={setStep} />
         </div>
         {/* its place comes from where the head is, so only on lasers that say */}
+        <label className="toggle" title={t("Show or hide the live laser head position marker on the canvas")}>
+          <input type="checkbox" checked={showHeadMarker} onChange={(e) => setPrefs({ ...getPrefs(), showHeadMarker: e.target.checked })} />
+          <span>{t("Show head position on canvas")}</span>
+        </label>
         <button
           className="btn small go-origin"
           disabled={!hasPos || running || noJog}

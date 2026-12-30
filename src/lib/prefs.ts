@@ -72,6 +72,8 @@ export interface Prefs {
   showHoldingTabs: boolean;
   /** draw thin dashed horizontal and vertical lines across the workspace following the mouse pointer */
   showCrosshair: boolean;
+  /** draw the connected laser head's live position marker on the canvas */
+  showHeadMarker: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
   snapGridDefault: boolean;
   snapObjectsDefault: boolean;
@@ -140,6 +142,7 @@ export const DEFAULT_PREFS: Prefs = {
   showFillColor: true,
   showHoldingTabs: true,
   showCrosshair: false,
+  showHeadMarker: true,
   snapGridDefault: true,
   snapObjectsDefault: true,
   snapStep: 0,
