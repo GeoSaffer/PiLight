@@ -41,7 +41,7 @@ function find(it: VectorItem): Corner[] {
       if (p.r !== undefined) continue;
       const cuts = cornerCuts(p.pts, p.closed, 0, own, false, coves);
       cuts.forEach((c, i) => {
-        if (!c || !turns(c.tanHalf) || fixed.has(i)) return;
+        if (!c || !turns(c.tanHalf) || fixed.has(i) || p.bends?.[i] || p.bends?.[(i + n - 1) % n]) return;
         const room = Math.min(c.la - (cuts[(i + n - 1) % n]?.t ?? 0), c.lb - (cuts[(i + 1) % n]?.t ?? 0)), k = coves[i] ? 1 : c.tanHalf;
         out.push({ ...c, pi, i, nodes: 1, at: p.pts[i], r: c.t * k, max: room * k, ...(coves[i] ? { cove: true } : {}) });
       });

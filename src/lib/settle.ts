@@ -41,8 +41,8 @@ export function said(text: string): string {
   const [m, it] = text.split("\t");
   return it === undefined ? t(m) : t(m, { it });
 }
-export const keepsSizes = (name: string) => t("“{name}” keeps the sizes set for it with parameters, so its outline can't be changed. Move, turn and mirror it as you like, or choose Convert to Path first to remove its sizes.", { name });
-/** The first of these shapes a parameter holds, said in a message: its outline can't be changed. */
+export const keepsSizes = (name: string) => t("That would change a side or size of “{name}” that a parameter sets. You can change the rest of its outline, or choose Convert to Path first to remove its sizes.", { name });
+/** The first of these shapes a parameter holds, said in a message: for what leaves nothing of its outline. */
 export function heldBack(ids: Iterable<string>, doc: Doc = getState().doc): boolean {
   const held = setByParam(doc.items);
   if (!held.size) return false;

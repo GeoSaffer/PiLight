@@ -60,6 +60,16 @@ pub struct Body {
 #[derive(Clone, Copy, Default)]
 struct Ease { go: f64, turn: f64, grow: f64, own: f64, pin: f64 }
 
+/// A line of a shape that can change: what keeps its direction, and what keeps its length
+pub struct Line { pub body: usize, /// the shape's first
+    pub first: bool, pub way: Eq, pub size: Eq, /// its length now, the most there is if a rule sets it
+    pub long: f64 }
+/// While a shape changes, all its lines but this many (the longest) keep their lengths if they can: what's welded to a side
+/// goes along with it as it is
+const FREE: usize = 6;
+/// more lines than this take too long to try that with
+const CROWD: usize = 60;
+
 /// First only moving, then turning, then changing; the anchors (what was just moved, or else the biggest) come after the
 /// others. While shapes change, their lines keep their directions if they can, or at least each one's first line does.
 struct Step { turn: bool, anchors_turn: bool, change: bool, anchors_go: bool, keep: u8 }
@@ -91,9 +101,8 @@ impl Space<'_> {
         l
     }
 
-    /// Meet all equations. False if they can't all be met; `x` is then of no use. `lines`: what keeps a line's direction, with its
-    /// shape and whether it's the shape's first. `good`: whether what comes out can be used.
-    pub fn solve(&self, x: &mut [f64], eqs: &[Eq], lines: &[(usize, bool, Eq)], good: &dyn Fn(&[f64]) -> bool) -> bool {
+    /// Meet all equations. False if they can't all be met; `x` is then of no use. `good`: whether what comes out can be used.
+    pub fn solve(&self, x: &mut [f64], eqs: &[Eq], lines: &[Line], good: &dyn Fn(&[f64]) -> bool) -> bool {
         self.groups(eqs).iter().all(|(l, bodies)| {
             let eqs: Vec<&Eq> = l.iter().map(|i| &eqs[*i]).collect();
             if eqs.iter().all(|e| e.at(x).v.abs() < NEAR) { return true; }
@@ -102,7 +111,10 @@ impl Space<'_> {
             let most = bodies.iter().copied().filter(|b| !self.bodies[*b].locked).max_by(|a, b| self.bodies[*a].size.total_cmp(&self.bodies[*b].size));
             let anchor = |b: usize| if held { self.bodies[b].held } else { !locked && Some(b) == most };
             let start = x.to_vec();
-            for Step { turn, anchors_turn, change, anchors_go, keep } in STEPS {
+            let mut near: Vec<&Line> = lines.iter().filter(|l| bodies.contains(&l.body)).collect();
+            near.sort_by(|a, b| b.long.total_cmp(&a.long));
+            let set = near.iter().filter(|l| l.long == f64::MAX).count();
+            for (step, Step { turn, anchors_turn, change, anchors_go, keep }) in STEPS.into_iter().enumerate() {
                 let ease: Vec<Ease> = self.bodies.iter().enumerate().map(|(i, b)| {
                     if b.locked { return Ease::default(); }
                     let a = anchor(i);
@@ -110,9 +122,16 @@ impl Space<'_> {
                     Ease { go: if !a { 1.0 } else if anchors_go { 1e-3 } else { 0.0 }, turn: if if a { anchors_turn } else { turn } { far } else { 0.0 },
                         grow: if change && b.whole { far * 1e-2 } else { 0.0 }, own: if change && !b.whole { 1e-7 } else { 0.0 }, pin: if keep == 0 { 1e-12 } else { 0.0 } }
                 }).collect();
+                if step == 3 && near.len() <= CROWD {
+                    for free in set + 1..=(set + FREE).min(near.len().saturating_sub(1)) {
+                        x.copy_from_slice(&start);
+                        let all: Vec<&Eq> = eqs.iter().copied().chain(near.iter().map(|l| &l.way)).chain(near[free..].iter().map(|l| &l.size)).collect();
+                        if self.group(x, &all, &ease) && good(x) { return true; }
+                    }
+                }
                 x.copy_from_slice(&start);
                 let mut all = eqs.clone();
-                all.extend(lines.iter().filter(|(b, first, _)| (keep == 2 || (keep == 1 && *first)) && bodies.contains(b)).map(|l| &l.2));
+                all.extend(near.iter().filter(|l| keep == 2 || (keep == 1 && l.first)).map(|l| &l.way));
                 if self.group(x, &all, &ease) && good(x) { return true; }
             }
             false

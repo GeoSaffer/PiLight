@@ -47,9 +47,8 @@ import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, d
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
 import { crossingsOn, nearestOn, pieceAt, splitPiece, type Piece } from "../lib/trim";
-import { heldBack } from "../lib/settle";
 import { cropMoves, inMask, isCropped } from "../lib/mask";
-import { setByParam, tiedOut } from "../lib/sketch";
+import { tiedOut } from "../lib/sketch";
 import { clearSizes, deleteSize, hoverSize, pickSize } from "../lib/sizes";
 import { ParamsPopup } from "./ParamsPanel";
 import { SizeBar, SizeLayer } from "./SizeTool";
@@ -226,8 +225,6 @@ export function DesignCanvas() {
   const nodeTool = isNodeTool(tool);
   const editItem = nodeTool ? (doc.items.find((i) => i.id === sel[0] && i.kind === "vector" && !unitOf(i, inGroup)) as VectorItem | undefined) : undefined;
   const editNodes = editItem ? editItem.paths.map(nodesOf) : [];
-  // a shape a parameter holds has no nodes to edit (the user, 2026-12-29)
-  useEffect(() => { if (editItem?.geo && heldBack([editItem.id])) setState({ tool: "select" }); }, [editItem?.id, nodeTool]);
   /** Handles are shown for selected nodes and their neighbors; for all of a text's path, unless that's a crowd. */
   const visibleHandles = (): { pi: number; ki: number; which: "in" | "out"; at: Pt }[] => {
     const out: { pi: number; ki: number; which: "in" | "out"; at: Pt }[] = [];
@@ -1489,7 +1486,7 @@ export function DesignCanvas() {
   const cutAt = (p: Pt): { it: VectorItem; piece: Piece } | null => {
     const near = segmentAt(p);
     const it = near ? editItem : (pickAt(p, (i) => i.kind === "vector" && !i.text && i.id !== editItem?.id && !unitOf(i, inGroup)) as VectorItem | null);
-    if (!it || (it.geo && setByParam(doc.items).has(it.id))) return null;
+    if (!it) return null;
     let pi = near?.pi ?? 0, at = near ? near.seg + near.t : 0;
     if (!near) {
       let d = Infinity;
@@ -2067,8 +2064,7 @@ export function DesignCanvas() {
     const now = getState().doc;
     if (!now.layers.some((l) => l.mode !== "image")) return []; // (its layer isn't made until there's a stroke)
     const layerId = layerFor("line");
-    const held = setByParam(now.items);
-    return freeEnds(now.items.filter((i) => pickable(i, now) && !held.has(i.id)), layerId);
+    return freeEnds(now.items.filter((i) => pickable(i, now)), layerId);
   };
 
   /** A freehand stroke → a smooth outline with few nodes. */

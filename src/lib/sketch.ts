@@ -1,10 +1,11 @@
 // Sizes and rules on shapes (parametric drawing; the user, 2026-12-29): what a shape's points, lines and circles are,
 // what a change to the design means for them, and which shapes hold their size. The rules are met by the engine
 // (crates/core/src/sketch); src/lib/sizes.ts asks it. Pure, so it can be tested.
-import { nodesOf, pathHasCurves, roundPath } from "./bezier";
+import { cornerNodes, flattenNodes, mapNode, nodesOf, pathHasCurves, withNodes } from "./bezier";
+import { moveRule, readOutline, type Source } from "./carry";
 import { cornersOf, sharpened } from "./corners";
 import { ellipsePath, itemBox, mapItem, scaleAbout, shapePaths, translate } from "./geom";
-import type { Doc, Geo, GeoPart, Item, Path, Pt, SizeOn, SizeRule, VectorItem } from "./types";
+import type { CurveNode, Doc, Geo, GeoPart, Item, Path, Pt, SizeOn, SizeRule, VectorItem } from "./types";
 
 type Ruled = VectorItem & { geo: Geo };
 export const isRuled = (it: Item | undefined): it is Ruled => it?.kind === "vector" && !!it.geo;
@@ -119,8 +120,16 @@ export function geoPaths(g: Geo): Path[] {
     if (p.r !== undefined) return ellipsePath(p.pts[0].x, p.pts[0].y, p.r, p.r);
     const own: Record<number, number> = {}, coves: Record<number, boolean> = {};
     p.pts.forEach((_, i) => { const r = radii.get(from + i); if (r) { own[i] = r.r; coves[i] = r.cove; } });
-    const path: Path = { closed: p.closed, pts: p.pts.map(plain) };
-    return Object.keys(own).length ? roundPath(path, 0, own, false, coves) : path;
+    const round = Object.keys(own).length > 0;
+    if (!round && !p.bends) return { closed: p.closed, pts: p.pts.map(plain) };
+    const row = cornerNodes(p.pts, 0, round ? own : undefined, p.closed, false, coves), n = row.length;
+    for (const [k, l] of Object.entries(p.bends ?? {})) {
+      const i = Number(k), a = row[i], b = row[(i + 1) % n], { x: _x, y: _y, ...start } = l[0], { x: _u, y: _v, ...end } = l[l.length - 1];
+      a[a.length - 1] = { ...a[a.length - 1], ...start };
+      b[0] = { ...b[0], ...end };
+    }
+    const nodes = row.flatMap((l, i) => (p.bends?.[i] ? [...l, ...p.bends[i].slice(1, -1).map((q) => ({ ...q }))] : l));
+    return nodes.some((q) => q.in || q.out) ? withNodes(nodes, p.closed) : { closed: p.closed, pts: nodes.map(plain) };
   });
 }
 
@@ -140,13 +149,22 @@ export function mapRuled(it: VectorItem, f: (p: Pt) => Pt): VectorItem {
 const known = new WeakMap<Path[], Geo>();
 function drawn(it: Ruled): Ruled { known.set(it.paths, it.geo); return it; }
 const sameSpot = (a: Pt, b: Pt) => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+const sameNode = (a: CurveNode, b: CurveNode) => sameSpot(a, b) && !a.in === !b.in && !a.out === !b.out && (!a.in || sameSpot(a.in, b.in!)) && (!a.out || sameSpot(a.out, b.out!));
+/** The same outline, wherever it starts. */
+function sameLine(p: Path, q: Path): boolean {
+  const a: CurveNode[] = p.nodes ?? p.pts, b: CurveNode[] = q.nodes ?? q.pts, n = a.length;
+  if (n !== b.length || p.closed !== q.closed) return false;
+  for (let k = 0; k < (p.closed ? n : 1); k++) if (sameNode(a[0], b[k]) && a.every((o, i) => sameNode(o, b[(i + k) % n]))) return true;
+  return false;
+}
 /** Whether its outline is still the one its points and rules make: node editing and the like change only the outline. */
 export function fits(it: Ruled): boolean {
   if (known.get(it.paths) === it.geo) return true;
   const g = it.geo;
-  const ok = g.curvy
-    ? it.paths.length === g.parts.length && it.paths.every((p, i) => { const n = p.nodes ?? p.pts; return n.length === g.parts[i].pts.length && n.every((q, k) => sameSpot(q, g.parts[i].pts[k])); })
-    : ((l) => it.paths.length === l.length && it.paths.every((p, i) => { const a = p.nodes ?? p.pts, b = l[i].nodes ?? l[i].pts; return a.length === b.length && a.every((q, k) => sameSpot(q, b[k])); }))(geoPaths(g));
+  const l = g.curvy ? null : geoPaths(g);
+  const ok = l
+    ? it.paths.length === l.length && it.paths.every((p, i) => sameLine(p, l[i]))
+    : it.paths.length === g.parts.length && it.paths.every((p, i) => { const n = p.nodes ?? p.pts; return n.length === g.parts[i].pts.length && n.every((q, k) => sameSpot(q, g.parts[i].pts[k])); });
   if (ok) known.set(it.paths, g);
   return ok;
 }
@@ -155,7 +173,7 @@ export function fits(it: Ruled): boolean {
 export function mapGeo(g: Geo, f: (p: Pt) => Pt): Geo {
   return { ...g, parts: g.parts.map((p) => {
     const pts = p.pts.map((q) => plain(f(q)));
-    if (p.r === undefined) return { ...p, pts };
+    if (p.r === undefined) return { ...p, pts, ...(p.bends ? { bends: Object.fromEntries(Object.entries(p.bends).map(([k, l]) => [k, l.map((q) => mapNode(q, f))])) } : {}) };
     const c = p.pts[0], a = f({ x: c.x + 1, y: c.y }), b = f({ x: c.x, y: c.y + 1 });
     return { ...p, pts, r: p.r * Math.sqrt(Math.abs((a.x - pts[0].x) * (b.y - pts[0].y) - (a.y - pts[0].y) * (b.x - pts[0].x))) };
   }) };
@@ -171,7 +189,7 @@ function partAt(g: Geo, n: number): { part: GeoPart; i: number; from: number } |
 /** The ends of the line that starts at a point. */
 export function lineAt(g: Geo, n: number): [Pt, Pt] | null {
   const at = partAt(g, n);
-  if (!at || at.part.r !== undefined || at.part.pts.length < 2) return null;
+  if (!at || at.part.r !== undefined || at.part.pts.length < 2 || at.part.bends?.[at.i]) return null;
   const { pts, closed } = at.part;
   return at.i + 1 < pts.length ? [pts[at.i], pts[at.i + 1]] : closed && pts.length > 2 ? [pts[at.i], pts[0]] : null;
 }
@@ -221,32 +239,103 @@ function motion(a: Geo, b: Geo): { m: [number, number, number, number] } | { pin
   return { pin: p.reduce((b, o, i) => (hyp(o, q[i]) < hyp(p[b], q[b]) - 1e-9 ? i : b), 0) };
 }
 
+/** Which shapes a new one was made from (Weld, Combine): their sizes go along where their sides do. */
+const madeFrom = new WeakMap<Item, string[]>();
+export function cameFrom<T extends Item>(it: T, ids: string[]): T { madeFrom.set(it, ids); return it; }
+
+/** a rule the shape's own outline gives it, not one someone set */
+const ownRule = (r: SizeRule, on: SizeOn[]) => !r.by && (r.kind === "perpendicular" || r.kind === "round" || (r.kind === "middle" && on.length === 2 && on.every((o) => o[1] === "c" && o[0] === on[0][0])));
+
+/**
+ * Shapes whose outline was changed, or that became others: what their sizes and rules are about is found again in what
+ * they are now. `geos`: what those shapes have now (undefined: nothing any more), and the shapes elsewhere whose rules are
+ * about them. Refused: a side a parameter sets isn't there any more as it was.
+ */
+function carried(was: Map<string, Item>, now: Map<string, Item>): { items: Map<string, VectorItem>; geos: Map<string, Geo | undefined>; refused?: string } | null {
+  const became = new Map<string, string[]>(), from = new Map<string, string[]>();
+  const add = (id: string, to: string) => { became.set(id, [...(became.get(id) ?? []), to]); from.set(to, [...(from.get(to) ?? []), id]); };
+  const odd = new Set([...now.values()].filter((i) => isRuled(i) && !fits(i)).map((i) => i.id));
+  for (const it of now.values()) {
+    if (it.kind !== "vector") continue;
+    const made = madeFrom.get(it);
+    if (made) { for (const id of made) if (isRuled(was.get(id)) && (id === it.id ? odd.has(id) || made.length > 1 : !now.has(id))) add(id, it.id); }
+    // pieces that came off say which shape they're from
+    else if (odd.has(it.id)) { const of = it.geo!.of; if (of === it.id || (was.has(of) && (!now.has(of) || odd.has(of)))) add(of, it.id); }
+  }
+  if (!became.size) return null;
+  const sources = new Map<string, Source>();
+  for (const [id, to] of became) { const here = now.get(id), old = isRuled(here) && !madeFrom.has(here) ? here : was.get(id); if (isRuled(old)) sources.set(id, { id, geo: old.geo, to: to.includes(id) ? [id, ...to.filter((o) => o !== id)] : to }); }
+  const rules = rulesOf([...[...sources].map(([id, s]) => ({ ...(was.get(id) ?? now.get(id)), id, geo: s.geo }) as Item), ...[...now.values()].filter((i) => !from.has(i.id))])
+    .filter((p) => p.on.some((o) => sources.has(o[0])));
+  const items = new Map<string, VectorItem>(), parts = new Map<string, GeoPart[]>(), fresh = new Map<string, Geo>(), geos = new Map<string, Geo | undefined>();
+  for (const [id, ids] of from) {
+    const { geo: _g, ...bare } = now.get(id) as VectorItem, geo = ids.flatMap((i) => sources.get(i)?.geo ?? []);
+    // letters and curves keep their form, and are only something to be in the middle of
+    const alone = !rules.some((p) => !ownRule(p.rule, p.on) && p.on.some((o) => ids.includes(o[0]) && o[1] !== "s"));
+    const g = alone ? geoOf(bare) : null;
+    if (g) fresh.set(id, g);
+    items.set(id, bare);
+    parts.set(id, g?.parts ?? (alone || bare.made || bare.barcode || bare.text ? [] : readOutline(bare.paths, geo, madeFrom.has(now.get(id)!))));
+  }
+  const kept = new Map<string, SizeRule[]>(), others = new Map<string, Map<string, SizeRule | null>>(), needed = new Set<string>();
+  for (const p of rules) {
+    const m = moveRule(p.rule, p.on, sources, parts);
+    if (m === "lost" && p.rule.by) return { items, geos, refused: (was.get(p.on.find((o) => sources.has(o[0]))![0]) as VectorItem)?.name ?? "" };
+    if (from.has(p.host) || sources.has(p.host)) {
+      if (m === "lost") continue;
+      // kept with the first shape it's about that is one of these
+      const host = m.on.find((o) => from.has(o[0]))![0];
+      if (!ownRule(p.rule, p.on)) for (const o of m.on) needed.add(o[0]);
+      kept.set(host, [...(kept.get(host) ?? []), { ...m.rule, on: m.on.map((o): SizeOn => [o[0] === host ? "" : o[0], o[1], o[2]]) }]);
+    } else {
+      const l = others.get(p.host) ?? new Map<string, SizeRule | null>();
+      l.set(p.rule.id, m === "lost" ? null : { ...m.rule, on: m.on.map((o): SizeOn => [o[0] === p.host ? "" : o[0], o[1], o[2]]) });
+      others.set(p.host, l);
+      if (m !== "lost") for (const o of m.on) needed.add(o[0]);
+    }
+  }
+  for (const id of from.keys()) {
+    const g = fresh.get(id) ?? { of: id, parts: parts.get(id)!, rules: [] };
+    if (!needed.has(id) || !g.parts.length) { geos.set(id, undefined); continue; }
+    // right angles as they are now; the others stay
+    const own = fresh.has(id) ? g.rules : squares(g.parts), key = (r: SizeRule) => r.on.map((o) => o.join()).sort().join(" ");
+    const there = new Set(own.filter((r) => r.kind === "perpendicular").map(key));
+    const mine = (kept.get(id) ?? []).filter((r) => (r.kind === "perpendicular" ? !there.has(key(r)) && right(g, r) : !fresh.has(id) || r.kind !== "round"));
+    geos.set(id, { ...g, of: id, rules: [...own, ...mine] });
+  }
+  for (const [id, l] of others) { const g = (now.get(id) as Ruled).geo; geos.set(id, { ...g, rules: g.rules.flatMap((r) => { const n = l.get(r.id); return n === undefined ? [r] : n ? [n] : []; }) }); }
+  return { items, geos };
+}
+/** Two of a shape's own lines that are at a right angle, or one that isn't its own. */
+function right(g: Geo, r: SizeRule): boolean {
+  if (r.on.some((o) => o[0])) return true;
+  const l = r.on.map((o) => lineAt(g, o[2]));
+  if (!l[0] || !l[1]) return false;
+  const [u, v] = (l as [Pt, Pt][]).map(([a, b]) => ({ x: b.x - a.x, y: b.y - a.y }));
+  return Math.abs(u.x * v.x + u.y * v.y) <= 1e-4 * Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y);
+}
+
 /**
  * What a change to the design means for the shapes with rules: copies get rules of their own, rules about what's gone go
- * too, one whose outline was edited has none any more, and "level" turns with what was turned. Null: none of it matters.
+ * too, those of one whose outline was edited stay where its sides are, and "level" turns with what was turned. Null: none
+ * of it matters.
  */
 export function followed(before: Item[], after: Item[]): Followed | null {
-  if (before === after || !after.some(isRuled)) return null;
+  if (before === after || !after.some((i) => isRuled(i) || madeFrom.has(i))) return null;
   const was = new Map(before.map((i) => [i.id, i])), now = new Map(after.map((i) => [i.id, i]));
   const moved: Moved = { held: new Set(), resized: new Map() };
   const change = new Map<string, Geo | undefined>(), turned = new Map<string, [number, number, number, number]>();
-  let stuck: Set<string> | null = null;
+  const to = carried(was, now);
+  if (to?.refused !== undefined) return { items: after, moved, refused: to.refused };
+  for (const [id, g] of to?.geos ?? []) { change.set(id, g); if (g && to!.items.has(id)) moved.held.add(id); }
   // the k-th copies of several shapes belong together
   const copies = new Map<string, string[]>(), nth = new Map<string, number>();
-  for (const it of after) if (isRuled(it) && it.geo.of !== it.id) { const l = copies.get(it.geo.of) ?? []; nth.set(it.id, l.length); copies.set(it.geo.of, [...l, it.id]); }
+  for (const it of after) if (isRuled(it) && it.geo.of !== it.id && !to?.items.has(it.id)) { const l = copies.get(it.geo.of) ?? []; nth.set(it.id, l.length); copies.set(it.geo.of, [...l, it.id]); }
   for (const it of after) {
-    if (!isRuled(it) || (was.get(it.id) === it && it.geo.rules.every((r) => r.on.every((o) => !o[0] || now.has(o[0]))))) continue;
-    let g = it.geo;
-    if (!fits(it)) {
-      stuck ??= setByParam(before);
-      if (stuck.has(it.id)) return { items: after, moved, refused: it.name };
-      // about the shape as a whole, it still holds
-      const about = rulesOf(after).filter((p) => p.on.some((o) => o[0] === it.id)).every((p) => p.on.every((o) => o[0] !== it.id || o[1] === "s"));
-      const { geo: _g, ...bare } = it, fresh = about ? geoOf(bare) : null;
-      change.set(it.id, fresh?.curvy ? (g = { ...fresh, of: it.id, rules: g.rules }) : undefined);
-      if (!fresh?.curvy) continue;
-      moved.held.add(it.id);
-    }
+    if (!isRuled(it) || to?.items.has(it.id) || (was.get(it.id) === it && it.geo.rules.every((r) => r.on.every((o) => !o[0] || now.has(o[0]))))) continue;
+    // a copy that isn't like what it was copied from
+    if (!fits(it)) { change.set(it.id, undefined); continue; }
+    let g = change.get(it.id) ?? it.geo;
     if (g.of !== it.id) {
       const k = nth.get(it.id)!, rules = g.rules.flatMap((r) => {
         const on = r.on.map((o): SizeOn | null => { const to = o[0] && (o[0] === g.of ? "" : copies.get(o[0])?.[k]); return to === undefined ? null : [to, o[1], o[2]]; });
@@ -258,8 +347,12 @@ export function followed(before: Item[], after: Item[]): Followed | null {
     const old = was.get(it.id), how = isRuled(old) ? motion(old.geo, g) : null;
     if (how) { moved.held.add(it.id); if ("pin" in how) moved.resized.set(it.id, how.pin); else turned.set(it.id, how.m); }
   }
-  const there = (o: SizeOn) => !o[0] || (now.has(o[0]) && !(change.has(o[0]) && !change.get(o[0])) && isRuled(now.get(o[0])));
-  const items = after.map((it) => {
+  const there = (o: SizeOn) => !o[0] || (now.has(o[0]) && (change.has(o[0]) ? !!change.get(o[0]) : isRuled(now.get(o[0]))));
+  const items = after.map((was) => {
+    let it = was;
+    const now = to?.items.get(it.id), next = now && change.get(it.id);
+    // drawn anew where that's the same outline: what Weld made of a round corner is an arc again
+    if (now && next) { const drawnNow = madeFrom.has(it) && !next.curvy ? withGeo(now, next) : { ...now, geo: next }; if (!next.curvy) known.set(drawnNow.paths, next); it = drawnNow; }
     if (!isRuled(it)) return it;
     if (change.has(it.id) && !change.get(it.id)) { const { geo: _g, ...rest } = it; return rest; }
     const g = change.get(it.id) ?? it.geo;
@@ -343,7 +436,8 @@ export function answered(items: Item[], q: Question, a: SketchAnswer): Item[] {
       const b = a.shapes[n].parts[k];
       if (p.pts.every((o, i) => Math.abs(o.x - b.pts[i][0]) < 1e-9 && Math.abs(o.y - b.pts[i][1]) < 1e-9) && (p.r === undefined || Math.abs(p.r - b.r!) < 1e-9)) return p;
       same = still = false;
-      return { ...p, pts: b.pts.map(([x, y]) => ({ x, y })), ...(p.r !== undefined ? { r: b.r! } : {}) };
+      const pts = b.pts.map(([x, y]) => ({ x, y }));
+      return { ...p, pts, ...(p.r !== undefined ? { r: b.r! } : {}), ...(p.bends ? { bends: bent(p, pts) } : {}) };
     });
     if (same) return it;
     any = true;
@@ -353,6 +447,17 @@ export function answered(items: Item[], q: Question, a: SketchAnswer): Item[] {
     return withGeo(it, geo);
   });
   return any ? out : items;
+}
+
+/** The curves between corners that were moved: each goes along with the two it's between. */
+function bent(p: GeoPart, pts: Pt[]): Record<number, CurveNode[]> {
+  const n = pts.length;
+  return Object.fromEntries(Object.entries(p.bends!).map(([k, l]) => {
+    const i = Number(k), a = p.pts[i], b = p.pts[(i + 1) % n], c = pts[i], d = pts[(i + 1) % n];
+    const u = { x: b.x - a.x, y: b.y - a.y }, v = { x: d.x - c.x, y: d.y - c.y }, long = u.x * u.x + u.y * u.y;
+    const [m, w] = long < 1e-12 ? [1, 0] : [(u.x * v.x + u.y * v.y) / long, (u.x * v.y - u.y * v.x) / long];
+    return [k, l.map((q) => mapNode(q, (o) => ({ x: c.x + m * (o.x - a.x) - w * (o.y - a.y), y: c.y + w * (o.x - a.x) + m * (o.y - a.y) })))];
+  }));
 }
 
 /** A curvy shape moved, turned and grown as its points were. */

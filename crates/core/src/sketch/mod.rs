@@ -8,7 +8,7 @@ mod tests;
 mod words;
 
 use serde::{Deserialize, Serialize};
-use solve::{Body, Eq, Space, D};
+use solve::{Body, Eq, Line, Space, D};
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use words::{said, Size};
@@ -370,13 +370,15 @@ impl Sketch {
         // what was no line before (two points on the same spot) needn't be one now
         let was = self.proper(&x);
         let mut lines = vec![];
+        // lines whose length a rule sets may always change
+        let set: BTreeSet<usize> = self.rules.iter().filter(|r| matches!(r.kind, Kind::Length | Kind::Wide | Kind::High | Kind::Equal)).flat_map(|r| &r.on).filter_map(|o| self.ends(o)).map(|e| e[0]).collect();
         for (i, b) in self.bodies.iter().enumerate().filter(|(_, b)| !b.whole && !b.locked) {
             for p in b.from..b.to {
                 let Some(n) = self.next[p] else { continue };
                 let (u, v) = (self.x[2 * n] - self.x[2 * p], self.x[2 * n + 1] - self.x[2 * p + 1]);
                 let long = u.hypot(v).max(1e-9);
                 let (u, v) = (u / long, v / long);
-                lines.push((i, p == b.from, self.eq(usize::MAX, &[p, n], &[], move |l| (l[3] - l[1]) * u - (l[2] - l[0]) * v)));
+                lines.push(Line { body: i, first: p == b.from, way: self.eq(usize::MAX, &[p, n], &[], move |l| (l[3] - l[1]) * u - (l[2] - l[0]) * v), size: self.eq(usize::MAX, &[p, n], &[], move |l| (l[2] - l[0]) * u + (l[3] - l[1]) * v - long), long: if set.contains(&p) { f64::MAX } else { long } });
             }
         }
         let ok = self.space().solve(&mut x, &eqs, &lines, &|x| !was || self.proper(x));

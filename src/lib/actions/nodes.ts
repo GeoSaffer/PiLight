@@ -22,10 +22,10 @@ export function fromNodes(nodes: CurveNode[], closed: boolean): Path {
   return nodes.some(hasHandles) ? withNodes(nodes, closed) : { closed, pts: nodes.map((n) => ({ x: n.x, y: n.y })) };
 }
 
-/** Replace an item's paths, turning editable shapes / text into plain paths. */
-export function setPaths(id: string, paths: Path[], extra: Partial<import("../store").AppState> = {}) {
+/** Replace an item's paths, turning editable shapes / text into plain paths. False: a parameter holds what it would change. */
+export function setPaths(id: string, paths: Path[], extra: Partial<import("../store").AppState> = {}): boolean {
   const doc = getState().doc;
-  commit(
+  return commit(
     {
       ...doc,
       items: doc.items.map((it) => {
@@ -55,9 +55,9 @@ function keysByPath(keys: string[]) {
 }
 
 /** Apply fn to the nodes of every path that has selected nodes (or all paths). */
-function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[] | Path | null, allIfNone = false, extra = {}) {
+function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[] | Path | null, allIfNone = false, extra = {}): boolean {
   const it = editTarget();
-  if (!it) return;
+  if (!it) return false;
   const by = keysByPath(getState().nodeSel);
   const out: Path[] = [];
   it.paths.forEach((p, pi) => {
@@ -69,9 +69,9 @@ function editNodes(fn: (nodes: CurveNode[], sel: Set<number>, p: Path) => Path[]
   const kept = out.filter((p) => (p.nodes ?? p.pts).length >= 2);
   if (!kept.length) {
     commit({ ...getState().doc, items: getState().doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
-    return;
+    return true;
   }
-  setPaths(it.id, kept, extra);
+  return setPaths(it.id, kept, extra);
 }
 
 /** Delete one node, selected or not. */
@@ -154,7 +154,7 @@ export function simplifyNodes(tol: number) {
     after += pts.length;
     return { closed: p.closed, pts };
   });
-  setPaths(it.id, paths, { nodeSel: [] });
+  if (!setPaths(it.id, paths, { nodeSel: [] })) return;
   toast(t("Simplified {v} → {v2} nodes{v3}", { v: String(before.toLocaleString()), v2: String(after.toLocaleString()), v3: String(skipped ? (" " + t("({skipped} curved path(s) left as is)", { skipped: String(skipped) })) : "") }));
 }
 
@@ -203,8 +203,7 @@ export function cutSegmentAt(pi: number, seg: number) {
   const doc = getState().doc;
   const paths = it.paths.flatMap((p, i) => (i === pi ? cutSegments(p, [seg]) : [p]));
   if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== it.id) }, { selection: [], nodeSel: [] });
-  setPaths(it.id, paths, { nodeSel: [] });
-  openedToast(it, [it.paths[pi]]);
+  if (setPaths(it.id, paths, { nodeSel: [] })) openedToast(it, [it.paths[pi]]);
 }
 
 /** Scissors: cut the piece between two crossings out of a shape, which is then the one being edited (PiLight#253). */
@@ -217,8 +216,7 @@ export function cutPiece(id: string, piece: Piece) {
     return cutSegments(fromNodes(nodes, p.closed), segs);
   });
   if (!paths.length) return commit({ ...doc, items: doc.items.filter((i) => i.id !== id) }, { selection: [], nodeSel: [] });
-  setPaths(id, paths, { selection: [id], nodeSel: [] });
-  openedToast(it, [it.paths[piece.pi]]);
+  if (setPaths(id, paths, { selection: [id], nodeSel: [] })) openedToast(it, [it.paths[piece.pi]]);
 }
 
 /** Which segments lie between selected nodes, over the shape's paths (the buttons that need some). */
@@ -233,8 +231,7 @@ export function deleteSegments() {
   const it = editTarget(), keys = getState().nodeSel;
   if (!it || !segmentsSelected(it, keys)) return;
   const hit = [...keysByPath(keys)].filter(([pi, ks]) => segmentsIn(it.paths[pi], new Set(ks)).length).map(([pi]) => it.paths[pi]);
-  editNodes((_ns, sel, p) => cutSegments(p, segmentsIn(p, sel)), false, { nodeSel: [] });
-  openedToast(it, hit);
+  if (editNodes((_ns, sel, p) => cutSegments(p, segmentsIn(p, sel)), false, { nodeSel: [] })) openedToast(it, hit);
 }
 
 /** Make the segments between selected nodes (all, with none selected) straight lines, or curves to shape by their handles. */

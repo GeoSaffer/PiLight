@@ -577,12 +577,12 @@ export function selectItems(selection: string[], extra: Partial<AppState> = {}, 
   setState({ selection, ...extra });
 }
 
-/** Replace the document, recording undo history. */
-export function commit(doc: Doc, extra: Partial<AppState> = {}) {
+/** Replace the document, recording undo history. False: it would change a size a parameter sets, and nothing was done. */
+export function commit(doc: Doc, extra: Partial<AppState> = {}): boolean {
   dragFrom = null;
   // sizes and rules set for shapes: what this change means for them
   const before = state.doc, rules = doc === ruled ? null : followed(before.items, doc.items);
-  if (rules?.refused !== undefined) { toast(keepsSizes(rules.refused), "error"); return; }
+  if (rules?.refused !== undefined) { toast(keepsSizes(rules.refused), "error"); return false; }
   if (rules) doc = { ...doc, items: rules.items };
   doc = masked(before, doc);
   doc = withUniqueColors(doc); // no two layers on a page share a color
@@ -600,6 +600,7 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}) {
   }
   setState({ doc, dirty: true, ...extra });
   if (rules) settle(rules.moved, before);
+  return true;
 }
 const masked = (from: Doc, doc: Doc): Doc => { const items = followMasks(from.items, doc.items); return items === doc.items ? doc : { ...doc, items }; };
 let ruled: Doc | null = null;
@@ -649,13 +650,18 @@ function endHold() {
 /** Live update without a history entry (used while dragging). */
 export function preview(doc: Doc) {
   const from = (dragFrom ??= state.doc), rules = doc === from ? null : followed(from.items, doc.items);
-  if (rules?.refused !== undefined) return;
+  if (rules?.refused !== undefined) {
+    // said once a drag: it stays where it was
+    if (toldOf !== from) { toldOf = from; toast(keepsSizes(rules.refused), "error"); }
+    return;
+  }
   if (rules?.moved.held.size) return settleLive(from, { ...doc, items: rules.items }, rules.moved);
   stopLive();
   setState({ doc: masked(from, rules ? { ...doc, items: rules.items } : doc) });
 }
 /** the design as it was when what's being dragged now began */
 let dragFrom: Doc | null = null;
+let toldOf: Doc | null = null;
 
 /** Push the doc as it was before a live drag began. */
 export function pushHistory(before: Doc) {

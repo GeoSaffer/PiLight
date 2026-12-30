@@ -286,9 +286,11 @@ To remove a size, point at it and press **Delete**, or click it and then the sma
 **Level**, **Upright**, **Center**, **Mirror**, **Touching** and **Join**. For a hole in the middle of a plate, click the
 circle, Shift-click inside the plate and choose **Center**. The hole stays there when the plate changes.
 
-**What a parameter holds stays.** Scaling a shape leaves the sides with a parameter alone. Weld, Subtract, Break Apart, node
-editing and the eraser don't work on such a shape: choose **Convert to Path** first, which removes its sizes. Moving, turning,
-mirroring, copying and rounding its corners always work. A size that's only a number doesn't hold a shape in a scale.
+**What a parameter holds stays.** Scaling a shape leaves the sides with a parameter alone. You can
+still edit the rest of the shape: move its other nodes, weld something to another side, cut into it or erase part of it. The
+side with the parameter keeps its size and still follows it. Only what would change that side itself is refused. Choose
+**Convert to Path** to remove all of a shape's sizes. Moving, turning, mirroring, copying and rounding its corners always
+work. A size that's only a number doesn't hold a shape in a scale.
 
 ## Text and fonts
 

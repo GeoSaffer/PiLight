@@ -231,7 +231,14 @@ export interface SizeRule {
   cove?: boolean;
 }
 /** One outline's corners, or a circle's middle and radius. */
-export interface GeoPart { pts: Pt[]; closed: boolean; r?: number }
+export interface GeoPart {
+  pts: Pt[];
+  closed: boolean;
+  r?: number;
+  /** where it isn't a straight line from a corner to the next: the nodes from the one to the other, both included. They go
+   *  along with the corners */
+  bends?: Record<number, CurveNode[]>;
+}
 export interface Geo {
   /** the shape it was made for: a copy still says the one it was copied from */
   of: string;

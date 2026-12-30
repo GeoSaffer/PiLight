@@ -1,6 +1,6 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
 import { heldBack } from "../settle";
-import { setByParam } from "../sketch";
+import { cameFrom, setByParam } from "../sketch";
 import { t } from "../i18n";
 import { workArea } from "../workArea";
 import { parkParts, placeBox, sheetPlaces } from "../parkParts";
@@ -35,7 +35,6 @@ export const isCompound = (it: Item): it is VectorItem => it.kind === "vector" &
  */
 export function breakApart() {
   const st = getState();
-  if (heldBack(st.selection)) return;
   const sel = new Set(st.selection);
   const chosen = st.doc.items.filter((i): i is VectorItem => sel.has(i.id) && i.kind === "vector");
   let pieces = new Map(chosen.map((it) => [it.id, breakApartGroups(it.paths)] as const));
@@ -46,12 +45,12 @@ export function breakApart() {
     const groups = pieces.get(it.id);
     if (!groups || groups.length < 2 || it.kind !== "vector") return [it];
     split++;
-    const parts = groups.map((paths, k) => ({ ...plain(it), id: newId(), name: `${it.name} ${k + 1}`, paths, groupId: undefined, innerGroups: undefined }));
+    const parts = groups.map((paths, k) => cameFrom({ ...plain(it), id: newId(), name: `${it.name} ${k + 1}`, paths, groupId: undefined, innerGroups: undefined }, [it.id]));
     made.push(...parts);
     return parts;
   });
   if (!split) return toast(t("Nothing to break apart — each selected object is a single outline."));
-  commit({ ...st.doc, items }, { selection: made.map((m) => m.id) });
+  if (!commit({ ...st.doc, items }, { selection: made.map((m) => m.id) })) return;
   toast(t("Broke {split} object{s} into {length} pieces.", { split: String(split), s: String(split === 1 ? "" : "s"), length: String(made.length) }));
 }
 
@@ -66,15 +65,14 @@ export function ungroupOrBreakApart() {
 /** Merge the selected vector objects into one (on the first one's layer), so inner shapes act as holes. */
 export function combineSelection() {
   const st = getState();
-  if (heldBack(st.selection)) return;
   const chosen = st.doc.items.filter((i): i is VectorItem => st.selection.includes(i.id) && i.kind === "vector");
   if (chosen.length < 2) return toast(t("Select two or more vector objects to combine."));
   const first = chosen[0];
-  const combined: VectorItem = { ...plain(first), id: newId(), name: `${first.name} + ${chosen.length - 1}`, paths: chosen.flatMap((c) => c.paths), groupId: undefined, innerGroups: undefined };
+  const combined: VectorItem = cameFrom({ ...plain(first), id: newId(), name: `${first.name} + ${chosen.length - 1}`, paths: chosen.flatMap((c) => c.paths), groupId: undefined, innerGroups: undefined }, chosen.map((c) => c.id));
   const ids = new Set(chosen.map((c) => c.id));
   // the combined object takes the first one's place in the stacking order
   const items = st.doc.items.flatMap((it) => (it.id === first.id ? [combined] : ids.has(it.id) ? [] : [it]));
-  commit({ ...st.doc, items }, { selection: [combined.id] });
+  if (!commit({ ...st.doc, items }, { selection: [combined.id] })) return;
   toast(t("Combined {length} objects.", { length: String(chosen.length) }));
 }
 
@@ -226,9 +224,8 @@ export function removeMask(ids: string[]) {
 export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ? 0.1 : 0.05) {
   const st = getState();
   const ids = st.selection.length ? withGroups(st.selection, st.doc.items) : st.doc.items.filter((i) => pickable(i, st.doc) && (!st.inGroup || isIn(i, st.inGroup))).map((i) => i.id);
-  // shapes a parameter holds stay as they are; asked for by name, it says so
-  if (st.selection.length && heldBack(ids)) return;
-  const held = setByParam(st.doc.items);
+  // shapes a parameter holds stay as they are, unless they're chosen: then only what it sets has to stay
+  const held = st.selection.length ? new Set<string>() : setByParam(st.doc.items);
   const vectors = st.doc.items.filter((i): i is VectorItem => ids.includes(i.id) && i.kind === "vector" && !i.barcode && !held.has(i.id));
   if (!vectors.length) return toast(t("Select the vector shapes to clean up."), "error");
   const byLayer = new Map<string, VectorItem[]>();
@@ -245,19 +242,20 @@ export async function cleanUp(op: "join" | "dedupe", tolerance = op === "join" ?
       // one shape per layer from here on (editable text / shape settings no longer apply)
       const first = items[0];
       const { shape: _s, text: _t, made: _m, ...rest } = first;
-      replace.set(first.id, { ...rest, layerId, paths, name: items.length > 1 ? `${first.name} (cleaned)` : first.name });
+      replace.set(first.id, cameFrom({ ...rest, layerId, paths, name: items.length > 1 ? `${first.name} (cleaned)` : first.name }, items.map((i) => i.id)));
       for (const it of items.slice(1)) replace.set(it.id, null);
     }
   } catch (e) {
     return toast(t("Clean-up failed: {e}", { e: String(e) }), "error");
   }
   if (replace.size) {
+    let kept = true;
     const done = finishEdit(st, vectors.filter((v) => replace.has(v.id)), () => {
       const doc = getState().doc;
       const items = doc.items.flatMap((it) => (replace.has(it.id) ? (replace.get(it.id) ? [replace.get(it.id)!] : []) : [it]));
-      commit({ ...doc, items }, { selection: [...replace.entries()].filter(([, v]) => v).map(([k]) => k) });
+      kept = commit({ ...doc, items }, { selection: [...replace.entries()].filter(([, v]) => v).map(([k]) => k) });
     });
-    if (!done) return;
+    if (!done || !kept) return;
   }
   if (op === "join") {
     toast(replace.size ? t("Joined {before} paths into {after} · open ends {openBefore} → {openAfter}{v}.", { before: String(before), after: String(after), openBefore: String(openBefore), openAfter: String(openAfter), v: String(openAfter ? (" " + t("(some don't meet within") + " ") + fmtLen(tolerance, getState().units) + ")" : "") }) : (t("Nothing to join — the ends don't meet within") + " ") + fmtLen(tolerance, getState().units) + ".");

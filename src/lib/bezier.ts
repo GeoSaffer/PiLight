@@ -273,8 +273,13 @@ export function coveArc(P: Pt, c: Pick<CornerCut, "ux" | "uy" | "vx" | "vy" | "t
 
 /** Round (or cove) the corners of a straight-edged outline (see cornerCuts for how the radii are limited). */
 export function filletNodes(pts: Pt[], r: number, radii?: Record<number, number>, closed = true, cove = false, coves: Record<number, boolean> = {}): CurveNode[] {
-  if (pts.length < 3 || (r <= 0 && !radii)) return pts.map((p) => ({ x: p.x, y: p.y }));
-  return cornerCuts(pts, closed, r, radii, cove, coves).flatMap((c, i): CurveNode[] => {
+  return cornerNodes(pts, r, radii, closed, cove, coves).flat();
+}
+
+/** The same, corner by corner: the nodes each point becomes. */
+export function cornerNodes(pts: Pt[], r: number, radii?: Record<number, number>, closed = true, cove = false, coves: Record<number, boolean> = {}): CurveNode[][] {
+  if (pts.length < 3 || (r <= 0 && !radii)) return pts.map((p) => [{ x: p.x, y: p.y }]);
+  return cornerCuts(pts, closed, r, radii, cove, coves).map((c, i): CurveNode[] => {
     const cv = coves[i] ?? cove;
     return !c || c.t * (cv ? 1 : c.tanHalf) < 0.01 ? [{ x: pts[i].x, y: pts[i].y }] : cv ? coveArc(pts[i], c, c.t) : cornerArc(pts[i], c, c.t);
   });
