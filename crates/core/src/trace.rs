@@ -387,4 +387,63 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert!(traced(20, false, |x, y| (x - 5.5).abs() < 0.5 && (y - 5.5).abs() < 0.5).is_empty(), "a speck");
     }
+
+    /// Pictures with ragged, natural edges (fur, fins, leaves): no curve may shoot out between the points it was fitted
+    /// to (PiLight#288).
+    #[test]
+    fn no_spikes() {
+        let (w, h) = (200usize, 200usize);
+        let mut worst: (f64, u32, bool) = (0.0, 0, false);
+        let (mut far, mut count) = (0, 0);
+        for seed in 1..=40u32 {
+            let mut r = seed.wrapping_mul(2654435761);
+            let mut rnd = || {
+                r ^= r << 13;
+                r ^= r >> 17;
+                r ^= r << 5;
+                (r % 10007) as f64 / 10007.0
+            };
+            // waves of many sizes, the fine ones weaker, and some grain
+            let waves: Vec<[f64; 4]> = (0..24)
+                .map(|k| {
+                    let (f, a) = (0.03 * 1.17f64.powi(k), rnd() * std::f64::consts::TAU);
+                    [f * a.cos(), f * a.sin(), rnd() * 6.28, 1.0 / (1.0 + k as f64 * 0.25)]
+                })
+                .collect();
+            let gray: Vec<f32> = (0..w * h)
+                .map(|i| {
+                    let (x, y) = ((i % w) as f64, (i / w) as f64);
+                    let v: f64 = waves.iter().map(|q| q[3] * (q[0] * x + q[1] * y + q[2]).sin()).sum();
+                    (0.5 + v * 0.35 + (rnd() - 0.5) * 0.12).clamp(0.0, 1.0) as f32
+                })
+                .collect();
+            for (close, exact) in [(SMOOTH, false), (EXACT, true)] {
+                for p in curves(&gray, w, h, 0.5, close, 0.0, Pt::new) {
+                    for q in &p.pts {
+                        // how far the nearest place is where dark and light pixels meet
+                        let (cx, cy) = (q.x.floor() as i64, q.y.floor() as i64);
+                        let dark = |x: i64, y: i64| x >= 0 && y >= 0 && x < w as i64 && y < h as i64 && gray[y as usize * w + x as usize] < 0.5;
+                        let mut best = f64::MAX;
+                        for y in cy - 9..=cy + 9 {
+                            for x in cx - 9..=cx + 9 {
+                                if dark(x, y) != dark(x + 1, y) {
+                                    best = best.min((q.x - (x + 1) as f64).hypot((q.y - (y as f64 + 0.5)).abs()));
+                                }
+                                if dark(x, y) != dark(x, y + 1) {
+                                    best = best.min((q.x - (x as f64 + 0.5)).hypot(q.y - (y + 1) as f64));
+                                }
+                            }
+                        }
+                        count += 1;
+                        far += usize::from(best > 2.0);
+                        if best.min(99.0) > worst.0 {
+                            worst = (best.min(99.0), seed, exact);
+                        }
+                    }
+                }
+            }
+        }
+        println!("worst {worst:?}, {far} of {count} points far from the edge");
+        assert!(worst.0 < 2.0, "{worst:?}, {far} of {count}");
+    }
 }

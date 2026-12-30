@@ -95,21 +95,33 @@ fn generate(d: &[Pt], u: &[f64], t1: V, t2: V) -> Bez {
     let (mut al, mut ar) = if det.abs() > 1e-12 { ((x0 * c11 - x1 * c01) / det, (c00 * x1 - c01 * x0) / det) } else { (0.0, 0.0) };
     let seg = first.dist(last);
     let eps = 1e-6 * seg;
-    if al < eps || ar < eps {
+    // few points can be met by a curve that swings far out between them (spikes in a traced picture, PiLight#288): a
+    // handle is never longer than the way along the points
+    let way: f64 = d.windows(2).map(|w| w[0].dist(w[1])).sum();
+    if al < eps || ar < eps || al.max(ar) > way {
         al = seg / 3.0;
         ar = seg / 3.0;
     }
     [first, add(first, t1, al), add(last, t2, ar), last]
 }
 
-/// Largest squared distance from the data to the curve, and where.
+/// Largest squared distance between the data and the curve, at the points and halfway between them, and where.
 fn max_err(d: &[Pt], b: &Bez, u: &[f64]) -> (f64, usize) {
     let mut best = (0.0, d.len() / 2);
-    for i in 1..d.len() - 1 {
-        let e = len(sub(bez_at(b, u[i]), d[i]));
-        let e2 = e * e;
-        if e2 >= best.0 {
-            best = (e2, i);
+    for i in 1..d.len() {
+        if i < d.len() - 1 {
+            let e = sub(bez_at(b, u[i]), d[i]);
+            let e2 = dot(e, e);
+            if e2 >= best.0 {
+                best = (e2, i);
+            }
+        }
+        let (q, side) = (bez_at(b, (u[i - 1] + u[i]) / 2.0), sub(d[i], d[i - 1]));
+        let t = (dot(sub(q, d[i - 1]), side) / dot(side, side).max(1e-30)).clamp(0.0, 1.0);
+        let e = sub(q, add(d[i - 1], side, t));
+        let e2 = dot(e, e);
+        if e2 > best.0 {
+            best = (e2, i.min(d.len() - 2));
         }
     }
     best
