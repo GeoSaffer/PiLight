@@ -5,6 +5,7 @@
 import { createContext, useContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Window as TauriWindow, getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
 import type { Menu } from "@tauri-apps/api/menu";
 import { uiScale } from "./uiScale";
 
@@ -25,10 +26,26 @@ export const activeDoc = (): Document => {
   const d = panelsWin()?.document;
   return d?.hasFocus() ? d : document;
 };
-/** Show a native menu over the window in use. */
+/** Where the mouse was last pressed, for menus on Linux. */
+let pressed: { x: number; y: number; view: unknown } | null = null;
+const linux = typeof navigator !== "undefined" && /Linux/.test(navigator.platform);
+const notePress = (w: Window) => {
+  const f = (e: MouseEvent) => { pressed = { x: e.clientX, y: e.clientY, view: w }; };
+  w.addEventListener("pointerdown", f, true);
+  w.addEventListener("contextmenu", f, true);
+  return () => { w.removeEventListener("pointerdown", f, true); w.removeEventListener("contextmenu", f, true); };
+};
+/** Show a native menu over the window in use, at the pointer. The system knows where that is, except on Linux: Wayland
+ *  doesn't tell, and the menu opened at the top left (PiLight#284). There the page says it, from the press that asked. */
 export async function popupMenu(menu: Menu) {
-  const at = activeDoc() === document ? null : await TauriWindow.getByLabel("panels").catch(() => null);
-  await (at ? menu.popup(undefined, at) : menu.popup());
+  const main = activeDoc() === document, own = main ? null : await TauriWindow.getByLabel("panels").catch(() => null);
+  const p = pressed, k = uiScale();
+  if (linux && p && p.view === (main ? window : panelsWin())) {
+    // the page begins below the menu bar
+    const corner = await invoke<[number, number] | null>("page_corner", { label: own ? "panels" : getCurrentWindow().label }).catch(() => null);
+    if (corner) return menu.popup(new LogicalPosition(corner[0] + p.x * k, corner[1] + p.y * k), own ?? undefined);
+  }
+  await (own ? menu.popup(undefined, own) : menu.popup());
 }
 
 type Hook = (w: PageWindow) => () => void;
@@ -39,6 +56,7 @@ export function onPanelsPage(f: Hook): () => void {
   hooks.set(f, w && w.document.getElementById("root") ? f(w) : null);
   return () => { hooks.get(f)?.(); hooks.delete(f); };
 }
+if (linux && typeof window !== "undefined") { notePress(window); onPanelsPage(notePress); }
 const dropPage = () => hooks.forEach((off, f) => { off?.(); hooks.set(f, null); });
 
 /** Where a window's page is on the screen: its top-left corner, and screen units per pixel of the page. From the system,

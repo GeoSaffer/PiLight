@@ -1139,6 +1139,28 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Where a window's page begins in the window (below the menu bar), for a menu that has to be told its place: Linux only.
+#[tauri::command]
+async fn page_corner(app: AppHandle, label: String) -> Option<(i32, i32)> {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::WidgetExt;
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.get_webview_window(&label)?
+            .with_webview(move |w| {
+                let page = w.inner();
+                let _ = tx.send(page.toplevel().and_then(|top| page.translate_coordinates(&top, 0, 0)));
+            })
+            .ok()?;
+        rx.recv_timeout(std::time::Duration::from_secs(1)).ok()?
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, label);
+        None
+    }
+}
+
 /// The panels' window is never narrower than its tabs need (Dock.tsx measures them, in the page's pixels).
 #[tauri::command]
 fn set_panels_min_width(app: AppHandle, width: f64) {
@@ -2069,6 +2091,7 @@ fn main() {
             open_sim_window,
             set_sim_visible,
             close_panels_window,
+            page_corner,
             set_panels_min_width,
             place_panels_window,
             reset_main_window,

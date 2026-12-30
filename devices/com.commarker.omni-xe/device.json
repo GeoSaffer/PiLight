@@ -1,7 +1,7 @@
 {
   "pidev": 1,
   "id": "com.commarker.omni-xe",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "manufacturer": "ComMarker",
   "model": "Omni XE",
   "author": "PiLight",
@@ -64,6 +64,7 @@
     {
       "id": "150",
       "label": "150 mm lens",
+      "verified": true,
       "set": {
         "laser.workArea": {
           "x": 150,
