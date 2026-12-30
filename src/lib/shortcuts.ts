@@ -190,6 +190,7 @@ export const EXTRA_COMMANDS: Record<string, string> = {
   "tool.pan": t("Pan"), "tool.measure": t("Measure"),
   "tools.cutShapes": t("Cut Shapes"),
   "tools.removeOverlaps": t("Remove Overlapping Lines"),
+  "tools.optimize": t("Cut Optimization…"),
   "arrange.rotateCCW": t("Rotate 90° counter-clockwise"), "arrange.rotate45CW": t("Rotate 45° clockwise"),
   "arrange.rotate45CCW": t("Rotate 45° counter-clockwise"),
   "view.fillColor": t("Show/Hide Fill Color"),

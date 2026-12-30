@@ -1831,3 +1831,7 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .tb-pop-menu { display: flex; flex-direction: column; gap: 6px; min-width: 196px; }
 .tb-pop-menu > .btn { display: inline-flex; align-items: center; gap: 7px; justify-content: flex-start; }
 .tb-pop-sub { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+/* ---------- Cut Optimization */
+.opt-job-row { margin-top: 2px; }
+.opt-job-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.optimize-dialog { width: 320px; }

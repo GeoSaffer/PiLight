@@ -117,6 +117,7 @@ export function handleMenu(id: string) {
       getState().doc.items.some((i) => i.kind === "vector" && getState().selection.includes(i.id))
         ? setState({ offsetOpen: true })
         : toast(t("Select the shapes to offset first.")),
+    "tools.optimize": () => setState({ optimizeOpen: true }),
     "tools.plugins": () => setState({ pluginsOpen: true }),
     "tools.shortcuts": () => setState({ shortcutsOpen: true }),
     "tools.tangent": startTangentCircles,

@@ -331,6 +331,20 @@ export interface Guideline {
   at: number;
 }
 
+export type CutOrder = "layer" | "group" | "extractor";
+export type ExtractorSide = "" | "rear" | "front" | "left" | "right";
+
+/** Per-job cut optimization settings (LightBurn / RDWorks style). */
+export interface Optimize {
+  order: CutOrder;
+  /** cut inner holes / nested shapes before their outer contour */
+  innerFirst: boolean;
+  /** minimize rapid travel by picking nearest next cut & entry point; off preserves draw order */
+  reduceTravel: boolean;
+  /** optional override for machine exhaust side when order === "extractor" */
+  extractorSide?: ExtractorSide;
+}
+
 export interface Doc {
   layers: Layer[];
   items: Item[];
@@ -344,6 +358,8 @@ export interface Doc {
   /** Print & Cut: the temporary layer its cut line is on, and the layers it turned off to run only that one */
   cutLine?: { layer: string; off?: string[] };
   regMarks?: { p1: Pt; p2: Pt; /** the shapes that make up each mark: their place counts when they've been moved */ ids?: [string[], string[]]; /** the layers picked marks were on, by shape: Reset puts them back */ from?: Record<string, string> };
+  /** per-job cut ordering / optimization settings (Tools ▸ Cut Optimization…) */
+  optimize?: Optimize;
 }
 
 /** "plasma": a plasma torch on a GRBL board, not a laser (src/lib/plasma.ts) */

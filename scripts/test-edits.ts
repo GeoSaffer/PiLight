@@ -2320,6 +2320,25 @@ function check(ok: unknown, what: string) {
     check(curved.length === 2 && curved[0].nodes?.length === 2 && !!curved[0].nodes[0].out && !!curved[0].nodes[1].in, "breakIntoSegments: preserves Bézier handles");
     const cmds = commandList([]);
     check(cmds.some((c) => c.id === "tools.cutShapes") && cmds.some((c) => c.id === "tools.removeOverlaps") && cmds.some((c) => c.id === "arrange.breakSegments"), "Cut Shapes, Remove Overlaps & Break into Segments listed in Customize Shortcuts");
+    check(cmds.some((c) => c.id === "tools.optimize"), "Cut Optimization listed in Customize Shortcuts");
+
+    // Grid Array options: direction, mirror, shift-by-half, and auto-increment values
+    const tri = mkVec("tri", "L1", [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }], true);
+    const leftUp = A.gridCopies([tri], 2, 2, 5, 5, { dirX: -1, dirY: -1 });
+    check(leftUp.length === 3 && unionBox([leftUp[0]])!.minX === -15 && unionBox([leftUp[1]])!.minY === -15, "gridCopies supports negative X/Y directions");
+    const shifted = A.gridCopies([tri], 2, 2, 5, 5, { shiftHalf: "row" });
+    check(Math.abs(unionBox([shifted[1]])!.minX - 7.5) < 1e-6, "gridCopies shiftHalf='row' offsets odd rows by half step");
+    const mirrored = A.gridCopies([tri], 2, 1, 5, 0, { mirrorX: true });
+    const mPts = (mirrored[0] as any).paths[0].pts;
+    check(Math.abs(mPts[0].x - 25) < 1e-6 && Math.abs(mPts[1].x - 15) < 1e-6, "gridCopies mirrorX flips alternate columns horizontally");
+    const { defaultVars } = await import("../src/lib/variableText");
+    check(A.incrementArrayValue("A-001", 2, 1, defaultVars()) === "A-003", "incrementArrayValue increments zero-padded plain numbered text");
+    check(A.incrementArrayValue("Tag {n:3}", 3, 2, { ...defaultVars(), serial: 1 }) === "Tag 007", "incrementArrayValue expands and increments {n} tokens");
+
+    // Cut Optimization defaults & summary
+    const { normalizeOptimize, optimizeSummary } = await import("../src/lib/optimize");
+    const optGroup = normalizeOptimize({ order: "group", innerFirst: false, reduceTravel: true });
+    check(optGroup.order === "group" && !optGroup.innerFirst && optGroup.reduceTravel && optimizeSummary(optGroup) === "By group · Min travel", "normalizeOptimize and optimizeSummary format settings cleanly");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);

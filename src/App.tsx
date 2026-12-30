@@ -49,6 +49,7 @@ import { SetupChecklist } from "./ui/SetupChecklist";
 import { DeviceOnlineWindow, LaserDeviceEditorWindow, LaserDevicesWindow } from "./ui/LaserDeviceEditor";
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { OffsetDialog } from "./ui/OffsetDialog";
+import { CutOptimizeDialog } from "./ui/CutOptimizeDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { ImportSettingsDialog } from "./ui/ImportSettings";
@@ -530,6 +531,7 @@ export default function App() {
       <SetupChecklist />
       <MaterialTestDialog />
       <OffsetDialog />
+      <CutOptimizeDialog />
       <ArtLibrary />
       <ImageAdjustDialog />
       <EditItemDialog />
