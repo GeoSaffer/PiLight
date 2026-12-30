@@ -35,6 +35,7 @@ import { FocusWith, MaterialHeightBox, PluginFocus } from "./HeightBox";
 import { usePlugins } from "../lib/plugins/host";
 import { focusKey, PILIGHT } from "../lib/plugins/steps";
 import { JogArrows, JogSteps } from "./JogPad";
+import { optimizeSummary } from "../lib/optimize";
 import { describe } from "../lib/series";
 import { useKeyTip } from "./keyTip";
 import { bidi, t } from "../lib/i18n";
@@ -407,6 +408,24 @@ export function MovePane() {
   );
 }
 
+/** Quick access to per-job Cut Optimization settings right in the Job pane (LightBurn / RDWorks style). */
+function CutOptimizeRow() {
+  const opt = useStore((s) => s.doc.optimize);
+  const tip = useKeyTip();
+  return (
+    <div className="field opt-job-row">
+      <button
+        className="btn small wide opt-job-btn"
+        title={tip("tools.optimize", t("Cut Optimization"), t(": choose cut order (inner first, by group, by layer, minimize travel, or towards extractor)"))}
+        onClick={() => setState({ optimizeOpen: true })}
+      >
+        <span>{t("Optimization")}</span>
+        <span className="muted-text">{optimizeSummary(opt)}</span>
+      </button>
+    </div>
+  );
+}
+
 /** Speed and power while a job runs, on lasers that can change them (PiLight#163). */
 function WhileRunning() {
   const show = useStore((s) => s.connected && !!s.progress?.running && !s.framing);
@@ -497,6 +516,7 @@ export function JobPane() {
         {machine && <FocusWith />}
         {hasVar && <VariableTextBox />}
         <RepeatBox />
+        <CutOptimizeRow />
         {toFile && (
           <div className="job-buttons">
             <button className="btn go" onClick={exportMachineFile} title={ownJobFile(machine) ? t("Save the job as the laser's own file, to carry to it on a USB stick") : t("Write the job, with the laser's own start and end code, to a G-code file")}>{ownJobFile(machine) ? t("Save job file…") : t("Save G-code file…")}</button>

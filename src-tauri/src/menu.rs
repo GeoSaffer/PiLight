@@ -326,6 +326,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&item(app, "tools.cutShapes", &tr("Cut Shapes"), None)?)
         .separator()
         .item(&item(app, "tools.offset", &tr("Offset Shapes…"), Some("CmdOrCtrl+Shift+O"))?)
+        .item(&item(app, "tools.optimize", &tr("Cut Optimization…"), None)?)
         .item(&item(app, "tools.join", &tr("Auto-join Shapes"), None)?)
         .item(&item(app, "tools.dedupe", &tr("Delete Duplicates"), None)?)
         .item(&item(app, "tools.removeOverlaps", &tr("Remove Overlapping Lines"), None)?)

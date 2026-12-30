@@ -1,11 +1,12 @@
 // Arrays: a left-toolbar button whose flyout makes copies of the selection
 // in a grid, round a circle, or along a path, with a live preview.
+import { usePersistentState } from "../lib/persist";
 import { workArea } from "../lib/workArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getState, setState, useStore } from "../lib/store";
 import { unionBox } from "../lib/geom";
 import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, improveNest, stopImproving, type NestFit, type NestGain, defaultRingCentre, gridCopies, nestSelection, nestSettings, pathGuide, previewNest, saveNestSettings, type NestSettings } from "../lib/actions";
-import { fmtLenU } from "../lib/units";
+import { fmtLenU, fmtSizeU } from "../lib/units";
 import { upX, upY } from "../lib/coords";
 import { Num, Select, Toggle, useLengthUnit } from "./fields";
 import { MenuIcon } from "./MenuIcon";
@@ -35,34 +36,56 @@ export function ArrayButton() {
     setState({ arrayAsk: null });
   }, [ask]);
   const [pathCount, setPathCount] = useState(8);
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = usePersistentState("array.follow", true);
   const [slide, setSlide] = useState(0);
   const [cols, setCols] = useState(3);
   const [rows, setRows] = useState(2);
   const [gx, setGx] = useState(5);
   const [gy, setGy] = useState(5);
+  const [dirX, setDirX] = usePersistentState<1 | -1>("array.dirX", 1);
+  const [dirY, setDirY] = usePersistentState<1 | -1>("array.dirY", 1);
+  const [mirrorX, setMirrorX] = usePersistentState("array.mirrorX", false);
+  const [mirrorY, setMirrorY] = usePersistentState("array.mirrorY", false);
+  const [shiftHalf, setShiftHalf] = usePersistentState<"none" | "row" | "col">("array.shiftHalf", "none");
+  const [autoInc, setAutoInc] = usePersistentState("array.autoInc", false);
+  const [incStep, setIncStep] = usePersistentState("array.incStep", 1);
   const [count, setCount] = useState(6);
   const [radius, setRadius] = useState(40);
   const [span, setSpan] = useState(360);
-  const [clockwise, setClockwise] = useState(true);
-  const [spin, setSpin] = useState(true);
-  const [custom, setCustom] = useState(false);
+  const [clockwise, setClockwise] = usePersistentState("array.clockwise", true);
+  const [spin, setSpin] = usePersistentState("array.spin", true);
+  const [custom, setCustom] = usePersistentState("array.custom", false);
   const [center, setCentre] = useState({ cx: 0, cy: 0 });
 
-  const [group, setGroup] = useState(true);
+  const [group, setGroup] = usePersistentState("array.group", true);
 
   const chosen = new Set(sel);
   const items = doc.items.filter((i) => chosen.has(i.id));
   const ringUnits = useLengthUnit("array.ring");
+  const gapUnits = useLengthUnit("array.gap");
   const auto = items.length ? defaultRingCentre(items, radius) : { cx: 0, cy: 0 };
   const c = custom ? center : auto;
   const b = unionBox(items);
+  // Exact O(1) total dimensions of the full grid (including shift-by-half, direction, and negative gaps)
+  const gridSize = (() => {
+    if (kind !== "grid" || !b) return null;
+    const w = b.maxX - b.minX, h = b.maxY - b.minY;
+    const stepX = (w + gx) * dirX, stepY = (h + gy) * dirY;
+    const dxs = [0, (cols - 1) * stepX];
+    if (shiftHalf === "row" && rows > 1) dxs.push(0.5 * stepX, (cols - 1) * stepX + 0.5 * stepX);
+    const dys = [0, (rows - 1) * stepY];
+    if (shiftHalf === "col" && cols > 1) dys.push(0.5 * stepY, (rows - 1) * stepY + 0.5 * stepY);
+    return {
+      w: Math.max(...dxs) - Math.min(...dxs) + w,
+      h: Math.max(...dys) - Math.min(...dys) + h,
+    };
+  })();
   const effRadius = b ? Math.hypot((b.minX + b.maxX) / 2 - c.cx, (b.minY + b.maxY) / 2 - c.cy) : radius;
   const guided = kind === "path" ? pathGuide(items, sel) : null;
   const copies = !open || !items.length
     ? []
     : kind === "grid"
-      ? gridCopies(items, cols, rows, gx, gy)
+      ? gridCopies(items, cols, rows, gx, gy, { dirX, dirY, mirrorX, mirrorY, shiftHalf })
       : kind === "circular"
         ? circularCopies(items, { count, cx: c.cx, cy: c.cy, span, clockwise, rotateCopies: spin })
         : guided
@@ -70,7 +93,7 @@ export function ArrayButton() {
           : [];
 
   // live preview: ghost outlines on the canvas
-  const sig = !open ? "" : JSON.stringify([open, kind, cols, rows, gx, gy, count, radius, span, clockwise, spin, custom, center, sel, doc.items.length, pathCount, follow, slide]);
+  const sig = !open ? "" : JSON.stringify([open, kind, cols, rows, gx, gy, dirX, dirY, mirrorX, mirrorY, shiftHalf, count, radius, span, clockwise, spin, custom, center, sel, doc.items.length, pathCount, follow, slide]);
   useEffect(() => {
     setState({ ghosts: copies });
   }, [sig]);
@@ -80,13 +103,16 @@ export function ArrayButton() {
   // preview away. Clicks on the design leave it open, so you can pick objects
   // and a path while you watch.
   const ref = useRef<HTMLDivElement>(null);
-  const live = useRef({ open, kind, copies, items, group });
-  live.current = { open, kind, copies, items, group };
+  const live = useRef({ open, kind, copies, items, group, autoInc, incStep });
+  live.current = { open, kind, copies, items, group, autoInc, incStep };
   const finish = (keep: boolean) => {
     const l = live.current;
     setOpen(false);
     setState({ ghosts: [] });
-    if (keep && l.open && l.kind !== "nest" && l.copies.length) commitCopies(l.copies, l.group ? (l.kind === "path" ? "copies" : "all") : undefined, l.items);
+    if (keep && l.open && l.kind !== "nest" && l.copies.length) {
+      const inc = l.kind === "grid" && l.autoInc ? { step: l.incStep, perCell: l.items.length } : undefined;
+      commitCopies(l.copies, l.group ? (l.kind === "path" ? "copies" : "all") : undefined, l.items, inc);
+    }
   };
   useEffect(() => () => finish(false), []);
   useEffect(() => {
@@ -147,12 +173,71 @@ export function ArrayButton() {
             <Toggle label={t("Turn to follow the path")} value={follow} onChange={setFollow} />
           </>
       ) : kind === "grid" ? (
-        <div className="grid2">
-          <Num label={t("Columns")} value={cols} min={1} max={100} onChange={(v) => setCols(Math.round(v))} />
-          <Num label={t("Rows")} value={rows} min={1} max={100} onChange={(v) => setRows(Math.round(v))} />
-          <Num label={t("Gap X")} unit="mm" pick="array.gap" value={gx} onChange={setGx} />
-          <Num label={t("Gap Y")} unit="mm" pick="array.gap" value={gy} onChange={setGy} />
-        </div>
+        <>
+          <div className="grid2">
+            <Num label={t("Columns")} value={cols} min={1} max={100} onChange={(v) => setCols(Math.max(1, Math.round(v)))} />
+            <Num label={t("Rows")} value={rows} min={1} max={100} onChange={(v) => setRows(Math.max(1, Math.round(v)))} />
+            <Num label={t("Gap X")} unit="mm" pick="array.gap" value={gx} onChange={setGx} />
+            <Num label={t("Gap Y")} unit="mm" pick="array.gap" value={gy} onChange={setGy} />
+          </div>
+          <div className="row" style={{ gap: 6, alignItems: "center", marginTop: 2 }}>
+            <span className="muted-text" style={{ fontSize: 11 }}>{t("Direction")}</span>
+            <button
+              type="button"
+              className={`btn small${dirX === -1 ? " on" : ""}`}
+              style={{ minWidth: 28, padding: "2px 6px" }}
+              title={t("Horizontal direction: copy to the left or right")}
+              onClick={() => setDirX(dirX === 1 ? -1 : 1)}
+            >
+              {dirX === 1 ? "→" : "←"}
+            </button>
+            <button
+              type="button"
+              className={`btn small${dirY === -1 ? " on" : ""}`}
+              style={{ minWidth: 28, padding: "2px 6px" }}
+              title={t("Vertical direction: copy down or up")}
+              onClick={() => setDirY(dirY === 1 ? -1 : 1)}
+            >
+              {dirY === 1 ? "↓" : "↑"}
+            </button>
+            <span className="spacer" />
+            <span className="muted-text" style={{ fontSize: 11, fontFamily: "var(--mono)" }} title={t("Total cells in the grid (including the original)")}>
+              {t("Total: {total}", { total: cols * rows })}
+            </span>
+          </div>
+          {gridSize && (
+            <div className="row" style={{ gap: 6, alignItems: "center", justifyContent: "space-between", fontSize: 11 }}>
+              <span className="muted-text">{t("Grid size")}</span>
+              <span className="muted-text" style={{ fontFamily: "var(--mono)" }} title={t("Total width × height of the resulting grid")}>
+                {fmtSizeU(gridSize.w, gridSize.h, gapUnits)}
+              </span>
+            </div>
+          )}
+          <div className="toggles">
+            <Toggle label={t("Mirror alternate columns (X)")} value={mirrorX} onChange={setMirrorX} hint={t("Flip every second column horizontally")} />
+            <Toggle label={t("Mirror alternate rows (Y)")} value={mirrorY} onChange={setMirrorY} hint={t("Flip every second row vertically")} />
+          </div>
+          <Select<"none" | "row" | "col">
+            label={t("Shift by half")}
+            value={shiftHalf}
+            onChange={setShiftHalf}
+            options={[["none", t("None")], ["row", t("Shift alternate rows (X)")], ["col", t("Shift alternate columns (Y)")]]}
+            hint={t("Offset every second row or column by half a step (ideal for staggering circles and coasters)")}
+          />
+          <div className="row" style={{ gap: 8, alignItems: "center" }}>
+            <Toggle
+              label={t("Auto-increment variable text")}
+              value={autoInc}
+              onChange={setAutoInc}
+              hint={t("Increment {n} / {csv:...} variable text tokens or numbered text/barcodes across each cell")}
+            />
+            {autoInc && (
+              <div style={{ width: 72 }}>
+                <Num label={t("Step")} value={incStep} step={1} onChange={(v) => setIncStep(Math.round(v))} />
+              </div>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <div className="grid2">

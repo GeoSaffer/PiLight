@@ -11,6 +11,7 @@ import { settingsOf } from "./library";
 import { getPrefs } from "./prefs";
 import { newAnchor } from "./coords";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
+import { loadDefaultOptimize } from "./optimize";
 import { followed } from "./sketch";
 import { followMasks } from "./mask";
 import { keepsSizes, settle, settleLive, stopLive } from "./settle";
@@ -187,6 +188,8 @@ export interface AppState {
   /** Tools ▸ Offset Shapes… dialog */
   offsetOpen: boolean;
   sizeSelectOpen: boolean;
+  /** Tools ▸ Cut Optimization… dialog */
+  optimizeOpen: boolean;
   /** Tools ▸ Tangent Circles: the circles on offer, drawn in red until one is clicked (null = not picking) */
   tangentPick: import("./tangent").Circle[] | null;
   /** which page of the Arrays & nesting panel a menu asked to open (null = none) */
@@ -338,6 +341,7 @@ export function defaultDoc(): Doc {
       makeLayer(0),
     ],
     items: [],
+    optimize: loadDefaultOptimize(),
   };
 }
 
@@ -433,6 +437,7 @@ let state: AppState = {
   setupOpen: false,
   offsetOpen: false,
   sizeSelectOpen: false,
+  optimizeOpen: false,
   tangentPick: null,
   arrayAsk: null,
   machineDraft: null,

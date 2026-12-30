@@ -6,11 +6,12 @@ import { workArea } from "../workArea";
 import { fmtLen } from "../units";
 import { api } from "../api";
 import { t } from "../i18n";
-import { imageToWorld, itemBox, mapItem, rotateAbout, translate, unionBox, shapePaths } from "../geom";
+import { imageToWorld, itemBox, mapItem, rotateAbout, scaleAbout, translate, unionBox, shapePaths } from "../geom";
 import { anchorPoint } from "../anchor";
 import { addItems, commit, finishEdit, getState, layerFor, layerName, makeLayer, newId, selectItems, selectedItems, setState, toast, updateItems } from "../store";
 import { isPathText } from "../pathText";
-import { lastTextLook, takeTextOffPath, textToPaths } from "./text";
+import { barcodePaths, lastTextLook, rendered, takeTextOffPath, textToPaths } from "./text";
+import { defaultVars, expand, hasTokens, type VarText } from "../variableText";
 import { alongPathPlacements, type AlongPath } from "../textPath";
 import type { ImageItem, Item, Layer, Path, ShapeSpec, VectorItem, Pt } from "../types";
 import { freeLayerColor, normColor } from "../layerColors";
@@ -451,15 +452,63 @@ function asCopy(items: Item[], f: (it: Item) => Item): Item[] {
   return copies.map((c) => pushGroup(c, gid));
 }
 
+export interface GridOpts {
+  /** +1 = right (default), -1 = left */
+  dirX?: 1 | -1;
+  /** +1 = down (default), -1 = up */
+  dirY?: 1 | -1;
+  /** mirror alternate columns horizontally (odd c) */
+  mirrorX?: boolean;
+  /** mirror alternate rows vertically (odd r) */
+  mirrorY?: boolean;
+  /** stagger alternate rows by half a column pitch, or alternate columns by half a row pitch */
+  shiftHalf?: "none" | "row" | "col";
+}
+
 /** Copies for a grid array (the selection itself is the first cell). */
-export function gridCopies(items: Item[], cols: number, rows: number, gapX: number, gapY: number): Item[] {
+export function gridCopies(items: Item[], cols: number, rows: number, gapX: number, gapY: number, opts?: GridOpts): Item[] {
   const b = unionBox(items);
   if (!b) return [];
   const w = b.maxX - b.minX, h = b.maxY - b.minY;
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const dirX = opts?.dirX ?? 1;
+  const dirY = opts?.dirY ?? 1;
+  const stepX = (w + gapX) * dirX;
+  const stepY = (h + gapY) * dirY;
+  const shiftHalf = opts?.shiftHalf ?? "none";
   const out: Item[] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) if (r || c) out.push(...asCopy(items, (it) => translate(it, c * (w + gapX), r * (h + gapY))));
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!r && !c) continue;
+      const sx = opts?.mirrorX && c % 2 === 1 ? -1 : 1;
+      const sy = opts?.mirrorY && r % 2 === 1 ? -1 : 1;
+      const dx = c * stepX + (shiftHalf === "row" && r % 2 === 1 ? 0.5 * stepX : 0);
+      const dy = r * stepY + (shiftHalf === "col" && c % 2 === 1 ? 0.5 * stepY : 0);
+      out.push(
+        ...asCopy(items, (it) => {
+          const m = sx < 0 || sy < 0 ? scaleAbout(it, cx, cy, sx, sy) : it;
+          return translate(m, dx, dy);
+        }),
+      );
+    }
+  }
   return out;
+}
+
+/** Increment variable text tokens (`{n}`, `{n:4}`, `{csv:...}`) or a trailing/embedded number for array copy `index` (1-based). */
+export function incrementArrayValue(content: string, copyIndex: number, step: number, vars: VarText): string {
+  const delta = copyIndex * step;
+  if (hasTokens(content)) {
+    return expand(content, { ...vars, serial: vars.serial + delta, row: vars.row + delta });
+  }
+  // Plain numbered text (e.g. "001", "A-12", "Mesa 1"): increment the last integer preserving zero-padding
+  const m = content.match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return content;
+  const [, pre, digits, post] = m;
+  const next = parseInt(digits, 10) + delta;
+  const width = digits.startsWith("0") && digits.length > 1 ? digits.length : 0;
+  const formatted = next < 0 ? `-${String(Math.abs(next)).padStart(width, "0")}` : String(next).padStart(width, "0");
+  return `${pre}${formatted}${post}`;
 }
 
 export interface CircularOpts {
@@ -526,8 +575,14 @@ export function alongPathCopies(objects: Item[], guide: Path, o: AlongPath): Ite
 
 /** Add array copies to the design and select the whole set. */
 /** Add an array's copies. `group` puts them in one group (the user, 2026-12-12): "all" with the originals, which are
- *  the array's first place; "copies" without them (along a path the original stays off to the side). */
-export function commitCopies(copies: Item[], group?: "all" | "copies", originals: Item[] = []) {
+ *  the array's first place; "copies" without them (along a path the original stays off to the side).
+ *  When `inc` is given, variable/numbered texts and barcodes in each copy cell are auto-incremented by `inc.step`. */
+export function commitCopies(
+  copies: Item[],
+  group?: "all" | "copies",
+  originals: Item[] = [],
+  inc?: { step: number; perCell: number },
+) {
   if (!copies.length) return;
   const s = getState();
   let items = s.doc.items;
@@ -544,6 +599,45 @@ export function commitCopies(copies: Item[], group?: "all" | "copies", originals
   }
   commit({ ...s.doc, items: [...items, ...copies] }, { selection: [...s.selection, ...copies.map((m) => m.id)], ghosts: [] });
   toast(tr("Added {length} cop{v}.", { length: String(copies.length), v: String(copies.length === 1 ? "y" : "ies") }));
+
+  if (inc && inc.perCell > 0 && inc.step !== 0) {
+    const vars = s.doc.vars ?? defaultVars();
+    const targets: { id: string; item: VectorItem; cell: number }[] = [];
+    copies.forEach((it, idx) => {
+      if (it.kind === "vector" && (it.text || it.barcode)) {
+        const cell = Math.floor(idx / inc.perCell) + 1;
+        targets.push({ id: it.id, item: it, cell });
+      }
+    });
+    if (targets.length) {
+      void (async () => {
+        const updates = new Map<string, Partial<VectorItem>>();
+        for (const t of targets) {
+          if (t.item.text) {
+            const nextContent = incrementArrayValue(t.item.text.content, t.cell, inc.step, vars);
+            if (nextContent !== t.item.text.content) {
+              const now = await rendered(t.item, { ...t.item.text, content: nextContent }).catch(() => null);
+              if (now) updates.set(t.id, now);
+            }
+          } else if (t.item.barcode) {
+            const nextData = incrementArrayValue(t.item.barcode.data, t.cell, inc.step, vars);
+            if (nextData !== t.item.barcode.data) {
+              const b = itemBox(t.item);
+              const nextSpec = { ...t.item.barcode, data: nextData, x: b.minX, y: b.minY };
+              const paths = await barcodePaths(nextSpec, b.minX, b.minY).catch(() => null);
+              if (paths) updates.set(t.id, { paths, barcode: nextSpec, name: `${t.item.name.split(" “")[0]} “${nextData.slice(0, 20)}”` });
+            }
+          }
+        }
+        if (updates.size) {
+          updateItems([...updates.keys()], (o) => {
+            const patch = updates.get(o.id);
+            return patch ? { ...(o as VectorItem), ...patch } : o;
+          });
+        }
+      })();
+    }
+  }
 }
 
 export function gridArray(cols: number, rows: number, gapX: number, gapY: number) {

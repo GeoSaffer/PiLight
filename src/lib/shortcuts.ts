@@ -192,6 +192,7 @@ export const EXTRA_COMMANDS: Record<string, string> = {
   "tools.removeOverlaps": t("Remove Overlapping Lines"),
   "tools.invertSelection": t("Invert Selection"),
   "tools.selectBySize": t("Select by Size…"),
+  "tools.optimize": t("Cut Optimization…"),
   "arrange.rotateCCW": t("Rotate 90° counter-clockwise"), "arrange.rotate45CW": t("Rotate 45° clockwise"),
   "arrange.rotate45CCW": t("Rotate 45° counter-clockwise"),
   "view.fillColor": t("Show/Hide Fill Color"),

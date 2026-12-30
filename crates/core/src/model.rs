@@ -554,10 +554,45 @@ impl Item {
     }
 }
 
+/// What a Cut / Line layer burns first (Cut Optimization, Tools ▸ Cut Optimization…).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CutOrder {
+    /// all of a layer's outlines, the nearest one next
+    #[default]
+    Layer,
+    /// one group (or loose object) at a time, the nearest next
+    Group,
+    /// from the side farthest from the smoke extractor towards it (the laser's Exhaust side)
+    Extractor,
+}
+
+/// How the lines of a job follow each other; saved with the design.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Optimize {
+    pub order: CutOrder,
+    /// cut a shape inside another one before the one round it
+    pub inner_first: bool,
+    /// the next outline is the nearest one (off: in the order they were drawn)
+    pub reduce_travel: bool,
+    /// override for machine.exhaust when ordering towards the extractor ("", "rear", "front", "left", "right")
+    pub extractor_side: String,
+}
+
+impl Default for Optimize {
+    fn default() -> Self {
+        Optimize { order: CutOrder::Layer, inner_first: true, reduce_travel: true, extractor_side: String::new() }
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Doc {
     pub layers: Vec<Layer>,
     pub items: Vec<Item>,
+    /// the order the lines are burned in (Tools ▸ Cut Optimization…)
+    #[serde(default)]
+    pub optimize: Optimize,
     /// Sub-layer outlines of pictures (src/lib/subLayers.ts): outline item id → its picture; the planner traces
     /// what the picture burns into that item (`picture_outline`). Only in a job's design, never saved.
     #[serde(default, rename = "pictureOutlines", skip_serializing_if = "std::collections::HashMap::is_empty")]

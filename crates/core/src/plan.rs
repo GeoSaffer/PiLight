@@ -74,6 +74,8 @@ pub(crate) struct Builder {
     pageable: usize,
     /// which way fill and picture rows should follow each other on the design (`Machine::exhaust`)
     towards: Option<Pt>,
+    /// the design's cut order (Tools ▸ Cut Optimization…)
+    optimize: crate::model::Optimize,
 }
 
 impl Builder {
@@ -239,7 +241,13 @@ fn unplaced(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) -> R
     let start = Pt::new(sx, sy);
     let mut b = Builder::at(start, false, crate::plugin::plugin_for(machine).rapid_feed(machine));
     // on a rotary the object turns: what's finished doesn't stay where the smoke goes
-    b.towards = match machine.exhaust.as_str() {
+    b.optimize = doc.optimize.clone();
+    let exhaust = if !doc.optimize.extractor_side.is_empty() {
+        doc.optimize.extractor_side.as_str()
+    } else {
+        machine.exhaust.as_str()
+    };
+    b.towards = match exhaust {
         _ if machine.rotary.enabled => None,
         "rear" => Some(Pt::new(0.0, -1.0)),
         "front" => Some(Pt::new(0.0, 1.0)),
@@ -307,13 +315,24 @@ fn plan_layers(
         if items.is_empty() {
             continue;
         }
-        let paths: Vec<Path> = items
-            .iter()
-            .filter_map(|i| if let Item::Vector(v) = i { Some(v.paths.iter().cloned()) } else { None })
-            .flatten()
-            .map(|p| p.resolved(CURVE_TOL))
-            .filter(|p| p.pts.len() >= 2 && area.reaches(&path_bbox(p)))
-            .collect();
+        // each outline, and which group (or loose object) it belongs to: Cut Optimization can burn one at a time
+        let mut paths: Vec<Path> = Vec::new();
+        let mut units: Vec<usize> = Vec::new();
+        let mut unit_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        for i in &items {
+            if let Item::Vector(v) = i {
+                let key = v.group_id.clone().unwrap_or_else(|| v.id.clone());
+                let next = unit_of.len();
+                let u = *unit_of.entry(key).or_insert(next);
+                for p in &v.paths {
+                    let p = p.resolved(CURVE_TOL);
+                    if p.pts.len() >= 2 && area.reaches(&path_bbox(&p)) {
+                        paths.push(p);
+                        units.push(u);
+                    }
+                }
+            }
+        }
         if crate::plasma::is_plasma(machine) {
             // the settings it's cut with, written down for everything after this
             let layer = &Layer { plasma: Some(crate::plasma::cut_for(layer, machine)), ..layer.clone() };
@@ -343,8 +362,12 @@ fn plan_layers(
         };
         // what sticks out past the edge of the work area is left out too (the user, 2026-12-18)
         let (filled, mut cut) = area.clip_fill(&paths);
-        // "Fill groups together": bucket paths by top-level groupId (ungrouped items stay as their own bucket)
-        let fill_group_buckets: Vec<Vec<Path>> = if layer.mode == LayerMode::Fill && layer.fill_groups_together && !layer.fill_individually {
+        // "Fill groups together": bucket paths by top-level groupId (ungrouped items stay as their own bucket).
+        // Also active when Cut Optimization order is set to Group and fill_individually is off.
+        let fill_by_group = layer.mode == LayerMode::Fill
+            && !layer.fill_individually
+            && (layer.fill_groups_together || doc.optimize.order == crate::model::CutOrder::Group);
+        let fill_group_buckets: Vec<Vec<Path>> = if fill_by_group {
             let mut order: Vec<String> = Vec::new();
             let mut by_key: std::collections::HashMap<String, Vec<Path>> = std::collections::HashMap::new();
             for i in &items {
@@ -404,7 +427,7 @@ fn plan_layers(
         for pass in 0..passes {
             match layer.mode {
                 LayerMode::Tool => {} // never burned (filtered out above)
-                LayerMode::Line => cut |= plan_lines(b, &paths, layer, &area),
+                LayerMode::Line => cut |= plan_lines(b, &paths, &units, layer, &area),
                 LayerMode::Fill | LayerMode::Image => {
                     let active_layer;
                     let fill_layer = if layer.angle_step != 0.0 && pass > 0 {
@@ -413,7 +436,7 @@ fn plan_layers(
                     } else {
                         layer
                     };
-                    if layer.mode == LayerMode::Fill && layer.fill_groups_together && !layer.fill_individually {
+                    if fill_by_group {
                         plan_fill_buckets(b, &fill_group_buckets, fill_layer);
                     } else {
                         plan_fill(b, &filled, fill_layer);
@@ -439,7 +462,7 @@ fn plan_layers(
                             kerf_offset: 0.0,
                             ..layer.clone()
                         };
-                        cut |= plan_lines(b, &paths, &line, &area);
+                        cut |= plan_lines(b, &paths, &units, &line, &area);
                         let moves = b.take_section();
                         if !moves.is_empty() {
                             sections.push(Section { layer: line, moves, depth, repeat });
@@ -789,7 +812,11 @@ fn place(job: &mut Job, machine: &Machine, whole: Option<BBox>) -> [f64; 2] {
 // ---------------------------------------------------------------- line mode
 
 /// Returns whether anything was left out for being outside the work area.
-fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -> bool {
+/// Bands of this width (mm) are burned one after the other when cutting towards the smoke extractor.
+const EXTRACTOR_BAND: f64 = 25.0;
+
+fn plan_lines(b: &mut Builder, paths: &[Path], units: &[usize], layer: &Layer, area: &WorkArea) -> bool {
+    let opt = b.optimize.clone();
     let mut cut = false;
     // a fixed cut direction: turn closed loops round to match (as seen on screen, from above)
     let oriented: Vec<Path> = paths
@@ -845,37 +872,76 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
         i != j && paths[i].closed && boxes[i].contains(&boxes[j]) && boxes[i].area() > boxes[j].area()
     };
     // blocks[i] = how many un-cut paths sit inside path i (cut inner shapes first)
-    let mut blocks: Vec<usize> = (0..n).map(|i| (0..n).filter(|&j| contains(i, j)).count()).collect();
+    let mut blocks: Vec<usize> = if opt.inner_first { (0..n).map(|i| (0..n).filter(|&j| contains(i, j)).count()).collect() } else { vec![0; n] };
     let mut done = vec![false; n];
-
-    for _ in 0..n {
+    // Cut Optimization: which outline is next. By default the nearest; `rank` puts some ahead of others first.
+    // When ordering towards the extractor without a configured machine exhaust, default to the rear wall (y = 0, typical CO2).
+    let towards = if opt.order == crate::model::CutOrder::Extractor {
+        Some(b.towards.unwrap_or(Pt::new(0.0, -1.0)))
+    } else {
+        None
+    };
+    let unit_of = |i: usize| units.get(i).copied().unwrap_or(i);
+    let rank = |i: usize| -> (i64, usize) {
+        let band = match towards {
+            // `towards` points toward the extractor (e.g. rear = (0, -1)), so smaller dot = farther from extractor -> cut first
+            Some(t) => {
+                let c = Pt::new((boxes[i].min_x + boxes[i].max_x) / 2.0, (boxes[i].min_y + boxes[i].max_y) / 2.0);
+                ((c.x * t.x + c.y * t.y) / EXTRACTOR_BAND).floor() as i64
+            }
+            None => 0,
+        };
+        (band, if opt.reduce_travel { 0 } else { i })
+    };
+    let pick = |pos: Pt, done: &[bool], blocks: &[usize], only: Option<usize>| -> Option<(usize, usize, bool, f64)> {
         let mut best: Option<(usize, usize, bool, f64)> = None; // (path, start idx, reversed, dist)
+        let mut best_rank = (i64::MAX, usize::MAX);
         for i in 0..n {
-            if done[i] || blocks[i] > 0 {
+            if done[i] || blocks[i] > 0 || only.map_or(false, |u| unit_of(i) != u) {
+                continue;
+            }
+            let r = rank(i);
+            if r > best_rank {
                 continue;
             }
             let p = &paths[i];
-            if p.closed {
+            let cand: Option<(usize, usize, bool, f64)> = if !opt.reduce_travel {
+                let k0 = starts[i].first().copied().unwrap_or(0);
+                Some((i, k0, false, p.pts[k0].dist(pos)))
+            } else if p.closed {
+                let mut best_k: Option<(usize, usize, bool, f64)> = None;
                 for &k in &starts[i] {
-                    let q = p.pts[k];
-                    let d = q.dist(b.pos);
-                    if best.map_or(true, |bb| d < bb.3) {
-                        best = Some((i, k, false, d));
+                    let d = p.pts[k].dist(pos);
+                    if best_k.map_or(true, |c| d < c.3) {
+                        best_k = Some((i, k, false, d));
                     }
                 }
+                best_k
             } else {
-                let d0 = p.pts[0].dist(b.pos);
-                let d1 = p.pts[p.pts.len() - 1].dist(b.pos);
+                let d0 = p.pts[0].dist(pos);
+                let d1 = p.pts[p.pts.len() - 1].dist(pos);
                 let (rev, d) = if d1 < d0 { (true, d1) } else { (false, d0) };
-                if best.map_or(true, |bb| d < bb.3) {
-                    best = Some((i, 0, rev, d));
-                }
+                Some((i, 0, rev, d))
+            };
+            let Some(c) = cand else { continue };
+            if r < best_rank || best.map_or(true, |bb| c.3 < bb.3) {
+                best_rank = r;
+                best = Some(c);
             }
         }
-        let Some((i, k, rev, _)) = best.or_else(|| (0..n).find(|&i| !done[i]).map(|i| (i, 0, false, 0.0)))
+        best
+    };
+    let mut current_unit: Option<usize> = None;
+
+    for _ in 0..n {
+        let found = pick(b.pos, &done, &blocks, current_unit).or_else(|| pick(b.pos, &done, &blocks, None));
+        let Some((i, k, rev, _)) = found.or_else(|| (0..n).find(|&i| !done[i]).map(|i| (i, 0, false, 0.0)))
         else {
             break;
         };
+        if opt.order == crate::model::CutOrder::Group {
+            current_unit = Some(unit_of(i));
+        }
         done[i] = true;
         for j in 0..n {
             if !done[j] && contains(j, i) {
@@ -1990,5 +2056,79 @@ mod paging_tests {
         let (job, _, _) = plan_holding(&doc, &m, &ImageStore::default(), usize::MAX).unwrap();
         let burn_count = job.sections[0].moves.list().iter().filter(|mv| !mv.rapid && mv.power > 0.0).count();
         assert_eq!(burn_count, 4, "3 tabs along an open line split it into 4 burn segments");
+    }
+
+    #[test]
+    fn optimize_cut_order_modes() {
+        use crate::model::{CutOrder, Optimize, VectorItem};
+        let sq = |x: f64, y: f64, s: f64| Path::new(vec![Pt::new(x, y), Pt::new(x + s, y), Pt::new(x + s, y + s), Pt::new(x, y + s)], true);
+        let first_burn_xy = |doc: &Doc, m: &Machine| -> (f64, f64) {
+            let job = plan_holding(doc, m, &ImageStore::default(), usize::MAX).unwrap().0;
+            let list = job.sections[0].moves.list();
+            let mut prev = (job.start.x, job.start.y);
+            for mv in list.iter() {
+                if !mv.rapid && mv.power > 0.0 {
+                    return prev;
+                }
+                prev = (mv.x, mv.y);
+            }
+            panic!("no burn moves");
+        };
+        let burn_starts = |doc: &Doc, m: &Machine| -> Vec<(f64, f64)> {
+            let job = plan_holding(doc, m, &ImageStore::default(), usize::MAX).unwrap().0;
+            let mut out = Vec::new();
+            let mut prev_rapid = true;
+            let mut prev = (job.start.x, job.start.y);
+            for mv in job.sections[0].moves.list().iter() {
+                if !mv.rapid && mv.power > 0.0 && prev_rapid {
+                    out.push(prev);
+                }
+                prev_rapid = mv.rapid;
+                prev = (mv.x, mv.y);
+            }
+            out
+        };
+
+        // 1. inner_first toggle: outer (0..100) vs inner (40..60), head starts at (0,0) (closest to outer)
+        let nested_items = vec![
+            Item::Vector(VectorItem { id: "outer".into(), layer_id: "l".into(), name: "outer".into(), paths: vec![sq(5.0, 5.0, 90.0)], group_id: None }),
+            Item::Vector(VectorItem { id: "inner".into(), layer_id: "l".into(), name: "inner".into(), paths: vec![sq(40.0, 40.0, 20.0)], group_id: None }),
+        ];
+        let mut m = Machine::default();
+        m.origin = crate::machine::Origin::RearLeft; // head starts at (0, 0)
+        let d_in = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: nested_items.clone(), optimize: Optimize { inner_first: true, ..Default::default() }, ..Default::default() };
+        let d_out = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: nested_items, optimize: Optimize { inner_first: false, ..Default::default() }, ..Default::default() };
+        assert!(first_burn_xy(&d_in, &m).0 >= 39.0, "inner_first=true cuts inner hole first");
+        assert!(first_burn_xy(&d_out, &m).0 <= 10.0, "inner_first=false allows cutting closer outer box first");
+
+        // 2. order = Group: group A has boxes at x=10 and x=90; loose item B sits between at x=30.
+        // In Layer mode, after x=10 the laser visits x=30 next; in Group mode it finishes group A (x=90) before x=30.
+        let grp_items = vec![
+            Item::Vector(VectorItem { id: "a1".into(), layer_id: "l".into(), name: "a1".into(), paths: vec![sq(10.0, 10.0, 5.0)], group_id: Some("A".into()) }),
+            Item::Vector(VectorItem { id: "b1".into(), layer_id: "l".into(), name: "b1".into(), paths: vec![sq(30.0, 10.0, 5.0)], group_id: Some("B".into()) }),
+            Item::Vector(VectorItem { id: "a2".into(), layer_id: "l".into(), name: "a2".into(), paths: vec![sq(90.0, 10.0, 5.0)], group_id: Some("A".into()) }),
+        ];
+        let d_layer = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: grp_items.clone(), optimize: Optimize { order: CutOrder::Layer, ..Default::default() }, ..Default::default() };
+        let d_group = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: grp_items, optimize: Optimize { order: CutOrder::Group, ..Default::default() }, ..Default::default() };
+        let s_layer = burn_starts(&d_layer, &m);
+        let s_group = burn_starts(&d_group, &m);
+        assert!(s_layer[1].0 < 50.0, "Layer mode cuts nearest (x=30) second");
+        assert!(s_group[1].0 > 80.0, "Group mode finishes group A (x=90) before moving to group B");
+
+        // 3. order = Extractor (rear -> y=0): shape at y=200 (front) cut before shape at y=10 (rear) even though head starts at (0,0)
+        let ext_items = vec![
+            Item::Vector(VectorItem { id: "rear".into(), layer_id: "l".into(), name: "rear".into(), paths: vec![sq(10.0, 10.0, 10.0)], group_id: None }),
+            Item::Vector(VectorItem { id: "front".into(), layer_id: "l".into(), name: "front".into(), paths: vec![sq(10.0, 200.0, 10.0)], group_id: None }),
+        ];
+        let d_ext = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: ext_items, optimize: Optimize { order: CutOrder::Extractor, extractor_side: "rear".into(), ..Default::default() }, ..Default::default() };
+        assert!(first_burn_xy(&d_ext, &m).1 > 150.0, "Extractor=rear cuts front-most shape first, progressing toward rear extractor");
+
+        // 4. reduce_travel = false preserves original document order even when 2nd item is closer to origin
+        let ord_items = vec![
+            Item::Vector(VectorItem { id: "far".into(), layer_id: "l".into(), name: "far".into(), paths: vec![sq(200.0, 10.0, 10.0)], group_id: None }),
+            Item::Vector(VectorItem { id: "near".into(), layer_id: "l".into(), name: "near".into(), paths: vec![sq(10.0, 10.0, 10.0)], group_id: None }),
+        ];
+        let d_ord = Doc { layers: vec![Layer { id: "l".into(), ..Default::default() }], items: ord_items, optimize: Optimize { reduce_travel: false, ..Default::default() }, ..Default::default() };
+        assert!(first_burn_xy(&d_ord, &m).0 > 150.0, "reduce_travel=false cuts items in document order");
     }
 }

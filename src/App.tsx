@@ -50,6 +50,7 @@ import { DeviceOnlineWindow, LaserDeviceEditorWindow, LaserDevicesWindow } from 
 import { MaterialTestDialog } from "./ui/MaterialTestDialog";
 import { OffsetDialog } from "./ui/OffsetDialog";
 import { SelectBySizeDialog } from "./ui/SelectBySizeDialog";
+import { CutOptimizeDialog } from "./ui/CutOptimizeDialog";
 import { ArtLibrary } from "./ui/ArtLibrary";
 import { ImageAdjustDialog } from "./ui/ImageAdjustDialog";
 import { ImportSettingsDialog } from "./ui/ImportSettings";
@@ -532,6 +533,7 @@ export default function App() {
       <MaterialTestDialog />
       <OffsetDialog />
       <SelectBySizeDialog />
+      <CutOptimizeDialog />
       <ArtLibrary />
       <ImageAdjustDialog />
       <EditItemDialog />
