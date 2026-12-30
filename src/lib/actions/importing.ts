@@ -14,6 +14,7 @@ import type { ImageItem, Item, Pt, VectorItem } from "../types";
 import { importLightBurn } from "./lightburn";
 import { openLaserBackup } from "./backup";
 import { openSettingsFile } from "./config";
+import { getLastDir, rememberDir } from "../lastDir";
 
 // ---------------------------------------------------------------- images
 
@@ -75,6 +76,7 @@ export const pictureType = (name: string): string | undefined => {
 // ---------------------------------------------------------------- import
 
 export async function importFile(path: string) {
+  rememberDir(path);
   const name = path.split(/[\\/]/).pop() || path;
   const ext = name.split(".").pop()?.toLowerCase();
   try {
@@ -296,6 +298,7 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
 export async function importDialog() {
   const r = await open({
     multiple: true,
+    defaultPath: getLastDir(getState().projectPath),
     filters: [
       { name: "Images", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"] },
       { name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] },

@@ -13,7 +13,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { scaleAbout, translate, unionBox } from "../lib/geom";
 import { croppedBy } from "../lib/mask";
 import {
-  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
+  booleanSelection, canCutShapes, clearBooleanPreview, cutShapesSelection, offsetSelection, previewBoolean, breakApart, breakIntoSegments, cleanUp, combineSelection, handleMenu, keepCrop, maskImage, maskPair, moveLaserToSelection,
   moveSelectionTo, moveSelectionToLaser, putTextOnPath, removeOverlaps, rotateSelection, smoothSelection, textAndGuide,
 } from "../lib/actions";
 import { takesGcode } from "../lib/macros";
@@ -33,7 +33,7 @@ import { PluginIcon } from "./PluginsDialog";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { fromRear, upX, upY } from "../lib/coords";
 import { fmtLen } from "../lib/units";
-import { OffsetForm } from "./OffsetDialog";
+import { loadLastOffset, OffsetForm } from "./OffsetDialog";
 import { nothingToCalibrate } from "./CalibrateDialog";
 import { isRtl, t } from "../lib/i18n";
 
@@ -297,7 +297,7 @@ export function PagesBar() {
 // ---------------------------------------------------------------- shape tools
 
 /** A toolbar button that opens a small panel of options underneath it. */
-function PopButton({ title, icon, disabled, children }: { title: string; icon: ReactNode; disabled?: boolean; children: (close: () => void) => ReactNode }) {
+function PopButton({ title, icon, disabled, onQuickClick, children }: { title: string; icon: ReactNode; disabled?: boolean; onQuickClick?: (e: React.MouseEvent) => boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -319,7 +319,7 @@ function PopButton({ title, icon, disabled, children }: { title: string; icon: R
   }, [open]);
   return (
     <div className="tb-popwrap" ref={ref}>
-      <button className={`tb-btn ${open ? "on" : ""}`} title={title} disabled={disabled} onClick={() => setOpen(!open)}>
+      <button className={`tb-btn ${open ? "on" : ""}`} title={title} disabled={disabled} onClick={(e) => { if (onQuickClick?.(e)) return; setOpen(!open); }}>
         {icon}
         <span className="tb-more">▾</span>
       </button>
@@ -389,7 +389,17 @@ function ShapeBar() {
         )}
       </PopButton>
       <span className="tb-sep" />
-      <PopButton title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in"))} disabled={vecs < 1} icon={<MenuIcon id="tools.offset" />}>
+      <PopButton
+        title={tip("tools.offset", t("Offset"), t(": draw a copy of the outline further out or in (Ctrl+click: repeat last offset)"))}
+        disabled={vecs < 1}
+        icon={<MenuIcon id="tools.offset" />}
+        onQuickClick={(e) => {
+          if (!e.ctrlKey && !e.metaKey) return false;
+          e.preventDefault();
+          void offsetSelection(loadLastOffset());
+          return true;
+        }}
+      >
         {(close) => <OffsetForm done={close} />}
       </PopButton>
       <PopButton title={t("Smooth to curves: turn jagged outlines (traced images, offsets, polylines) into smooth curves; sharp corners stay sharp")} disabled={vecs < 1} icon={<MenuIcon id="tools.smooth" />}>
@@ -489,12 +499,12 @@ function PropsBar() {
         <MenuIcon id={lock ? "size.lock" : "size.unlock"} />
       </button>
       <div className="tb-col">
-        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} selectOnFocus onChange={setW} />
-        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} selectOnFocus onChange={setH} />
+        <Num label={t("Width")} unit="mm" pick="size" value={w} min={0.01} step={1} selectOnLabel onChange={setW} />
+        <Num label={t("Height")} unit="mm" pick="size" value={h} min={0.01} step={1} selectOnLabel onChange={setH} />
       </div>
       <div className="tb-col tb-pct">
-        <Num label="" unit="%" value={pctW} min={0.1} max={100000} step={1} selectOnFocus disabled={!hasW} onChange={setPctW} hint={t("Scale width by percentage")} />
-        <Num label="" unit="%" value={pctH} min={0.1} max={100000} step={1} selectOnFocus disabled={!hasH} onChange={setPctH} hint={t("Scale height by percentage")} />
+        <Num label="" unitAfter="%" value={pctW} min={0.1} max={100000} step={1} selectOnLabel disabled={!hasW} onChange={setPctW} hint={t("Scale width by percentage")} />
+        <Num label="" unitAfter="%" value={pctH} min={0.1} max={100000} step={1} selectOnLabel disabled={!hasH} onChange={setPctH} hint={t("Scale height by percentage")} />
       </div>
       <div className="tb-anchor" title={t("Anchor: the point X / Y refer to, and that stays put when you resize. Each object keeps its own; none is lit when the selected ones differ")}>
         {[0, 0.5, 1].map((yy) =>

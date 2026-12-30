@@ -147,6 +147,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
       { text: t("Paste"), accelerator: "CmdOrCtrl+V", action: () => paste(pasteAt), ...ic("edit.paste") },
       { text: t("Paste in Place"), action: run("edit.pasteInPlace"), ...key("edit.pasteInPlace"), ...ic("edit.paste") },
       { text: t("Select All"), action: run("edit.selectAll"), ...key("edit.selectAll"), ...ic("edit.selectAll") },
+      { text: t("Invert Selection"), action: run("tools.invertSelection"), ...key("tools.invertSelection"), ...ic("edit.selectAll"), enabled: st.doc.items.length > 0 },
       SEP,
       { text: t("Import Image…"), action: run("file.import"), ...key("file.import"), ...ic("file.import") },
       { text: t("Insert from Art Library…"), action: run("tools.artLibrary"), ...key("tools.artLibrary"), ...ic("tools.artLibrary") },
@@ -168,6 +169,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
       { text: t("Paste"), accelerator: "CmdOrCtrl+V", action: () => paste(pasteAt), ...ic("edit.paste") },
       { text: t("Paste in Place"), action: run("edit.pasteInPlace"), ...key("edit.pasteInPlace"), ...ic("edit.paste") },
       { text: t("Duplicate"), action: run("edit.duplicate"), ...key("edit.duplicate"), ...ic("edit.duplicate") },
+      { text: t("Invert Selection"), action: run("tools.invertSelection"), ...key("tools.invertSelection"), ...ic("edit.selectAll") },
       { text: t("Delete"), action: run("edit.delete"), ...key("edit.delete"), ...ic("edit.delete") },
       SEP,
     );

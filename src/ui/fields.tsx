@@ -36,6 +36,10 @@ interface NumProps {
   onTyping?: (v: number) => void;
   /** select the entire numeric value when clicking/focusing the field */
   selectOnFocus?: boolean;
+  /** select the entire numeric value when clicking the field label or external unit */
+  selectOnLabel?: boolean;
+  /** unit rendered outside the input box, to the right of the spinner arrows */
+  unitAfter?: string;
 }
 
 /** Numeric input that commits on Enter / blur (one undo step per edit). */
@@ -192,9 +196,21 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
     win.addEventListener("blur", h.stop);
     hold.current = h;
   };
+  const selectAllFromLabel = (e: React.MouseEvent) => {
+    if (!props.selectOnLabel || props.disabled) return;
+    e.preventDefault();
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  };
   return (
     <label className={`field${props.disabled ? " disabled" : ""}`} title={props.hint}>
-      <span className="field-label">{props.label}</span>
+      <span
+        className={`field-label${props.selectOnLabel && props.label ? " pick-all" : ""}`}
+        onMouseDown={selectAllFromLabel}
+        onClick={(e) => { if (props.selectOnLabel && !props.disabled) e.preventDefault(); }}
+      >
+        {props.label}
+      </span>
       <span className="field-input">
         <input
           ref={inputRef}
@@ -248,6 +264,15 @@ function NumField(props: NumProps & { precision?: number; unitPick?: ReactNode }
           </span>
         )}
       </span>
+      {props.unitAfter && (
+        <span
+          className={`field-unit-after${props.selectOnLabel ? " pick-all" : ""}`}
+          onMouseDown={selectAllFromLabel}
+          onClick={(e) => { if (props.selectOnLabel && !props.disabled) e.preventDefault(); }}
+        >
+          {props.unitAfter}
+        </span>
+      )}
     </label>
   );
 }

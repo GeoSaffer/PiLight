@@ -186,6 +186,7 @@ export interface AppState {
   setupOpen: boolean;
   /** Tools ▸ Offset Shapes… dialog */
   offsetOpen: boolean;
+  sizeSelectOpen: boolean;
   /** Tools ▸ Tangent Circles: the circles on offer, drawn in red until one is clicked (null = not picking) */
   tangentPick: import("./tangent").Circle[] | null;
   /** which page of the Arrays & nesting panel a menu asked to open (null = none) */
@@ -431,6 +432,7 @@ let state: AppState = {
   materialTestOpen: false,
   setupOpen: false,
   offsetOpen: false,
+  sizeSelectOpen: false,
   tangentPick: null,
   arrayAsk: null,
   machineDraft: null,

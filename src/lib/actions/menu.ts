@@ -119,6 +119,15 @@ export function handleMenu(id: string) {
         : toast(t("Select the shapes to offset first.")),
     "tools.plugins": () => setState({ pluginsOpen: true }),
     "tools.shortcuts": () => setState({ shortcutsOpen: true }),
+    "tools.invertSelection": () => {
+      const s = getState();
+      const cur = new Set(s.selection);
+      const next = s.doc.items
+        .filter((i) => pickable(i, s.doc) && (!s.inGroup || isIn(i, s.inGroup)) && !cur.has(i.id))
+        .map((i) => i.id);
+      selectItems(next);
+    },
+    "tools.selectBySize": () => setState({ sizeSelectOpen: true }),
     "tools.tangent": startTangentCircles,
     "tools.array": () => (getState().selection.length ? setState({ view: "design", arrayAsk: "array" }) : toast(t("Select the objects to copy first."))),
     "arrange.group": groupSelection,

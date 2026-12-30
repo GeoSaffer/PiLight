@@ -2322,6 +2322,46 @@ function check(ok: unknown, what: string) {
     check(cmds.some((c) => c.id === "tools.cutShapes") && cmds.some((c) => c.id === "tools.removeOverlaps") && cmds.some((c) => c.id === "arrange.breakSegments"), "Cut Shapes, Remove Overlaps & Break into Segments listed in Customize Shortcuts");
   }
 
+  // ---- Selection, duplicate in place & last-directory persistence
+  {
+    const { selectBySize } = await import("../src/lib/selectBySize");
+    const D = await import("../src/lib/lastDir");
+    const P = await import("../src/lib/prefs");
+    const A = await import("../src/lib/actions/arrange");
+    const G = await import("../src/lib/geom");
+    const M = await import("../src/lib/actions/menu");
+
+    const rect = (id: string, x: number, y: number, w: number, h: number) => ({
+      kind: "vector", id, name: id, layerId: "L1",
+      paths: [{ closed: true, pts: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] }],
+    }) as any;
+    const small = rect("sm", 0, 0, 10, 10), big = rect("bg", 30, 0, 60, 40);
+    check(selectBySize([[small], [big]], { op: "ge", by: "both", w: 50, h: 30 }).ids.join() === "bg", "selectBySize filters >= both dimensions");
+    check(selectBySize([[small], [big]], { op: "le", by: "either", w: 20, h: 20 }).ids.join() === "sm", "selectBySize filters <= either dimension");
+
+    reset([small, big], ["sm"]);
+    M.handleMenu("tools.invertSelection");
+    check(getState().selection.join() === "bg", "tools.invertSelection swaps selected and unselected items");
+
+    D.resetLastDir();
+    D.rememberDir("/home/user/jobs/logo.svg");
+    check(D.getLastDir() === "/home/user/jobs" && D.defaultSavePath("out.pilight") === "/home/user/jobs/out.pilight", "lastDir remembers last directory for open/save dialogs");
+    D.resetLastDir();
+
+    const prev = P.getPrefs();
+    P.setPrefs({ ...prev, duplicateInPlace: true });
+    reset([small], ["sm"]);
+    A.duplicateSelection();
+    const c0 = getState().doc.items.find((i) => i.id !== "sm")!;
+    check(G.itemBox(c0).minX === 0 && G.itemBox(c0).minY === 0, "duplicateSelection duplicates in place when duplicateInPlace is enabled");
+    P.setPrefs({ ...prev, duplicateInPlace: false });
+    reset([small], ["sm"]);
+    A.duplicateSelection();
+    const c5 = getState().doc.items.find((i) => i.id !== "sm")!;
+    check(G.itemBox(c5).minX === 5 && G.itemBox(c5).minY === 5, "duplicateSelection offsets by 5 mm when duplicateInPlace is disabled");
+    P.setPrefs(prev);
+  }
+
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
   process.exit(failed ? 1 : 0);
 })();

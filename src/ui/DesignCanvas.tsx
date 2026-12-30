@@ -276,7 +276,7 @@ export function DesignCanvas() {
     return Math.max(0.01, Math.min((g.w - PAD * 2) / g.allW, (g.h - PAD * 2) / g.allH));
   };
   // out until the work area is a tenth of the size that fits the panel (the user, 2026-12-25; half before)
-  const clampScale = (s: number) => Math.max(Math.min(fitScale() * 0.1, allScale()), Math.min(200, s));
+  const clampScale = (s: number) => Math.max(Math.min(0.005, fitScale() * 0.05, allScale() * 0.5), Math.min(2000, s));
   // Only the zoom is limited. Panning is free, as shapes are often kept or imported well outside the work area (issue
   // 34; the user, 2026-12-19); Fit brings the work area back.
   const clampView = (v: { scale: number; ox: number; oy: number }) => ({ ...v, scale: clampScale(v.scale) });
@@ -873,8 +873,19 @@ export function DesignCanvas() {
       }
       const rh = rotHandle(a, z);
       if (!packed) {
-      ctx.beginPath(); ctx.moveTo(rh.x, a.y - 4); ctx.lineTo(rh.x, rh.y + 5); ctx.stroke();
-      ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rh.x, a.y - 4); ctx.lineTo(rh.x, rh.y + 5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(rh.x, rh.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Center move handle (+) when the selection box is large enough not to crowd the corners
+        if (Math.abs(z.x - a.x) >= 24 && Math.abs(z.y - a.y) >= 24) {
+          const cx = (a.x + z.x) / 2, cy = (a.y + z.y) / 2;
+          ctx.save();
+          ctx.fillStyle = col("--panel");
+          ctx.strokeStyle = col("--accent");
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx - 3.5, cy); ctx.lineTo(cx + 3.5, cy); ctx.moveTo(cx, cy - 3.5); ctx.lineTo(cx, cy + 3.5); ctx.stroke();
+          ctx.restore();
+        }
       }
     }
     // a dot inside each corner, to drag for that corner's radius
@@ -1387,7 +1398,13 @@ export function DesignCanvas() {
     const a = toPx({ x: b.minX, y: b.minY }), z = toPx({ x: b.maxX, y: b.maxY });
     const rh = rotHandle(a, z);
     if (Math.hypot(rh.x - px.x, rh.y - px.y) <= 8) return 8;
-    return handles(a, z).findIndex((h) => Math.abs(h.x - px.x) <= HANDLE && Math.abs(h.y - px.y) <= HANDLE);
+    const hi = handles(a, z).findIndex((h) => Math.abs(h.x - px.x) <= HANDLE && Math.abs(h.y - px.y) <= HANDLE);
+    if (hi >= 0) return hi;
+    if (Math.abs(z.x - a.x) >= 24 && Math.abs(z.y - a.y) >= 24) {
+      const cx = (a.x + z.x) / 2, cy = (a.y + z.y) / 2;
+      if (Math.hypot(cx - px.x, cy - px.y) <= 8) return 9;
+    }
+    return -1;
   };
 
   // ---- snapping
@@ -1750,6 +1767,12 @@ export function DesignCanvas() {
       drag.current = { kind: "rotate", center, a0: Math.atan2(p.y - center.y, p.x - center.x), before: doc, ids: sel, deg: 0 };
       return;
     }
+    if (h === 9) {
+      const its = doc.items.filter((i) => picked.has(i.id));
+      const b = unionBox(its)!;
+      drag.current = { kind: "move", start: p, before: doc, ids: sel, box: b, dx: 0, dy: 0, moved: false };
+      return;
+    }
     if (h >= 0) {
       const its = doc.items.filter((i) => picked.has(i.id));
       const b = unionBox(its)!;
@@ -1764,14 +1787,16 @@ export function DesignCanvas() {
       force((n) => n + 1);
       return;
     }
-    const line = e.shiftKey ? null : guideAt(p); // (Shift adds to the selection: a box can start anywhere)
+    const addSel = e.shiftKey || e.ctrlKey || e.metaKey;
+    const toggleSel = e.ctrlKey || e.metaKey;
+    const line = addSel ? null : guideAt(p); // (Shift/Ctrl modifies selection: a box can start anywhere)
     if (line) {
       drag.current = { kind: "guide", ...line, at: line.i == null ? null : guidesOf(doc)[line.i].at, sx: e.clientX, sy: e.clientY, moved: false };
       return;
     }
     const hit = pickAt(p);
     // inside the selected shape a picture is cropped to: dragging moves the shape, a plain click picks the picture
-    if (hit && isCropped(hit) && !e.shiftKey && !packed && !sel.includes(hit.id) && hit.maskBy.some((id) => sel.includes(id))) {
+    if (hit && isCropped(hit) && !addSel && !packed && !sel.includes(hit.id) && hit.maskBy.some((id) => sel.includes(id))) {
       drag.current = { kind: "move", start: p, before: doc, ids: sel, box: unionBox(doc.items.filter((i) => picked.has(i.id))), dx: 0, dy: 0, moved: false, pick: withGroups([hit.id], doc.items, levelOf(doc.items, [hit.id], pathTo(doc.items, inGroup))) };
       return;
     }
@@ -1779,25 +1804,32 @@ export function DesignCanvas() {
       let ids = sel;
       // a click outside the group being edited leaves it (for the group round it, if that's where the click was)
       const path = pathTo(doc.items, inGroup);
-      const level = levelOf(doc.items, e.shiftKey ? [...sel, hit.id] : [hit.id], path);
+      const level = levelOf(doc.items, addSel ? [...sel, hit.id] : [hit.id], path);
       const unit = withGroups([hit.id], doc.items, level);
-      if (e.shiftKey) ids = sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...new Set([...withGroups(sel, doc.items, level), ...unit])];
+      if (addSel) ids = toggleSel && sel.includes(hit.id) ? sel.filter((i) => !unit.includes(i)) : [...new Set([...withGroups(sel, doc.items, level), ...unit])];
       else if (!sel.includes(hit.id)) ids = unit;
       selectItems(ids, { inGroup: level, activeLayerId: hit.layerId });
       if (packed) return;
       // several selected, as after Ungroup: dragging moves them all, a plain click picks the one clicked (issue 85)
-      const pick = !e.shiftKey && sel.includes(hit.id) && unit.length < sel.length ? unit : undefined;
+      const pick = !addSel && sel.includes(hit.id) && unit.length < sel.length ? unit : undefined;
       const box = unionBox(doc.items.filter((it) => ids.includes(it.id)));
       drag.current = { kind: "move", start: p, before: doc, ids, box, dx: 0, dy: 0, moved: false, pick };
     } else {
-      // nothing near: inside the current selection's box still drags the selection
-      const sb = sel.length && !e.shiftKey && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
+      // Only drag from empty space inside the selection box when at least one selected item actually has visible fill
+      const hasVisibleFill = showFillColor && effFillOp > 0 && sel.some((id) => {
+        const it = doc.items.find((i) => i.id === id);
+        if (!it) return false;
+        if (it.kind === "image") return true;
+        const l = layers.get(it.layerId);
+        return (l?.mode === "fill" || l?.mode === "image") && hasClosed(it.paths);
+      });
+      const sb = hasVisibleFill && !addSel && !packed ? unionBox(doc.items.filter((i) => picked.has(i.id))) : null;
       if (sb && p.x >= sb.minX && p.x <= sb.maxX && p.y >= sb.minY && p.y <= sb.maxY) {
         drag.current = { kind: "move", start: p, before: doc, ids: sel, box: sb, dx: 0, dy: 0, moved: false };
         return;
       }
-      drag.current = { kind: "marquee", start: p, cur: p, add: e.shiftKey, beforeSel: sel };
-      if (!e.shiftKey) setState({ selection: [] });
+      drag.current = { kind: "marquee", start: p, cur: p, add: addSel, beforeSel: sel };
+      if (!addSel) setState({ selection: [] });
     }
   };
 
@@ -2294,7 +2326,7 @@ export function DesignCanvas() {
   const onGuide = drag.current?.kind === "guide" ? drag.current : !drag.current && !onCorner && cursor ? guideAt(cursor) : null;
   // on the handles: what they do; a side does two things, until the drag says which. 8 turns
   const way = drag.current?.kind === "scale" ? drag.current.way : null, upright = sided === 1 || sided === 5;
-  const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
+  const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : sided === 9 ? "move" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
   const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : tool === "tabs" && cursor && !drag.current && tabUnder(cursor) ? "pointer" : CROSS_CURSOR;
 
   return (
