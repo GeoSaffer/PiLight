@@ -1,16 +1,12 @@
 //! What a photo shows, found by the computer itself: macOS 14 and later can tell a picture's subject from its background
-//! (Apple's Vision, as in "Copy Subject" in Photos). Nothing leaves the computer. Elsewhere there's no such thing yet.
+//! (Apple's Vision, as in "Copy Subject" in Photos). On Windows and Linux PiLight brings its own (finder.rs). Nothing leaves
+//! the computer.
 
 /// The subject of a picture (a PNG or JPEG file's bytes): its size and one byte a pixel, 0 for the background and 255 for the
 /// subject; all 0 when it finds none. None: this computer can't.
+#[cfg(target_os = "macos")]
 pub fn find(file: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
-    #[cfg(target_os = "macos")]
-    return mac::find(file);
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = file;
-        None
-    }
+    mac::find(file)
 }
 
 #[derive(serde::Serialize)]
@@ -23,15 +19,52 @@ pub struct Subject {
 
 /// For plugins (`design.subject`, src/lib/plugins/pictures.ts)
 #[tauri::command]
-pub async fn find_subject(data: String) -> Result<Option<Subject>, String> {
+pub async fn find_subject(app: tauri::AppHandle, data: String) -> Result<Option<Subject>, String> {
     use base64::Engine;
     let e = base64::engine::general_purpose::STANDARD;
     tauri::async_runtime::spawn_blocking(move || {
         let file = e.decode(data).map_err(|e| e.to_string())?;
-        Ok(find(&file).map(|(width, height, mask)| Subject { width, height, mask: e.encode(mask) }))
+        #[cfg(target_os = "macos")]
+        let found = {
+            let _ = app;
+            find(&file)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let found = match crate::finder::Finder::of(&app).filter(|f| f.can() && f.has_model()) {
+            Some(f) => Some(f.find(&file)?),
+            None => None,
+        };
+        Ok(found.map(|(width, height, mask)| Subject { width, height, mask: e.encode(mask) }))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Can it be found: "ready", "model" (once PiLight's model is downloaded) or "no"? A Mac needs no model.
+#[tauri::command]
+pub fn subject_finder(app: tauri::AppHandle) -> &'static str {
+    #[cfg(not(target_os = "macos"))]
+    return crate::finder::state(&app);
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        "ready"
+    }
+}
+
+#[tauri::command]
+pub async fn subject_model_download(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    crate::finder::download(app).await?;
+    #[cfg(target_os = "macos")]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn subject_model_stop() {
+    #[cfg(not(target_os = "macos"))]
+    crate::finder::stop();
 }
 
 #[cfg(target_os = "macos")]

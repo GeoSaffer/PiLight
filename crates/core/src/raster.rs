@@ -21,6 +21,13 @@ pub fn decode_rgb(b: &[u8]) -> Option<Vec<u8>> {
     image::load_from_memory(b).ok().map(|i| i.to_rgb8().into_raw())
 }
 
+/// A picture's width and height, and its red, green and blue squeezed into a square: what a model that looks at pictures wants.
+pub fn rgb_square(b: &[u8], side: u32) -> Option<(usize, usize, Vec<u8>)> {
+    let p = image::load_from_memory(b).ok()?.to_rgb8();
+    let s = image::imageops::resize(&p, side, side, image::imageops::FilterType::Triangle);
+    Some((p.width() as usize, p.height() as usize, s.into_raw()))
+}
+
 /// Decode any supported bitmap (PNG, JPEG, BMP, GIF, TIFF, WebP) to gray,
 /// compositing transparency over white.
 pub fn decode_gray(bytes: &[u8]) -> Result<GrayImage, String> {

@@ -24,3 +24,8 @@ dist-linux/
 # the maintainer's own notes and laser recordings: kept outside the repo
 /CLAUDE.md
 /captures/
+
+# Microsoft's ONNX Runtime for the Windows and Linux builds (npm run engine)
+/src-tauri/engine/*
+!/src-tauri/engine/README.md
+!/src-tauri/engine/BIREFNET-LICENSE.txt

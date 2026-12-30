@@ -43,6 +43,10 @@ keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync
 tauri-plugin-single-instance = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_IO", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security"] }
 
+# finds a photo's subject (finder.rs) with Microsoft's ONNX Runtime, opened from PiLight's own folder; a Mac has its own way
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 
@@ -53,6 +57,8 @@ webkit2gtk = "2.0"
 gtk = "0.18"
 
 [dev-dependencies]
+# the finder for Windows and Linux is tested on a Mac too
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
 miniz_oxide = "0.8"
 # the session runner tests run a session against a mock app (no extra crates)
 tauri = { version = "2", features = ["test"] }

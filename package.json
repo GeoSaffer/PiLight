@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "app": "tauri dev",
+    "engine": "node scripts/fetch-engine.mjs",
     "virtual-laser": "cargo run --release -p grbl-sim --bin virtual-laser --",
     "test-cut": "cargo run --release -p pilight-core --example test_cut --",
     "virtual-xtool": "cargo run --release -p xtool --bin virtual-xtool --",

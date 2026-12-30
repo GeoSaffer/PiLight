@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 import { cacheImage, imageCache } from "../actions/importing";
+import { subjectReady } from "../subjectModel";
 import { No } from "./check";
 import type { ImageItem } from "../types";
 
@@ -48,6 +49,7 @@ export const pictures = {
   },
   /** What a picture shows, one byte a pixel, of a copy as `read` gives it; null if this computer can't tell (subject.rs) */
   async subject(it: ImageItem, size: number, from?: string): Promise<{ width: number; height: number; mask: ArrayBuffer } | null> {
+    if (!(await subjectReady())) return null;
     const el = await loaded(it, from), k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
     const { c, g } = canvas(Math.max(1, Math.round(el.naturalWidth * k)), Math.max(1, Math.round(el.naturalHeight * k)));
     // see-through is white, as when it's engraved

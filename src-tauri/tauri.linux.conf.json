@@ -1,5 +1,7 @@
 {
+  "build": { "beforeBuildCommand": "npm run engine && npm run build" },
   "bundle": {
+    "resources": { "engine": "engine" },
     "linux": {
       "deb": {
         "files": { "/usr/lib/udev/rules.d/70-pilight-lasers.rules": "linux/70-pilight-lasers.rules" },

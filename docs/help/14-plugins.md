@@ -30,8 +30,9 @@ These are in the registry now, and all of them are free:
   dark your own laser and paint come out. It needs PiLight 1.4.0 or newer.
 - **Open Shape Finder** finds shapes that look closed but aren't, and closes the gaps up to the size you choose. It needs PiLight 1.4.0
   or newer.
-- **Background Remover** (Mac only) leaves only what you want engraved: the subject of a photo, or a logo or drawing without its
-  paper. It does everything on your computer.
+- **Background Remover** leaves only what you want engraved: the subject of a photo, or a logo or drawing without its paper. It does
+  everything on your computer. On Windows and Linux, PiLight asks the first time to download a file of 51 MB that finds the subject;
+  it uses about 2 GB of memory for a few seconds while it looks. A Mac with macOS 14 or newer needs no download.
 
 ## What plugins can and can't do
 

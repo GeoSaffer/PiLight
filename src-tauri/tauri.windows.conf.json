@@ -10,6 +10,12 @@
         "description": "PiLight Project",
         "role": "Editor"
       }
-    ]
+    ],
+    "resources": {
+      "engine": "engine"
+    }
+  },
+  "build": {
+    "beforeBuildCommand": "npm run engine && npm run build"
   }
 }

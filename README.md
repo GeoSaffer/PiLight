@@ -1167,4 +1167,7 @@ plugins from PiLight's registry, opens them, and shows them that they're running
 and its plugins aren't covered by the licenses above. Everything else is here, including all the code that runs plugins. PiLight
 built from this source works fully without that part, but it can't use plugins from the registry.
 
+On Windows and Linux, PiLight finds the subject of a photo with [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) by Peng Zheng and others,
+run by Microsoft's [ONNX Runtime](https://github.com/microsoft/onnxruntime). Both have the MIT License.
+
 Unless you say otherwise, anything you contribute to PiLight is licensed the same way.
