@@ -474,6 +474,35 @@ fn a_job_after_a_failed_homing_is_seen_to_end() {
     }
 }
 
+/// Moves asked for while it homes aren't sent, then or after the homing failed; moves after it are (PiLight#238).
+#[test]
+fn moves_dont_wait_for_a_homing() {
+    let app = tauri::test::mock_app();
+    let h = app.handle().clone();
+    let log = record(&h, &["laser-console", "laser-status"]);
+    let (sent, says) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let link: Box<dyn Link> = Box::new(Scripted { sent: sent.clone(), says: says.clone() });
+    let (tx, rx) = channel();
+    let t = std::thread::spawn(move || run_grbl(h, link, Machine::default(), rx, Flow::grbl()));
+    let say = |s: &str| says.lock().unwrap().extend_from_slice(s.as_bytes());
+    let homing = |ev: &[(String, String)]| ev.iter().any(|(n, p)| n == "laser-status" && p.contains("Home"));
+    say("\r\nGrbl 1.1h ['$' for help]\r\n<Home|MPos:0.000,0.000,0.000|FS:0,0|Pn:PX>\r\n");
+    assert!(wait_for(&log, homing));
+    for _ in 0..3 {
+        tx.send(Cmd::Line("$J=G91 G21 X10 F3000".into())).unwrap();
+    }
+    assert!(wait_for(&log, |ev| console_has(ev, "The laser is homing")));
+    say("ALARM:9\r\n[MSG:Caution: Unlocked]\r\n<Idle|MPos:0.000,-247.500,0.000|FS:0,0|Pn:PX>\r\n");
+    assert!(wait_for(&log, |ev| console_has(ev, "didn't reach a switch") && ev.iter().any(|(n, p)| n == "laser-status" && p.contains("Idle"))));
+    tx.send(Cmd::Line("$J=G91 G21 X7 F3000".into())).unwrap();
+    assert!(wait_for(&log, |ev| console_has(ev, "X7")));
+    tx.send(Cmd::Disconnect).unwrap();
+    t.join().unwrap();
+    let sent = String::from_utf8_lossy(&sent.lock().unwrap()).to_string();
+    assert!(!sent.contains("X10") && sent.contains("X7"), "{sent}");
+    assert_eq!(log.lock().unwrap().iter().filter(|(n, p)| n == "laser-console" && p.contains("The laser is homing")).count(), 1, "said once");
+}
+
 /// A board that asks GRBL for its help text by itself (NEJE Master 2S Max, PiLight#136): the `ok` after it isn't taken for
 /// a job line's, so no more is sent than GRBL has room for. Help asked for in the Console still counts.
 #[test]

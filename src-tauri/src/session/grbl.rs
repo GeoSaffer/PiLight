@@ -58,6 +58,8 @@ pub fn run_grbl<R: Runtime>(app: AppHandle<R>, link: Box<dyn Link>, machine: Mac
         lost: false,
         state: String::new(),
         work_zero: [0.0; 2],
+        homing: None,
+        pull_off: None,
         asked: Asked::No,
         cluster: 0,
         room: 0,
@@ -126,12 +128,23 @@ struct Grbl {
     state: String,
     /// how far its work zero (G54, G92) is from machine zero; GRBL adds it to a report now and then
     work_zero: [f64; 2],
+    /// while it reports Home: since when the head has stood where it is, and what was said about that
+    homing: Option<Homing>,
+    /// its `$27`, once seen: how far it backs off its switches after homing, mm
+    pull_off: Option<f64>,
     /// `$I`, asked once when it's first idle: what it can do
     asked: Asked,
     /// how many pixels it takes in a line (0: one)
     cluster: usize,
     /// its receive buffer, as it said, bytes (0: it didn't)
     room: usize,
+}
+
+struct Homing {
+    at: (f64, f64),
+    still_since: Instant,
+    told_still: bool,
+    told_moves: bool,
 }
 
 #[derive(PartialEq)]
@@ -168,6 +181,9 @@ const SILENT: Duration = Duration::from_secs(4);
 const TELL_SILENT: Duration = Duration::from_secs(8);
 /// A homing laser may say nothing until it's done.
 const HOMING: Duration = Duration::from_secs(90);
+
+/// Homing, and the head not moving for this long: it's stuck.
+const HOMING_STUCK: Duration = Duration::from_secs(20);
 
 /// Still locked this long after the unlock that follows Stop: the laser wasn't listening yet, so it's sent again. An Ortur
 /// Aufero 2 S2 says it's ready a moment too early and drops it, and then refused the next job (2026-12-23).
@@ -225,7 +241,14 @@ impl<R: Runtime> Session<R> for Grbl {
     fn place(&mut self, m: &Machine) {
         super::take_place(&mut self.machine, m);
     }
-    fn line(&mut self, _h: &Host<R>, line: String) {
+    fn line(&mut self, h: &Host<R>, line: String) {
+        // a move asked for while it homes would come later, all at once, from wherever that ends (PiLight#238)
+        if let Some(home) = self.homing.as_mut().filter(|_| line.starts_with("$J=")) {
+            if !std::mem::replace(&mut home.told_moves, true) {
+                h.console("info", "The laser is homing: wait until that's done to move the head.".into());
+            }
+            return;
+        }
         self.manual.push_back(line);
     }
 
@@ -459,6 +482,21 @@ impl<R: Runtime> Session<R> for Grbl {
                         (st.x, st.y) = self.machine.to_design(st.mx, st.my);
                     }
                     self.state = st.state.clone();
+                    if !st.state.starts_with("Home") {
+                        self.homing = None;
+                    } else if self.homing.as_ref().is_none_or(|o| o.at != (st.mx, st.my)) {
+                        let told_moves = self.homing.as_ref().is_some_and(|o| o.told_moves);
+                        self.homing = Some(Homing { at: (st.mx, st.my), still_since: Instant::now(), told_still: false, told_moves });
+                    }
+                    if let Some(o) = self.homing.as_mut().filter(|o| !o.told_still && o.still_since.elapsed() > HOMING_STUCK) {
+                        o.told_still = true;
+                        let why = if self.pull_off == Some(0.0) {
+                            " Its $27 is 0, so it never backs off the switches, and some lasers can't finish homing like that: try $27=3."
+                        } else {
+                            " Look whether a switch stays pressed."
+                        };
+                        h.console("error", format!("The laser says it's homing, but the head isn't moving. Stop ends it.{why}"));
+                    }
                     self.overrides = st.overrides.or(self.overrides);
                     st.overrides = self.overrides;
                     if let Some((sent, tries)) = self.unlocking {
@@ -501,6 +539,9 @@ impl<R: Runtime> Session<R> for Grbl {
                 // would otherwise be waited for for good, and the next job never counted as done)
                 self.inflight.clear();
                 self.helps_asked = 0;
+                self.homing = None;
+                // nor do moves that were still waiting happen now: the head isn't where they were meant from
+                self.manual.retain(|l| !l.starts_with("$J="));
                 // a new alarm is the user's to look at
                 self.unlocking = None;
                 if prog.running {
@@ -528,6 +569,9 @@ impl<R: Runtime> Session<R> for Grbl {
                     self.unlock_after_reset = false;
                     self.manual.push_back("$X".into());
                     self.unlocking = Some((Instant::now(), 1));
+                }
+                if let Some(v) = line.strip_prefix("$27=") {
+                    self.pull_off = v.split(|c: char| c != '.' && !c.is_ascii_digit()).next().and_then(|v| v.parse().ok());
                 }
                 h.console("rx", line);
             }
@@ -701,7 +745,8 @@ pub(crate) fn grbl_alarm(l: &str) -> &'static str {
         1 => "Hard limit triggered — position lost, re-home",
         2 => "Move would exceed the work area (soft limit)",
         3 => "Reset while moving — position may be lost, re-home",
-        8 | 9 => "Homing failed: the laser stays locked until it homes ($H) or you unlock it ($X)",
+        8 => "Homing failed: a switch stayed pressed. $27, how far the laser backs off it, may be too small. It stays locked until it homes ($H) or you unlock it ($X)",
+        9 => "Homing failed: the head didn't reach a switch. If it went away from the switch, $23 (which way each axis homes) is wrong. It stays locked until it homes ($H) or you unlock it ($X)",
         _ => "Controller alarm",
     }
 }
