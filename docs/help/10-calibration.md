@@ -101,7 +101,7 @@ it shows. This test finds how far to move the rows at each speed.
 4. For fine work, press **Make a Finer Card**, engrave it and pick again. If the best block was the first or last in its
    row, the button says **Go Further** and the next card goes on from there.
 5. Press **Save Scanning Offset**.
-6. **Engrave the Check** engraves two blocks for each speed: 1 without the offset, 2 with it. Block 2 should be the sharper.
+6. **Engrave the Test Pattern** engraves two blocks for each speed: 1 without the offset, 2 with it. Block 2 should be the sharper.
 
 It works on engraved fills and pictures. Cuts, outlines and offset fills stay where they are. The preview shows the design
 as it should come out, not the moved rows. If no block in a row is sharp, check the belts and the lens first.

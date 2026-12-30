@@ -143,7 +143,7 @@ export function ScanOffsetTab({ m, onPage }: { m: Machine; onPage: () => void })
       title: t("Check it: block 1 in each row is without the offset, block 2 with it"),
       body: saved && (running
         ? <button className="btn small" onClick={() => stopLaser()}>{t("Stop")}</button>
-        : <button className="btn small go" disabled={!connected} onClick={() => run("check")}>{t("Engrave the Check")}</button>),
+        : <button className="btn small go" disabled={!connected} onClick={() => run("check")}>{t("Engrave the Test Pattern")}</button>),
     },
   ];
   return (
