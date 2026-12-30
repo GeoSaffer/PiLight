@@ -39,7 +39,7 @@ export const LIBRARY: LibShape[] = [
   { type: "crescent", name: t("Crescent"), roundable: false },
   { type: "ring", name: t("Ring / washer"), inner: 0.55, innerLabel: t("Hole size"), roundable: false },
   { type: "scallop", name: t("Scalloped circle"), sides: 12, sidesLabel: t("Scallops"), roundable: false },
-  { type: "spiral", name: t("Spiral"), sides: 3, sidesLabel: t("Turns"), roundable: false },
+  { type: "spiral", name: t("Spiral"), sides: 3, sidesLabel: t("Rotations"), roundable: false },
 ];
 
 export const libInfo = (t: string) => LIBRARY.find((l) => l.type === t);

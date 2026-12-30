@@ -69,7 +69,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{tools.select}} Select & move / {{tools.pan}} Pan (flyout) | **V**, **H** | Select, move, resize and rotate objects; or drag to move the view |
 | {{shape.rect}} Shapes (flyout) | **R**, **E**, **O**, **S** | Rectangle, Ellipse, Polygon, Star, and a library of ready-made shapes |
 | {{tools.text}} **Text** | **T** | Place a line of text and type it |
-| {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves places curves and corners point by point |
+| {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves (flyout) | **F**, **L**, **B** | Freehand pen draws whatever your hand does; Line draws straight lines from point to point; Curves draws a smooth curve through the points you click |
 | {{tools.node}} Edit nodes / {{tools.nodeAdd}} Add / {{tools.nodeDelete}} Delete (flyout) | **N** | Change a shape's outline point by point |
 | {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.tabs}} Holding tabs / {{tools.eraser}} Eraser (flyout) | **D**, **M**, **X** (Eraser) | Give a side, a circle or a corner a parameter or an exact size; measure the distance between two points; cut a line out of a shape; place [holding tabs](05-layers.md#holding-tabs); or swipe over shapes to erase them |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
@@ -167,11 +167,14 @@ With the {{tools.pen}} **Freehand pen** (**F**), press the mouse button and draw
 
 ### Curves
 
-The {{tools.curves}} **Curves** tool (**B**) draws outlines made of curves and corners, point by point:
+The {{tools.curves}} **Curves** tool (**B**) draws one flowing curve, point by point:
 
-1. Click to place a corner point.
-2. Click and drag to place a smooth point; the drag pulls out the curve's handles.
+1. Click to add a node. The curve runs smoothly through every node you add.
+2. Click and drag to shape the curve yourself: the drag pulls out the node's two handles.
 3. Click the first point to close the shape, or press **Esc**, **Enter** or double-click to finish an open line.
+
+Every node is symmetric: its two handles are in line and the same length. To make a corner, select the node with the
+**Edit nodes** tool (**N**) and choose **Corner**; see [Editing nodes](#editing-nodes).
 
 A curve that starts or ends right on the end of an open line on the same layer becomes part of that line.
 

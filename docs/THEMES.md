@@ -134,12 +134,12 @@ The value column is the default theme, Slate.
 | `go-bg` | Fill of the Start button and done steps | `#2e9b4f` |
 | `danger` | Errors and Stop: borders and text | `#cf3f3f` |
 | `danger-bg` | Fill of Stop / Delete buttons and error messages | `#cf3f3f` |
-| `on-strong` | Text on the go-bg and danger-bg fills | `#ffffff` |
+| `on-strong` | Text on the Start and Stop buttons | `#ffffff` |
 | `star` | Favorite-material stars | `#e0ad20` |
 | `air` | Air assist on, in the layer list (kept apart from the green output dot) | `#2a86c8` |
 | `sel` | Fill of selected things: the current tool, toolbar toggles, primary buttons | `#637c87` |
 | `sel-line` | Border of selected things | `#4f6873` |
-| `sel-text` | Text and icons on the sel fill | `#ffffff` |
+| `sel-text` | Text and icons on selected things | `#ffffff` |
 | `canvas-bg` | Around the work area on the design canvas | `#e3e8ea` |
 | `bed` | The work area itself | `#ffffff` |
 | `grid` | Minor grid lines | `#edf0f2` |

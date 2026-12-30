@@ -76,7 +76,7 @@ The column down the left side holds the drawing tools. Click one, or press its k
 | {{tools.select}} Select & move / {{tools.pan}} Pan | **V**, **H** | Select objects, then move, resize or rotate them; or drag to move your view of the work area. The top button shows the one you used last: click it again for the other |
 | {{shape.rect}} Shapes | **R**, **E**, **O**, **S** | {{shape.rect}} Rectangle, {{shape.ellipse}} Ellipse, {{shape.polygon}} Polygon, {{shape.star}} Star; click the button again for more shapes |
 | {{tools.text}} Text | **T** | Click on the design and type |
-| {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves | **F**, **L**, **B** | Freehand pen: press and draw. Line: click to add points. Curves: click for corners, drag for curves. One button: it shows the one you used last, click it again for the others |
+| {{tools.pen}} Freehand pen / {{tools.line}} Line / polyline / {{tools.curves}} Curves | **F**, **L**, **B** | Freehand pen: press and draw. Line: click to add points. Curves: click to add nodes, drag to shape the curve. One button: it shows the one you used last, click it again for the others |
 | {{tools.node}} Edit nodes (flyout: add, delete) | **N** | Change a shape's points and curves (or double-click the shape) |
 | {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.tabs}} Holding tabs / {{tools.eraser}} Eraser | **D**, **M**, **X** (Eraser) | Drag named sizes onto a side or a circle, or click one and type its size; drag between two points to measure them; click a line to cut it out of a shape; place holding tabs; or swipe over shapes to erase them. One button: it shows the one you used last, click it again for the others |
 

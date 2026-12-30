@@ -47,7 +47,7 @@ import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, objectsOf, pathTo, unitOf } from "../lib/groups";
 import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
-import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf } from "../lib/bezier";
+import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf, symmetricNodes } from "../lib/bezier";
 import { crossingsOn, nearestOn, pieceAt, splitPiece, type Piece } from "../lib/trim";
 import { closedOf, cropMoves, inMask, isCropped, isMask, type Mask, masksOn, shadeOf } from "../lib/mask";
 import { tiedOut } from "../lib/sketch";
@@ -1274,17 +1274,19 @@ export function DesignCanvas() {
     // pen preview
     if (tool === "pen" && pen.current.length) {
       const ns = pen.current;
-      const live: CurveNode[] = drag.current?.kind === "pen" || !cursor ? ns : [...ns, { ...(aim?.at ?? cursor) }];
-      const pts = flattenNodes(live, false);
+      const pulling = drag.current?.kind === "pen", closing = !pulling && !!aim?.close && ns.length >= 3;
+      // as it will be: every node symmetric (the user, 2026-12-30)
+      const live = symmetricNodes(pulling || closing || !cursor ? ns : [...ns, { ...(aim?.at ?? cursor) }], closing);
+      const pts = flattenNodes(live, closing);
       ctx.strokeStyle = col("--accent");
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       pts.forEach((q, i) => { const v = toPx(q); if (i === 0) ctx.moveTo(v.x, v.y); else ctx.lineTo(v.x, v.y); });
       ctx.stroke();
       ctx.lineWidth = 1;
-      for (const n of ns) {
-        const v = toPx(n);
-        for (const h of [n.in, n.out]) {
+      for (const [i, n] of ns.entries()) {
+        const v = toPx(n), shown = pulling && i === ns.length - 1 ? n : live[i];
+        for (const h of [shown.in, shown.out]) {
           if (!h) continue;
           const hv = toPx(h);
           ctx.strokeStyle = "#ff9b54"; ctx.fillStyle = "#ff9b54";
@@ -2052,12 +2054,13 @@ export function DesignCanvas() {
       for (const ev of all.length ? all : [e.nativeEvent]) d.pts.push(toMm(ev));
       force((k) => k + 1);
     } else if (d.kind === "pen") {
-      // dragging pulls out symmetric handles → a smooth curve node
+      // dragging sets the node's handles; one that's only clicked gets them from its neighbors
       const n = pen.current[d.idx];
       if (n && Math.hypot(p.x - n.x, p.y - n.y) * view.scale > 3) {
         n.out = { x: p.x, y: p.y };
         n.in = { x: 2 * n.x - p.x, y: 2 * n.y - p.y };
         n.smooth = true;
+        n.sym = true;
       }
       force((k) => k + 1);
     } else if (d.kind === "nodeMove") {
@@ -2253,12 +2256,12 @@ export function DesignCanvas() {
     const ns: CurveNode[] = [];
     for (const n of pen.current) {
       const prev = ns[ns.length - 1];
-      if (prev && Math.hypot(prev.x - n.x, prev.y - n.y) < 0.01) { if (n.out) prev.out = n.out; continue; } // double-click duplicates
+      if (prev && Math.hypot(prev.x - n.x, prev.y - n.y) < 0.01) { if (n.out) Object.assign(prev, { in: n.in, out: n.out, smooth: true, sym: true }); continue; } // double-click duplicates
       ns.push(n);
     }
     pen.current = [];
     if (ns.length >= 2) {
-      const path = fromNodes(ns, closed && ns.length >= 3);
+      const shut = closed && ns.length >= 3, path = fromNodes(symmetricNodes(ns, shut), shut);
       addLine({ kind: "vector", id: newId(), layerId: layerFor("line"), name: closed ? "Curve shape" : "Curve", paths: [path] });
       if (getPrefs().selectAfterDraw) setState({ tool: "select" });
     }
@@ -2454,7 +2457,12 @@ export function DesignCanvas() {
         onPointerLeave={() => { mouse.current = null; setCursor(null); hoverSize(null, 0); }}
         onDoubleClick={(e) => {
           if (tool === "line") return finishLine(false);
-          if (tool === "pen") return finishPen(false);
+          if (tool === "pen") {
+            // the second click is the first one's node again, also when the mouse moved a little
+            const [a, b] = pen.current.slice(-2);
+            if (b && Math.hypot(a.x - b.x, a.y - b.y) * view.scale < 5) pen.current.pop();
+            return finishPen(false);
+          }
           const p = toMm(e);
           if (tool === "nodeAdd" || tool === "nodeDelete" || tool === "nodeCut" || tool === "size" || tool === "tabs") return;
           if (tool === "node") {
@@ -2509,7 +2517,7 @@ export function DesignCanvas() {
         {onCorner && <span> · {t("drag inward to round this corner · Ctrl = cove · Shift = all corners · Alt = fine")}</span>}
         {tool.startsWith("plugin:") && <span> · {[toolHint(tool), getToolView()?.problem || getToolView()?.note].filter(Boolean).join(" · ")}</span>}
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
-        {tool === "pen" && <span> · {t("click = corner · click-drag = smooth curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
+        {tool === "pen" && <span> · {t("click = add a node · click-drag = shape the curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
         {tool === "tabs" && <span> · {t("click a cut to add a holding tab · drag a tab to move it · click it to remove it · Esc to finish")}</span>}
