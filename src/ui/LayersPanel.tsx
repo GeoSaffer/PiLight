@@ -11,6 +11,7 @@ import { Num, Section, Select, Toggle, useSpeedUnit, PopSelect } from "./fields"
 import { fmtLen, fmtSpeed } from "../lib/units";
 import { automatic, byHand } from "../lib/holdTabs";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { capsFor } from "../lib/caps";
 import { laserSources, layerFieldsFor, twoTubes } from "../lib/pidev/layerFields";
 import { differences, isFavorite, libraryType, summary, thicknessLabel, typeAndNameText } from "../lib/library";
@@ -18,7 +19,8 @@ import { MODE_CHOICES, modeChoice, modeHint, modeName, modePatch, modeText, type
 import { applyEntry, saveLayerAsEntry, updateEntryFromLayer } from "../lib/libraryActions";
 import { fitsLayer, withGroups } from "../lib/actions";
 import { api } from "../lib/api";
-import { freeLayerColor } from "../lib/layerColors";
+import { freeLayerColor, normColor } from "../lib/layerColors";
+import { clearColorDefault, getColorDefault, saveColorDefault, useColorDefaults } from "../lib/layerColorDefaults";
 import { LayerColorPicker } from "./LayerColorPicker";
 import { LayerPlugins } from "./PluginPanel";
 import { useKeyTip } from "./keyTip";
@@ -121,8 +123,14 @@ export function LayersPanel() {
   const counts = new Map<string, number>();
   items.forEach((i) => counts.set(i.layerId, (counts.get(i.layerId) ?? 0) + 1));
 
+  const colorDefaults = useColorDefaults();
+  const savedColorDefault = layer && !isSub && layer.mode !== "tool" ? colorDefaults[normColor(layer.color)] : undefined;
+  const hasColorDefault = !!savedColorDefault;
+
   const addLayer = () => {
-    const l = makeLayer(layers.length, { name: layerName(layers.length), color: freeLayerColor(layers) });
+    const color = freeLayerColor(layers);
+    const saved = getColorDefault(color);
+    const l = makeLayer(layers.length, { ...(saved ? structuredClone(saved) : {}), name: layerName(layers.length), color });
     commit({ ...getState().doc, layers: [...layers, l] }, { activeLayerId: l.id });
   };
   // the − button deletes the selected layer: never the last one, nor one that has objects on it
@@ -152,6 +160,33 @@ export function LayersPanel() {
     commit({ ...getState().doc, layers: rest }, keep ? {} : { activeLayerId: rest[0]?.id ?? "" });
     toast(removable.length === 1 ? t("Removed 1 unused layer") : t("Removed {n} unused layers", { n: removable.length }));
   };
+  const invertLayerOutput = () => {
+    if (!layers.length) return;
+    const nextLayers = layers.map((l) => ({ ...l, enabled: !l.enabled }));
+    commit({ ...getState().doc, layers: nextLayers });
+  };
+  const invertLayerHidden = () => {
+    if (!layers.length) return;
+    const nextLayers = layers.map((l) => ({ ...l, hidden: !l.hidden }));
+    const nowHidden = new Set(nextLayers.filter((l) => l.hidden).map((l) => l.id));
+    const st = getState();
+    const nextSel = withGroups(st.selection.filter((sid) => {
+      const it = st.doc.items.find((i) => i.id === sid);
+      return !it || !nowHidden.has(it.layerId);
+    }));
+    commit({ ...st.doc, layers: nextLayers }, { selection: nextSel });
+  };
+  const showAllLayers = () => {
+    if (!layers.some((l) => l.hidden)) return;
+    commit({ ...getState().doc, layers: layers.map((l) => (l.hidden ? { ...l, hidden: false } : l)) });
+  };
+  const outputAllLayers = () => {
+    if (!layers.some((l) => !l.enabled)) return;
+    commit({ ...getState().doc, layers: layers.map((l) => (l.enabled ? l : { ...l, enabled: true })) });
+  };
+  const [bulkMenuPos, setBulkMenuPos] = useState<{ left: number; top: number } | null>(null);
+  const bulkBtnRef = useRef<HTMLButtonElement>(null);
+  const bulkMenuRef = useRef<HTMLDivElement>(null);
   // drag a layer up or down to change the order layers run in (top first); a short press is a click
   const listRef = useRef<HTMLDivElement>(null);
   const parent = layers.find((l) => l.id === parentId);
@@ -164,6 +199,21 @@ export function LayersPanel() {
   }, [active, layers.length, activeLast]);
   const [dropAt, setDropAt] = useState<number | null>(null); // insertion index while dragging
   const win = useWin();
+  useEffect(() => {
+    if (!bulkMenuPos) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (bulkMenuRef.current?.contains(target) || bulkBtnRef.current?.contains(target)) return;
+      setBulkMenuPos(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setBulkMenuPos(null); };
+    win.addEventListener("mousedown", onDown, true);
+    win.addEventListener("keydown", onKey);
+    return () => {
+      win.removeEventListener("mousedown", onDown, true);
+      win.removeEventListener("keydown", onKey);
+    };
+  }, [bulkMenuPos, win]);
   const dragging = useRef<{ id: string; y0: number; moved: boolean; at: number | null } | null>(null);
   const swallowClick = useRef(false);
   const rowDown = (e: React.PointerEvent, id: string) => {
@@ -388,6 +438,51 @@ export function LayersPanel() {
           {/* two layer rows and a cross: empty layers cleared away */}
           <MenuIcon id="layer.removeUnused" size={16} />
         </button>
+        <button
+          ref={bulkBtnRef}
+          className={`icon-btn${bulkMenuPos ? " on" : ""}`}
+          title={t("Layer visibility & output actions")}
+          aria-label={t("Layer visibility & output actions")}
+          aria-expanded={!!bulkMenuPos}
+          disabled={!layers.length}
+          onClick={() => {
+            if (bulkMenuPos) return setBulkMenuPos(null);
+            const r = bulkBtnRef.current?.getBoundingClientRect();
+            if (!r) return;
+            setBulkMenuPos({ left: Math.min(r.left, win.innerWidth - 190), top: r.bottom + 4 });
+          }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 2, padding: "3px 5px" }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <circle cx="4.5" cy="5.2" r="2.2" fill="currentColor" />
+            <circle cx="11.5" cy="10.8" r="2.2" />
+            <path d="M8.2 4.8h4m-1.5-1.5 1.5 1.5-1.5 1.5M7.8 11.2h-4m1.5-1.5-1.5 1.5 1.5 1.5" />
+          </svg>
+          <span style={{ fontSize: 9, opacity: 0.75, lineHeight: 1 }}>▾</span>
+        </button>
+        {bulkMenuPos && createPortal(
+          <div
+            ref={bulkMenuRef}
+            className="layer-bulk-menu"
+            style={{ position: "fixed", left: bulkMenuPos.left, top: bulkMenuPos.top, zIndex: 1200 }}
+            role="menu"
+          >
+            <button type="button" role="menuitem" onClick={() => { invertLayerHidden(); setBulkMenuPos(null); }}>
+              <span>◉⇄◌</span> {t("Invert Visible")}
+            </button>
+            <button type="button" role="menuitem" onClick={() => { invertLayerOutput(); setBulkMenuPos(null); }}>
+              <span>●⇄○</span> {t("Invert Output")}
+            </button>
+            <div className="layer-bulk-sep" />
+            <button type="button" role="menuitem" disabled={!layers.some((l) => l.hidden)} onClick={() => { showAllLayers(); setBulkMenuPos(null); }}>
+              <span>◉</span> {t("All Visible")}
+            </button>
+            <button type="button" role="menuitem" disabled={!layers.some((l) => !l.enabled)} onClick={() => { outputAllLayers(); setBulkMenuPos(null); }}>
+              <span>●</span> {t("All Output")}
+            </button>
+          </div>,
+          win.document.body,
+        )}
       </div>}
     >
       <div className="layer-list" ref={listRef} title={t("Layers run from the top down. Drag a layer to change the order")}>
@@ -474,6 +569,56 @@ export function LayersPanel() {
             <div className="row">
               {isSub ? <span className="swatch" style={{ background: layer.color }} title={t("A sub-layer uses its layer's color")} /> : <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />}
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
+              {!isSub && layer.mode !== "tool" && (
+                <>
+                  <button
+                    type="button"
+                    className={`btn small${hasColorDefault ? " primary" : ""}`}
+                    title={hasColorDefault
+                      ? t("Update the default settings saved for this layer color (applied whenever a new layer of this color is created)")
+                      : t("Save this layer's mode, speed, power and settings as the default for this layer color")}
+                    onClick={() => {
+                      saveColorDefault(layer);
+                      toast(t("Saved default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
+                    }}
+                  >
+                    {t("Make Default")}
+                  </button>
+                  {hasColorDefault && savedColorDefault && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn small"
+                        title={t("Apply the saved default settings for this layer color to this layer")}
+                        onClick={() => {
+                          const patch = structuredClone(savedColorDefault);
+                          const next = { ...layer, ...patch };
+                          if (items.some((it) => it.layerId === layer.id && !fitsLayer(it, next))) {
+                            return toast(next.mode === "image"
+                              ? t("This layer has shapes or text on it, so it can't become an Image layer.")
+                              : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
+                          }
+                          up(patch);
+                          toast(t("Applied default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
+                        }}
+                      >
+                        {t("To Default")}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title={t("Clear saved default settings for this layer color")}
+                        onClick={() => {
+                          clearColorDefault(layer.color);
+                          toast(t("Cleared saved default for {color}", { color: layer.color }));
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
             </div>
           </div>
           {/* lasers with two sources: Ruida dual-tube gets compact ON/OFF pills sharing Power/Min fields; others keep dropdown */}

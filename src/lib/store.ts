@@ -1165,7 +1165,7 @@ export function layerFor(mode: "line" | "fill" | "image"): string {
     if (active?.mode === "image") return active.id;
     const l = state.doc.layers.find((x) => x.mode === "image");
     if (l) return l.id;
-    const nl = makeLayer(state.doc.layers.length, { name: "Image", mode: "image", speed: 150, powerMax: 50, color: freeLayerColor(state.doc.layers) });
+    const nl = makeLayer(state.doc.layers.length, { name: "Image", mode: "image", dither: "grayscale", speed: 150, powerMax: 50, color: freeLayerColor(state.doc.layers) });
     setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
     return nl.id;
   }
@@ -1187,7 +1187,7 @@ export function ownImageLayer(): string {
   const taken = new Set(layers.map((l) => l.name));
   let name = "Image";
   for (let n = 2; taken.has(name); n++) name = `Image ${n}`;
-  const nl = makeLayer(layers.length, { name, mode: "image", speed: 150, powerMax: 50, color: freeLayerColor(layers) });
+  const nl = makeLayer(layers.length, { name, mode: "image", dither: "grayscale", speed: 150, powerMax: 50, color: freeLayerColor(layers) });
   setState({ doc: { ...state.doc, layers: [...layers, nl] } });
   return nl.id;
 }

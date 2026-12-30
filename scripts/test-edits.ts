@@ -2320,6 +2320,37 @@ function check(ok: unknown, what: string) {
     check(curved.length === 2 && curved[0].nodes?.length === 2 && !!curved[0].nodes[0].out && !!curved[0].nodes[1].in, "breakIntoSegments: preserves Bézier handles");
     const cmds = commandList([]);
     check(cmds.some((c) => c.id === "tools.cutShapes") && cmds.some((c) => c.id === "tools.removeOverlaps") && cmds.some((c) => c.id === "arrange.breakSegments"), "Cut Shapes, Remove Overlaps & Break into Segments listed in Customize Shortcuts");
+    check(cmds.some((c) => c.id === "view.headMarker"), "Show/Hide Laser Head Position listed in Customize Shortcuts");
+
+    // Per-color layer defaults (Make Default / Clear)
+    const { extractLayerDefault, saveColorDefault, getColorDefault, clearColorDefault } = await import("../src/lib/layerColorDefaults");
+    const sampleLayer = S.makeLayer(0, { id: "LDEF", name: "Acrylic Cut", color: "#E53935", mode: "line", speed: 18, powerMax: 65, hidden: true, locked: true });
+    const extracted = extractLayerDefault(sampleLayer);
+    check(extracted.speed === 18 && extracted.powerMax === 65 && !("id" in extracted) && !("name" in extracted) && !("hidden" in extracted) && !("locked" in extracted), "extractLayerDefault keeps cut/engrave settings and excludes id/name/flags");
+    saveColorDefault(sampleLayer);
+    check(getColorDefault("#e53935")?.speed === 18 && getColorDefault("#E53935")?.powerMax === 65, "saveColorDefault normalizes hex color keys");
+    clearColorDefault("#e53935");
+    check(getColorDefault("#e53935") === undefined, "clearColorDefault removes saved default");
+
+    // New image layers default to grayscale image mode
+    setState({ doc: { ...getState().doc, layers: [S.makeLayer(0, { id: "L0", mode: "line" })], items: [] }, activeLayerId: "L0" });
+    const imgLayerId = S.layerFor("image");
+    const imgLayer = getState().doc.layers.find((l) => l.id === imgLayerId);
+    check(imgLayer?.mode === "image" && imgLayer?.dither === "grayscale", "layerFor('image') creates new image layer with grayscale dither");
+    setState({ doc: { ...getState().doc, layers: [S.makeLayer(0, { id: "L0", mode: "line" })], items: [] }, activeLayerId: "L0" });
+    const ownImgId = S.ownImageLayer();
+    const ownImg = getState().doc.layers.find((l) => l.id === ownImgId);
+    check(ownImg?.mode === "image" && ownImg?.dither === "grayscale", "ownImageLayer() creates new image layer with grayscale dither");
+
+    // Node Optimizer before-preview helper
+    const { buildBeforePreview } = await import("../src/ui/NodeOptimizeCompare");
+    const beforeDoc = { layers: [S.makeLayer(0, { id: "L1", mode: "line" })], items: [mkVec("v1", "L1", rectPts(10, 20, 60, 50), true)] } as any;
+    const bp = buildBeforePreview(beforeDoc, ["v1"], false);
+    check(!!bp && Math.abs(bp.width - 50) < 0.01 && Math.abs(bp.height - 30) < 0.01 && bp.nodeCount === 4 && bp.pathCount === 1 && bp.pathD.startsWith("M0 0"), "buildBeforePreview shifts selected vector paths to (0,0) and counts nodes");
+
+    // showHeadMarker preference
+    const { sanitizePrefs } = await import("../src/lib/prefs");
+    check(sanitizePrefs({}).showHeadMarker === true && sanitizePrefs({ showHeadMarker: false }).showHeadMarker === false, "showHeadMarker preference defaults true and persists boolean");
   }
 
   console.log(failed ? `${failed} of ${checks} edit checks failed.` : `All ${checks} edit checks passed.`);
