@@ -931,16 +931,20 @@ fn plan_lines(b: &mut Builder, paths: &[Path], layer: &Layer, area: &WorkArea) -
             }
             seq.insert(0, from);
         }
-        // tabs split the loop into burning and laser-off runs
-        let want_tabs = layer.tabs && p.closed && p.own_tabs.is_none() && layer.tab_count > 0 && layer.tab_size > 0.0 && !(inner && layer.tabs_skip_inner);
+        // tabs split the cut (closed loop or open line) into burning and laser-off runs
+        let want_tabs = layer.tabs && p.own_tabs.is_none() && layer.tab_count > 0 && layer.tab_size > 0.0 && !(p.closed && inner && layer.tabs_skip_inner);
         let runs: Vec<(bool, Vec<Pt>)> = if perforate {
             dash_runs(&seq, layer.perf_cut, layer.perf_skip)
-        } else if p.closed && !own.is_empty() && layer.tab_size > 0.0 {
-            tabs_at(&seq, own.iter().map(|&t| Path::along(&seq, t).0), layer.tab_size)
+        } else if !own.is_empty() && layer.tab_size > 0.0 {
+            tabs_at(&seq, own.iter().map(|&t| Path::along(&seq, t).0), layer.tab_size, p.closed)
         } else if want_tabs {
-            // place tabs from the shape's own first point so they don't move with the start point
-            let off: f64 = p.pts[..=k].windows(2).map(|w| w[0].dist(w[1])).sum();
-            tab_runs(&seq, off, layer.tab_count as usize, layer.tab_size)
+            if p.closed {
+                // place tabs from the shape's own first point so they don't move with the start point
+                let off: f64 = p.pts[..=k].windows(2).map(|w| w[0].dist(w[1])).sum();
+                tab_runs(&seq, off, layer.tab_count as usize, layer.tab_size)
+            } else {
+                tab_runs_open(&seq, layer.tab_count as usize, layer.tab_size)
+            }
         } else {
             vec![(true, std::mem::take(&mut seq))]
         };
@@ -1050,20 +1054,36 @@ pub fn tab_runs(seq: &[Pt], off: f64, count: usize, size: f64) -> Vec<(bool, Vec
         return vec![(true, seq.to_vec())];
     }
     let step = len / count as f64;
-    tabs_at(seq, (0..count).map(|i| ((i as f64 + 0.5) * step - off).rem_euclid(len)), size)
+    tabs_at(seq, (0..count).map(|i| ((i as f64 + 0.5) * step - off).rem_euclid(len)), size, true)
+}
+
+/// Split an open line into alternating burn / skip runs, with `count` gaps of `size` mm spaced evenly along it.
+pub fn tab_runs_open(seq: &[Pt], count: usize, size: f64) -> Vec<(bool, Vec<Pt>)> {
+    let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
+    if len <= 0.0 || count == 0 || size * count as f64 * 2.0 >= len {
+        return vec![(true, seq.to_vec())];
+    }
+    let step = len / count as f64;
+    tabs_at(seq, (0..count).map(|i| (i as f64 + 0.5) * step), size, false)
 }
 
 /// The same with the gaps' middles at `at` mm along `seq`.
-fn tabs_at(seq: &[Pt], at: impl Iterator<Item = f64>, size: f64) -> Vec<(bool, Vec<Pt>)> {
+fn tabs_at(seq: &[Pt], at: impl Iterator<Item = f64>, size: f64, closed: bool) -> Vec<(bool, Vec<Pt>)> {
     let len: f64 = seq.windows(2).map(|w| w[0].dist(w[1])).sum();
     if size >= len {
         return vec![(true, seq.to_vec())];
     }
-    // gap intervals in seq's arc length, split where they wrap past the end
+    // gap intervals in seq's arc length; closed loops wrap past the end, open lines clamp to [0, len]
     let mut gaps: Vec<(f64, f64)> = Vec::new();
     for c in at {
         let (a, z) = (c - size / 2.0, c + size / 2.0);
-        if a < 0.0 {
+        if !closed {
+            let ca = a.max(0.0);
+            let cz = z.min(len);
+            if cz > ca {
+                gaps.push((ca, cz));
+            }
+        } else if a < 0.0 {
             gaps.push((a + len, len));
             gaps.push((0.0, z));
         } else if z > len {
@@ -1943,5 +1963,32 @@ mod paging_tests {
             }
         }
         assert!(intra_group_crossings >= 8, "shapes inside the same group are scanned together on every row");
+    }
+
+    #[test]
+    fn holding_tabs_work_on_open_lines() {
+        use crate::model::VectorItem;
+        let line = vec![Pt::new(0.0, 10.0), Pt::new(100.0, 10.0)];
+        let runs = tab_runs_open(&line, 2, 4.0);
+        let burns: Vec<_> = runs.iter().filter(|(on, _)| *on).collect();
+        let skips: Vec<_> = runs.iter().filter(|(on, _)| !*on).collect();
+        assert_eq!(burns.len(), 3);
+        assert_eq!(skips.len(), 2);
+        assert!((skips[0].1[0].x - 23.0).abs() < 1e-6 && (skips[0].1.last().unwrap().x - 27.0).abs() < 1e-6);
+        assert!((skips[1].1[0].x - 73.0).abs() < 1e-6 && (skips[1].1.last().unwrap().x - 77.0).abs() < 1e-6);
+
+        let open_item = Item::Vector(VectorItem {
+            id: "grid".into(),
+            layer_id: "l".into(),
+            name: "grid".into(),
+            paths: vec![Path::new(vec![Pt::new(10.0, 50.0), Pt::new(110.0, 50.0)], false)],
+            group_id: None,
+        });
+        let layer = Layer { id: "l".into(), tabs: true, tab_count: 3, tab_size: 2.0, tabs_skip_inner: true, ..Default::default() };
+        let doc = Doc { layers: vec![layer], items: vec![open_item], ..Default::default() };
+        let m = Machine::default();
+        let (job, _, _) = plan_holding(&doc, &m, &ImageStore::default(), usize::MAX).unwrap();
+        let burn_count = job.sections[0].moves.list().iter().filter(|mv| !mv.rapid && mv.power > 0.0).count();
+        assert_eq!(burn_count, 4, "3 tabs along an open line split it into 4 burn segments");
     }
 }

@@ -66,6 +66,8 @@ export interface Prefs {
   showGrid: boolean;
   /** paint Fill layers' closed shapes with a color wash (View ▸ Show Fill Color); off shows just their outlines */
   showFillColor: boolean;
+  /** draw holding tabs on selected shapes when enabled on their layer (outside Place by Hand mode) */
+  showHoldingTabs: boolean;
   /** draw thin dashed horizontal and vertical lines across the workspace following the mouse pointer */
   showCrosshair: boolean;
   /** snapping (Preferences ▸ Editor); applies straight away and is remembered */
@@ -133,6 +135,7 @@ export const DEFAULT_PREFS: Prefs = {
   aiKeyFor: "",
   showGrid: true,
   showFillColor: true,
+  showHoldingTabs: true,
   showCrosshair: false,
   snapGridDefault: true,
   snapObjectsDefault: true,

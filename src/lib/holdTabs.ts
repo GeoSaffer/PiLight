@@ -15,10 +15,11 @@ export function tabLayer(doc: Doc, it: VectorItem): { key: string; layer: LineLa
   return s ? { key: subKey(l.id, s.id), layer: s } : null;
 }
 
-/** The nearest point to `p` on a closed outline: how far along, how far off, and where. */
-export function along(pts: Pt[], p: Pt): { s: number; d: number; at: Pt } {
+/** The nearest point to `p` on an outline (closed loop or open line): how far along, how far off, and where. */
+export function along(pts: Pt[], p: Pt, closed = true): { s: number; d: number; at: Pt } {
   let best = { s: 0, d: Infinity, at: pts[0] }, walked = 0;
-  for (let i = 0; i < pts.length; i++) {
+  const segs = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < segs; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
     const k = len > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len))) : 0;
     const at = { x: a.x + dx * k, y: a.y + dy * k }, d = Math.hypot(at.x - p.x, at.y - p.y);
@@ -28,18 +29,29 @@ export function along(pts: Pt[], p: Pt): { s: number; d: number; at: Pt } {
   return best;
 }
 
-const lengthOf = (pts: Pt[]) => pts.reduce((sum, a, i) => { const b = pts[(i + 1) % pts.length]; return sum + Math.hypot(b.x - a.x, b.y - a.y); }, 0);
+const lengthOf = (pts: Pt[], closed = true) => {
+  const segs = closed ? pts.length : pts.length - 1;
+  let sum = 0;
+  for (let i = 0; i < segs; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    sum += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return sum;
+};
 
-/** A stretch of a closed outline, `size` mm long round `s` mm along it. */
-export function stretch(pts: Pt[], s: number, size: number): Pt[] {
-  const len = lengthOf(pts);
+/** A stretch of an outline (closed or open), `size` mm long round `s` mm along it. */
+export function stretch(pts: Pt[], s: number, size: number, closed = true): Pt[] {
+  const len = lengthOf(pts, closed);
   if (!(len > 0)) return [];
-  const from = (((s - size / 2) % len) + len) % len, to = from + Math.min(size, len), out: Pt[] = [];
+  const from = closed ? (((s - size / 2) % len) + len) % len : Math.max(0, Math.min(len, s - size / 2));
+  const to = closed ? from + Math.min(size, len) : Math.max(from, Math.min(len, s + size / 2));
+  const out: Pt[] = [];
   let walked = 0;
-  for (let i = 0; i < pts.length * 2 && walked <= to; i++) {
+  const maxSegs = closed ? pts.length * 2 : pts.length - 1;
+  for (let i = 0; i < maxSegs && walked <= to + 1e-12; i++) {
     const a = pts[i % pts.length], b = pts[(i + 1) % pts.length], d = Math.hypot(b.x - a.x, b.y - a.y);
-    const at = (w: number): Pt => { const k = d > 0 ? (w - walked) / d : 0; return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; };
-    if (walked + d >= from) {
+    const at = (w: number): Pt => { const k = d > 0 ? Math.min(1, Math.max(0, (w - walked) / d)) : 0; return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; };
+    if (walked + d >= from - 1e-12) {
       if (!out.length) out.push(at(Math.max(from, walked)));
       out.push(at(Math.min(to, walked + d)));
     }
@@ -49,12 +61,13 @@ export function stretch(pts: Pt[], s: number, size: number): Pt[] {
 }
 
 const closed = (it: VectorItem): Path[] => it.paths.filter((p) => p.closed && p.pts.length > 1);
+const cuttable = (it: VectorItem): Path[] => it.paths.filter((p) => p.pts.length > 1);
 
-/** The nearest point on a shape's closed outlines. */
+/** The nearest point on any of a shape's cuttable outlines (closed or open). */
 export function onOutline(it: VectorItem, p: Pt): { path: Path; s: number; d: number; at: Pt } | null {
   let best: { path: Path; s: number; d: number; at: Pt } | null = null;
-  for (const path of closed(it)) {
-    const n = along(path.pts, p);
+  for (const path of cuttable(it)) {
+    const n = along(path.pts, p, path.closed);
     if (!best || n.d < best.d) best = { path, ...n };
   }
   return best;
@@ -75,15 +88,15 @@ function outlinesOn(doc: Doc, layerId: string): Box[] {
   return b;
 }
 
-/** Where the layer puts tabs on a shape by itself, as the engine does (plan.rs `tab_runs`). */
+/** Where the layer puts tabs on a shape by itself, as the engine does (plan.rs `tab_runs` / `tab_runs_open`). */
 export function autoTabs(doc: Doc, it: VectorItem, l: LineLayer): Pt[] {
   if (!l.tabs || l.perforate || !(l.tabCount > 0) || !(l.tabSize > 0)) return [];
   const all = l.tabsSkipInner ? outlinesOn(doc, it.layerId) : [];
-  return closed(it).flatMap((p) => {
-    const len = lengthOf(p.pts), n = Math.round(l.tabCount);
+  return cuttable(it).flatMap((p) => {
+    const len = lengthOf(p.pts, p.closed), n = Math.round(l.tabCount);
     if (l.tabSize * n * 2 >= len) return [];
-    if (l.tabsSkipInner) { const mine = boxOf(p.pts); if (all.some((b) => holds(b, mine))) return []; }
-    return Array.from({ length: n }, (_, i) => stretch(p.pts, ((i + 0.5) * len) / n, 0)[0]);
+    if (p.closed && l.tabsSkipInner) { const mine = boxOf(p.pts); if (all.some((b) => holds(b, mine))) return []; }
+    return Array.from({ length: n }, (_, i) => stretch(p.pts, ((i + 0.5) * len) / n, 0, p.closed)[0]).filter(Boolean);
   });
 }
 

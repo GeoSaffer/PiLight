@@ -353,6 +353,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .separator()
         .item(&item(app, "view.zoomSel", &tr("Zoom to Selection"), Some("CmdOrCtrl+Shift+0"))?)
         .item(&item(app, "view.fillColor", &tr("Show/Hide Fill Color"), None)?)
+        .item(&item(app, "view.holdingTabs", &tr("Show/Hide Holding Tabs"), None)?)
         .separator()
         .item(&panel_item(app, "view.panel.laser", &tr("Laser"))?)
         .item(&panel_item(app, "view.panel.job", &tr("Job"))?);

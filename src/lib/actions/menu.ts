@@ -163,6 +163,7 @@ export function handleMenu(id: string) {
     "view.zoomOut": () => zoomBus.forEach((f) => f("out")),
     "view.zoomFit": () => zoomBus.forEach((f) => f("fit")),
     "view.fillColor": () => { const p = getPrefs(); setPrefs({ ...p, showFillColor: !p.showFillColor }); toast(p.showFillColor ? t("Fill color hidden") : t("Fill color shown")); },
+    "view.holdingTabs": () => { const p = getPrefs(); setPrefs({ ...p, showHoldingTabs: !p.showHoldingTabs }); toast(p.showHoldingTabs ? t("Holding tabs hidden") : t("Holding tabs shown")); },
     "view.zoomSel": () => zoomBus.forEach((f) => f("sel")),
     "app.prefs": () => setState({ prefsOpen: true }),
     "app.about": () => setState({ aboutOpen: true }),
