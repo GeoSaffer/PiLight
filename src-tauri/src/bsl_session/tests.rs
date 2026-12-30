@@ -21,6 +21,8 @@ enum Did {
 #[derive(Default)]
 struct Card {
     did: Vec<Did>,
+    /// the command bytes of everything it was sent but status polls
+    told: Vec<u8>,
     busy_until: Option<Instant>,
     reply: Vec<u8>,
     /// µm, as the height sensor has it (0: it doesn't answer)
@@ -40,6 +42,9 @@ impl Pipe for Wire {
         let mut c = self.0.lock().unwrap();
         let now = Instant::now();
         let busy = c.busy_until.is_some_and(|t| t > now);
+        if p[6] != 0xaa || p[7] != 0x05 {
+            c.told.push(p[7]);
+        }
         if p[6] == 0xaa {
             let mut r = vec![0xfe, 0xff, 0, 0x14, 0x80, 1, 0xaa, 5];
             r.resize(24, 0);
@@ -114,9 +119,7 @@ fn rig() -> Rig {
     let (tx, rx) = channel();
     let t = std::thread::spawn(move || run_bsl(h, link, rx));
     let r = Rig { card, log, tx, t, _app: app };
-    // past the connect's own jump to the center
     r.wait("Connected");
-    std::thread::sleep(Duration::from_millis(60));
     r
 }
 
@@ -160,6 +163,28 @@ fn job(depths: &[f64]) -> Box<Job> {
         repeat: 1,
     };
     Box::new(Job { sections: depths.iter().map(sec).collect(), start: Pt::new(70.0, 70.0) })
+}
+
+/// Connecting only reads the card's status: an Omni XE that was still starting up went to its red light (PiLight#266).
+/// Studio's first messages go out once, before the first thing the laser is asked to do.
+#[test]
+fn connecting_tells_the_card_nothing() {
+    let r = rig();
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(r.card.lock().unwrap().told.is_empty());
+    let first = [0x10, 0x34, 0x10, 0x10, 0x2e, 0x41];
+    for n in 1..=2 {
+        r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        while r.log.lock().unwrap().iter().filter(|l| l.contains("Job finished")).count() < n && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let told = r.card.lock().unwrap().told.clone();
+    assert_eq!(told[..6], first);
+    assert_eq!(told.windows(6).filter(|w| *w == first).count(), 1);
+    assert_eq!(r.did(), [Did::Burned(20)]);
+    r.end();
 }
 
 #[test]

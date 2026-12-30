@@ -95,25 +95,17 @@ pub fn run_bsl<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) 
     let console = |dir: &'static str, text: String| {
         crate::session::emit(&app, "laser-console", ConsoleMsg { dir, text });
     };
-    // Studio's first messages, then a jump to the center
-    let mut seq: u8 = 0;
-    for p in bsl::hello() {
-        if let Err(e) = link.status(&p) {
-            console("error", format!("The laser's USB card didn't answer: {e}"));
-            crate::session::closed(&app);
-            return;
-        }
-    }
-    for p in bsl::pack(&[bsl::hello_jump()], &mut seq, bsl::MAX_BODY) {
-        if let Err(e) = link.command(&p) {
-            console("error", format!("The laser's USB card didn't take a command: {e}"));
-            crate::session::closed(&app);
-            return;
-        }
+    let mut link = link;
+    // only read at first (see `Bsl::greet`)
+    if let Err(e) = link.poll() {
+        console("error", format!("The laser's USB card didn't answer: {e}"));
+        crate::session::closed(&app);
+        return;
     }
     console("info", "Connected ✓ (BSL galvo card)".into());
+    console("info", "Just switched on? Wait until the laser's own light says it's ready before you frame or start.".into());
     status_ev(&app, "Idle");
-    let mut s = Bsl { link, seq, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0, goes_up: None };
+    let mut s = Bsl { link, greeted: false, seq: 0, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0, goes_up: None };
     crate::session::run(&app, &rx, &mut s);
 }
 
@@ -140,6 +132,8 @@ fn queue_records(records: &[Vec<u8>], times: Option<&[u32]>, q: &mut Feed) {
 
 struct Bsl {
     link: BslLink,
+    /// the card has had Studio's first messages (`greet`)
+    greeted: bool,
     seq: u8,
     screen: u8,
     run: Option<Run>,
@@ -158,6 +152,9 @@ impl<R: Runtime> Session<R> for Bsl {
         }
         if let Some(why) = machine.power_unknown() {
             h.console("error", why);
+            return Next::Go;
+        }
+        if !self.greet(h) {
             return Next::Go;
         }
         let job: Arc<Job> = job.into();
@@ -272,6 +269,9 @@ impl<R: Runtime> Session<R> for Bsl {
         if !shapes.iter().any(|s| s.len() >= 2) {
             return;
         }
+        if !self.greet(h) {
+            return;
+        }
         let recs = bsl::encode_frame(&shapes, &machine, FRAME_LOOPS);
         for p in bsl::before_job(self.screen) {
             let _ = self.link.status(&p);
@@ -330,6 +330,10 @@ impl<R: Runtime> Session<R> for Bsl {
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
+        if !self.greet(h) {
+            crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
+            return;
+        }
         let MeasureHow::Sensor { distance: Some(target) } = how else {
             // Device Settings ▸ Read It Now: nothing moves
             let r = read_height(&mut self.link, &mut self.screen);
@@ -359,6 +363,9 @@ impl<R: Runtime> Session<R> for Bsl {
             h.console("error", "The laser is busy; stop it first.".into());
             return;
         }
+        if !self.greet(h) {
+            return;
+        }
         match turn(&mut self.link, &mut self.seq, steps, per_rotation, &mut 0, &mut |_| {}) {
             Ok(()) => h.console("info", format!("Turned the rotary {steps} steps.")),
             Err(e) => h.console("error", e),
@@ -374,6 +381,9 @@ impl<R: Runtime> Session<R> for Bsl {
         };
         if self.run.is_some() {
             return h.console("error", "The laser is busy; move the head when it's idle.".into());
+        }
+        if !self.greet(h) {
+            return;
         }
         if let Err(e) = self.move_z(h, up.clamp(-Z_JOG_MM, Z_JOG_MM), k) {
             h.alert(e);
@@ -750,6 +760,27 @@ fn focus_step(d: f64, target: f64, tried: bool) -> Result<Option<f64>, String> {
 }
 
 impl Bsl {
+    /// Studio's first messages, then a jump to the center, before the first thing the laser is asked to do and not when
+    /// connecting: they hold the `10 00 03` that also comes right before a job, and an Omni XE connected while it was still
+    /// starting up went to its red light (PiLight#266). That these messages did it is a guess: its card answers them the
+    /// same as when it's ready.
+    fn greet<R: Runtime>(&mut self, h: &Host<R>) -> bool {
+        if self.greeted {
+            return true;
+        }
+        let first = bsl::hello().iter().try_for_each(|p| self.link.status(p).map(drop));
+        let sent = first.and_then(|()| bsl::pack(&[bsl::hello_jump()], &mut self.seq, bsl::MAX_BODY).iter().try_for_each(|p| self.link.command(p).map(drop)));
+        match sent {
+            Ok(()) => {
+                // the jump takes 10 ms: nothing else moves before it's over
+                std::thread::sleep(Duration::from_millis(30));
+                self.greeted = true;
+            }
+            Err(e) => h.alert(format!("The laser didn't take PiLight's first command: {e}. If it was just switched on, wait until its light says it's ready, then try again.")),
+        }
+        self.greeted
+    }
+
     /// Auto focus: move the head, down or up, until the sensor reads the lens's own distance. Each move is checked with
     /// the sensor before the next. Gives what the sensor reads in the end, and whether the head had to move.
     fn focus<R: Runtime>(&mut self, h: &Host<R>, target: f64) -> Result<(f64, bool), String> {
