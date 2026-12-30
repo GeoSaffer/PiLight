@@ -5,7 +5,8 @@ A plugin adds a feature to PiLight, such as a button, a panel, a drawing tool or
 ## Adding one
 
 1. Choose **Tools ▸ Plugins…**, or {{tools.plugins}} on the Settings toolbar, then **Browse**.
-2. Press **Install** beside the plugin you want.
+2. Press **Install** beside the plugin you want. The buttons under the search box, such as **Pictures** and **Projects**, show only
+   the plugins of that kind. A search looks through all of them.
 3. Read what it will be able to do, then press **Install** again.
 
 Its buttons appear in the menus and toolbars, and its panels as tabs on the right. The first time, your computer may ask whether

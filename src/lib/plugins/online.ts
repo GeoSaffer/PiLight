@@ -1,9 +1,20 @@
 // PiLight's list of plugins (the Plugins window ▸ Browse), after the registry (registry_stub.rs) has checked its signature: what's in it, and
 // which plugins PiLight has turned off.
-import { language } from "../i18n";
+import { language, t } from "../i18n";
 import { newer } from "../pidev/load";
 import { cleanIcon, type PluginIcon } from "./icon";
 import { PERMISSIONS, platform, readPlatforms, type Permission, type Platform } from "./manifest";
+
+/** What a listed plugin is for, in the order the Plugins window shows them. PiLight's list says which, not the plugin, so one can be
+ *  moved without a new version of it. */
+export const CATEGORIES = ["pictures", "projects", "shapes", "lasers"] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const categoryName = (c: Category): string => ({ pictures: t("Pictures||plugins"), projects: t("Projects||plugins"), shapes: t("Shapes||plugins"), lasers: t("Lasers||plugins") })[c];
+/** The categories with something in them, and how many; none when there's nothing to choose between. */
+export function categoriesOf(plugins: Pick<Listed, "category">[]): { id: Category; count: number }[] {
+  const some = CATEGORIES.map((id) => ({ id, count: plugins.filter((p) => p.category === id).length })).filter((c) => c.count);
+  return some.length > 1 ? some : [];
+}
 
 export interface Listed {
   id: string;
@@ -16,6 +27,8 @@ export interface Listed {
   icon: PluginIcon | null;
   size: number;
   platforms: Platform[];
+  /** null: a list without them, or one this version doesn't know */
+  category: Category | null;
 }
 /** A plugin PiLight has turned off: up to and with a version, or every one */
 export interface Block { id: string; upTo: string | null; why: string }
@@ -36,6 +49,7 @@ export function readList(v: any): PluginList {
       return {
         id: p.id, name: text(p.name, 40), version: p.version, api: Number(p.api) || 0, publisher: text(p.publisher, 60), description: text(p.described?.[language()], 300) || text(p.description, 300), size: Number(p.size) || 0, platforms: readPlatforms(p.platforms),
         permissions: (Array.isArray(p.permissions) ? p.permissions : []).filter((x: any) => Object.prototype.hasOwnProperty.call(PERMISSIONS, x)), icon: typeof icon === "string" ? null : icon,
+        category: CATEGORIES.includes(p.category) ? p.category : null,
       };
     }),
   };

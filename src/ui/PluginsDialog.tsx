@@ -6,7 +6,7 @@ import { getState, setState, toast, useStore } from "../lib/store";
 import { blockedIn, checkList, elsewhere, fetchListed, forHere, forPlatform, forgetDevice, installPlugin, readPluginFile, removePlugin, resumePlugins, setDeveloper, setPluginOn, usePlugins, updateOf, useWith, type Plugin } from "../lib/plugins/host";
 import { API } from "../lib/plugins/boot";
 import { PERMISSIONS, platform, platformNames, sizeText, type Package } from "../lib/plugins/manifest";
-import { updateFor, type Listed, type PluginList } from "../lib/plugins/online";
+import { categoriesOf, categoryName, updateFor, type Category, type Listed, type PluginList } from "../lib/plugins/online";
 import type { PluginIcon as Icon } from "../lib/plugins/icon";
 import { MenuIcon } from "./MenuIcon";
 import { Toggle } from "./fields";
@@ -38,6 +38,7 @@ export function PluginsDialog() {
   const [shown, setShown] = useState<string | null>(null);
   const [browse, setBrowse] = useState(false);
   const [find, setFind] = useState("");
+  const [category, setCategory] = useState<Category | null>(null);
   /** the listed plugin being fetched */
   const [busy, setBusy] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -80,7 +81,9 @@ export function PluginsDialog() {
   const remove = async (p: Plugin) => {
     if (await ask(t("Remove {name}?", { name: p.manifest.name }), { title: t("Plugins"), kind: "warning" })) await removePlugin(p.manifest.id);
   };
-  const listed = (st.list?.plugins ?? []).filter((e) => `${e.name} ${e.publisher} ${e.description}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const categories = categoriesOf(st.list?.plugins ?? []), only = categories.some((c) => c.id === category) ? category : null;
+  // a search looks through all of them
+  const listed = (st.list?.plugins ?? []).filter((e) => (find.trim() || !only || e.category === only) && `${e.name} ${e.publisher} ${e.description}`.toLowerCase().includes(find.trim().toLowerCase()));
   const old = pick && st.plugins.find((p) => p.manifest.id === pick.manifest.id);
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
@@ -114,6 +117,15 @@ export function PluginsDialog() {
           {st.list && (
             <div className="plugins-find">
               <input type="search" placeholder={t("Search plugins")} aria-label={t("Search plugins")} value={find} onChange={(e) => setFind(e.target.value)} />
+              {categories.length > 0 && !find.trim() && (
+                <div className="plugins-categories" role="group" aria-label={t("Categories")}>
+                  {[{ id: null, count: st.list.plugins.length }, ...categories].map((c) => (
+                    <button key={c.id ?? "all"} className={only === c.id ? "on" : ""} aria-pressed={only === c.id} onClick={() => setCategory(c.id)}>
+                      {c.id ? categoryName(c.id) : t("All||plugins")} <span>{c.count}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <div className="plugins-body">
