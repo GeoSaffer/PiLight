@@ -1,5 +1,7 @@
 // Files the user picks for a plugin, the places and 3D views in its windows, and the kinds of files it opens
 import { onTab, readFields, readForm, readPreview, showing, tabAt, valuesOf, type Picked } from "../src/lib/plugins/form";
+import { KINDS, known } from "../src/lib/cad/known";
+import { ply } from "../src/lib/cad/solids";
 import { readManifest } from "../src/lib/plugins/manifest";
 
 export default function (check: (ok: boolean, what: string) => void) {
@@ -17,6 +19,16 @@ export default function (check: (ok: boolean, what: string) => void) {
     const words = readFields([{ type: "text", id: "t", lines: true, most: 12 }, { type: "text", id: "u" }, { type: "font", id: "g", value: "Georgia" }], false, true), w = valuesOf(words, { t: " Anna\r\nand  Bob\u202e!!", u: "a\nb", g: "" });
     check(w.t === "Anna\nand Bob" && w.u === "a b" && w.g === "Georgia", "text on several lines, and a font");
     check(no(() => readFields([{ type: "font", id: "g" }])), "no font in a panel");
+  }
+  {
+    // STEP and IGES files as a PLY file: two triangles, the second red
+    const at = { attributes: { position: { array: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1] } }, index: { array: [0, 1, 2, 3, 4, 5] } }, face = (n: number, color: number[] | null) => ({ first: n, last: n, color });
+    const of = (b: Uint8Array | null) => { const s = new TextDecoder("latin1").decode(b!), end = s.indexOf("end_header\n") + 11; return { head: s.slice(0, end), rest: b!.length - end, v: new DataView(b!.buffer, end) }; };
+    const two = of(ply({ success: true, meshes: [{ ...at, brep_faces: [face(0, null), face(1, [1, 0.214, 0])] }] })), one = of(ply({ success: true, meshes: [{ ...at, color: [1, 0, 0], brep_faces: [] }, { ...at, color: [1, 0, 0], brep_faces: [] }] }));
+    check(/vertex 6\n/.test(two.head) && /red/.test(two.head) && two.rest === 6 * 15 + 2 * 13 && two.v.getUint8(12) === 255 && two.v.getUint8(13) === 255 && two.v.getUint8(3 * 15 + 13) === 127 && two.v.getUint8(3 * 15 + 14) === 0, "a solid's faces keep their colors");
+    check(/vertex 12\n/.test(one.head) && !/red/.test(one.head) && one.rest === 12 * 12 + 4 * 13 && one.v.getInt32(12 * 12 + 2 * 13 + 1, true) === 6, "one color is none, and the parts go one after another");
+    check(ply({ success: true }) === null && KINDS.stp === "step" && KINDS.igs === "iges", "nothing solid in it");
+    void known(new Uint8Array(9)).then((k) => { if (k) throw new Error("not the reader PiLight knows"); });
   }
   check(no(() => readFields([file])) && no(() => readFields([file], true)), "none in a panel");
   check(no(() => readForm({ title: "x", fields: [file], remember: ["f"] })), "a file isn't remembered");

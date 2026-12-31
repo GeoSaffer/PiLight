@@ -134,7 +134,7 @@ class Running implements Caller {
   private runs = new Map<number, { tab: string; command: { title: string }; changes: number; /** the design before and after its changes */ undo?: { first: Doc; last: Doc }; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
   private form: { id: number; asked: Values | null; next: Values | null; last: Values; typed?: ReturnType<typeof setTimeout> } | null = null;
-  private files = new Files();
+  private files = new Files(() => this.p.solids);
   private seq = 0;
   /** its open panels: whether one is being drawn, and has to be again */
   private panes = new Map<string, { asked: boolean; again: boolean }>();
@@ -238,7 +238,7 @@ class Running implements Caller {
       try {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
-        if (method === "ui.read" || method === "ui.saveFile" || method === "ui.savePart" || method === "ui.saved") {
+        if (method === "ui.read" || method === "ui.convert" || method === "ui.saveFile" || method === "ui.savePart" || method === "ui.saved") {
           void this.file(method, JSON.parse(args) as unknown[], pixels)
             .then((r) => (r instanceof WithPixels ? { ok: true, text: "{}", pixels: r.pixels } : { ok: true, text: JSON.stringify(r) }), (e) => ({ ok: false, text: e instanceof Error ? e.message : String(e) }))
             .then((a) => { if (this.worker) this.send({ do: "answer", id, ...a, long: this.runs.size > 0 }); });
@@ -270,6 +270,7 @@ class Running implements Caller {
   /** Files the user picked for it, and one it saves where they say */
   private async file(method: string, args: unknown[], bytes: Uint8Array | null) {
     if (method === "ui.read") return this.files.read(args);
+    if (method === "ui.convert") return this.files.convert(args);
     if (method === "ui.savePart") return this.files.part(args, bytes);
     if (method === "ui.saved") return this.files.end(args);
     if (!this.runs.size) throw new Error("A file can only be saved from one of the plugin's buttons.");

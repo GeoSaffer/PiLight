@@ -7,6 +7,7 @@ import { plain } from "./check";
 import { EXTENSION, readFields, type Field } from "./form";
 import { cleanIcon, type PluginIcon } from "./icon";
 import { STEPS, type StepAt } from "./steps";
+import { known as knownReader } from "../cad/known";
 import { metered } from "./wasm";
 import { LIMITS } from "./engine";
 import type { OwnPane } from "../dock";
@@ -112,6 +113,8 @@ export interface Package {
   manifest: Manifest;
   source: string;
   native: Uint8Array | null;
+  /** the reader of STEP and IGES files it brings along, if it does (cad/solids.ts) */
+  solids: Uint8Array | null;
   /** PiLight checked and signed it, with this key (null: nobody did) */
   signed: string | null;
   /** its own texts in the language in use, by the English */
@@ -164,11 +167,11 @@ const translated = (v: unknown, texts: Record<string, string>, key = ""): unknow
   : typeof v === "string" && SHOWN.includes(key) && Object.prototype.hasOwnProperty.call(texts, v) ? texts[v] : v;
 
 /** Read and check a manifest. `icon`: an icon file's text, or null if there's no such file. */
-export function readManifest(text: string, icon: (path: string) => string | null, texts: Record<string, string> = {}): Manifest & { main: string; wasm: string | null } {
+export function readManifest(text: string, icon: (path: string) => string | null, texts: Record<string, string> = {}): Manifest & { main: string; wasm: string | null; solids: string | null } {
   let raw: unknown;
   try { raw = translated(JSON.parse(text.replace(/^\uFEFF/, "")), texts); } catch { throw bad("not valid JSON."); }
   const m = obj(raw, "it");
-  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "computers", "platforms", "permissions", "lasers", "activate", "contributes"], "plugin.json");
+  known(m, ["$schema", "id", "name", "version", "api", "publisher", "description", "main", "wasm", "solids", "computers", "platforms", "permissions", "lasers", "activate", "contributes"], "plugin.json");
   if (typeof m.id !== "string" || !ID.test(m.id)) throw bad("id must be a reverse domain name in lowercase, such as com.example.jigsaw.");
   const name = plain(m.name, 40);
   if (!name) throw bad("name is missing.");
@@ -178,7 +181,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
   if (typeof m.api !== "number" || !Number.isInteger(m.api) || m.api < 1) throw bad("api must be a whole number.");
   if (m.api > API) throw new Error(t("{name} needs a newer PiLight.", { name }));
   if (typeof m.main !== "string" || !/^[\w./-]+\.js$/.test(m.main)) throw bad("main must name a .js file.");
-  if (m.wasm !== undefined && (typeof m.wasm !== "string" || !/^[\w./-]+\.wasm$/.test(m.wasm))) throw bad("wasm must name a .wasm file.");
+  for (const k of ["wasm", "solids"] as const) if (m[k] !== undefined && (typeof m[k] !== "string" || !/^[\w./-]+\.wasm$/.test(m[k]))) throw bad(`${k} must name a .wasm file.`);
   const platforms = m.platforms === undefined ? ALL : (list(m.platforms, "platforms") as Platform[]);
   if (!platforms.length || platforms.some((p) => !ALL.includes(p))) throw bad(`platforms must be some of ${ALL.join(", ")}.`);
   const computers = list(m.computers, "computers").map((c) => {
@@ -319,7 +322,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps, boxes, files };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, solids: (m.solids as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps, boxes, files };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */
@@ -334,12 +337,15 @@ export async function readPackage(bytes: Uint8Array, checked = false): Promise<P
     return code ? [[code, readTexts(text(f)!, f)]] : [];
   }));
   const texts = all.get(language()) ?? {};
-  const { main, wasm, ...manifest } = readManifest(json, text, texts), english = readManifest(json, text).description;
+  const { main, wasm, solids: reader, ...manifest } = readManifest(json, text, texts), english = readManifest(json, text).description;
   const described = Object.fromEntries([...all].flatMap(([code, l]) => (l[english] ? [[code, plain(l[english], 300)]] : [])));
   const source = text(main);
   if (source === null) throw bad(`${main} isn't in the package.`);
   const native = wasm === null ? null : files.get(wasm) ?? null;
   if (wasm !== null && !native) throw bad(`${wasm} isn't in the package.`);
   if (native && checked) metered(native, LIMITS.nativeMemory); // said now, not when it's first used
-  return { manifest, source, native, signed: null, texts, described, size: bytes.length };
+  const solids = reader === null ? null : files.get(reader) ?? null;
+  if (reader !== null && !solids) throw bad(`${reader} isn't in the package.`);
+  if (solids && checked && !(await knownReader(solids))) throw bad(`${reader} isn't the reader of STEP and IGES files PiLight knows.`);
+  return { manifest, source, native, solids, signed: null, texts, described, size: bytes.length };
 }

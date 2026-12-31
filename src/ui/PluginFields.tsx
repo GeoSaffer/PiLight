@@ -10,6 +10,9 @@ import { displayDigits, toDisplay, unitLabel } from "../lib/units";
 import { Num, Select, Toggle } from "./fields";
 import { FontPicker } from "./FontPicker";
 
+/** other ends of the same kinds of files: not said twice */
+const SHORT: Record<string, string> = { stp: "step", igs: "iges", jpeg: "jpg" };
+
 interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) => void; /** a number still being typed */ typing?: (id: string, v: Value) => void; press?: (id: string, label: string) => void; /** buttons that are off */ off?: string[]; /** a password was typed, or taken out ("") */ password?: (id: string, text: string) => void; /** what the user paints with, in a window with a brush */ brush?: Brush; setBrush?: (b: Brush) => void ; /** windows: the user picks a file for a field */ pick?: (id: string) => Promise<Picked | null>; /** the size that fits, for each place's Fit button */ fit?: (id: string) => number | null }
 
 export const PluginFields = ({ fields, values, set, typing, press, off, password, brush, setBrush, pick, fit }: Props) => (
@@ -103,7 +106,7 @@ function FileField({ f, v, set, pick }: { f: Field & { type: "file" }; v: Picked
     <div className="field plugin-file" title={f.hint || undefined}>
       <span className="field-label">{f.label}</span>
       <button className="btn" onClick={() => void pick(f.id).then((x) => x && set(x)).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"))}>{v ? t("Choose another file…") : t("Choose a file…")}</button>
-      <span className="muted-text plugin-file-name">{v ? v.name : t("or drop one here ({kinds})", { kinds: f.extensions.map((x) => x.toUpperCase()).join(", ") })}</span>
+      <span className="muted-text plugin-file-name">{v ? v.name : t("or drop one here ({kinds})", { kinds: f.extensions.filter((x) => !(SHORT[x] && f.extensions.includes(SHORT[x]))).map((x) => x.toUpperCase()).join(", ") })}</span>
     </div>
   );
 }
