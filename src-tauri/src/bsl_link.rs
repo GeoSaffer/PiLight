@@ -75,6 +75,8 @@ pub struct BslLink {
     pub trace: bool,
     /// the last status that went into the log: its state and done bytes
     seen: Option<(u8, u8)>,
+    /// the last status wasn't one PiLight knows: another kind of card (issue 291)
+    pub strange: bool,
 }
 
 /// Wait for a transfer, at most `d`; dropping it on timeout cancels it.
@@ -99,6 +101,7 @@ impl BslLink {
             .map_err(|e| format!("Couldn't list USB devices: {e}"))?
             .find(|d| crate::usbscan::identify(d.vendor_id(), d.product_id(), d.product_string().unwrap_or("")).map(|c| c.0) == Some("bsl"))
             .ok_or("PiLight can't see the BSL galvo card on USB. Is the laser switched on and plugged in to this computer?")?;
+        crate::connlog::line("·", &format!("USB card {:04x}:{:04x} {:04x} {:?} {:?}", info.vendor_id(), info.product_id(), info.device_version(), info.manufacturer_string().unwrap_or(""), info.product_string().unwrap_or("")));
         #[cfg(target_os = "windows")]
         let driver = info.driver();
         #[cfg(not(target_os = "windows"))]
@@ -110,7 +113,7 @@ impl BslLink {
                     format!("Couldn't open the laser's USB card through its Cypress driver ({}): {e}. Is LightBurn or the laser's own app still connected to it?", driver.unwrap_or("?"))
                 })?;
                 crate::connlog::line("·", "BSL card: through the Cypress CyUSB3 driver");
-                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: None });
+                return Ok(BslLink { pipe: Box::new(pipe), trace: true, seen: None, strange: false });
             }
         }
         let dev = info.open().map_err(|e| claim_failed(&e.to_string(), "Couldn't open"))?;
@@ -118,13 +121,13 @@ impl BslLink {
             .detach_and_claim_interface(0)
             .or_else(|_| dev.claim_interface(0))
             .map_err(|e| claim_failed(&e.to_string(), "Couldn't use"))?;
-        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: None })
+        Ok(BslLink { pipe: Box::new(NusbPipe(iface)), trace: true, seen: None, strange: false })
     }
 
     /// A stand-in card (tests).
     #[cfg(test)]
     pub(crate) fn on(pipe: Box<dyn Pipe>) -> BslLink {
-        BslLink { pipe, trace: false, seen: None }
+        BslLink { pipe, trace: false, seen: None, strange: false }
     }
 
     fn out(&self, ep: u8, p: &[u8]) -> Result<(), String> {
@@ -175,7 +178,9 @@ impl BslLink {
             crate::connlog::line("←", &format!("[poll] {}", short_hex(&r)));
         }
         self.seen = says;
-        Ok(pilight_core::bsl::parse_status(&r))
+        let st = pilight_core::bsl::parse_status(&r);
+        self.strange = st.is_none();
+        Ok(st)
     }
 }
 

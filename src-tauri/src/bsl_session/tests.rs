@@ -33,6 +33,8 @@ struct Card {
     wrong_way: bool,
     /// it takes the head's move, and nothing moves
     stuck: bool,
+    /// it answers as the card of issue 291 does
+    strange: bool,
 }
 
 struct Wire(Arc<Mutex<Card>>);
@@ -92,6 +94,9 @@ impl Pipe for Wire {
         Ok(())
     }
     fn bulk_in(&self, _ep: u8, _max: usize, _t: Duration) -> Result<Vec<u8>, PipeErr> {
+        if self.0.lock().unwrap().strange {
+            return Ok(vec![0, 0, 0xff, 0xff, 0x80, 0, 0xaa, 5, 0, 0, 0, 0]);
+        }
         Ok(self.0.lock().unwrap().reply.clone())
     }
 }
@@ -364,5 +369,21 @@ fn a_card_that_never_says_done_can_be_used_again_after_stop() {
     r.tx.send(planned(job(&[0.0]), cox())).unwrap();
     r.wait("Burning");
     assert!(!r.log.lock().unwrap().iter().any(|l| l.contains("busy")));
+    r.end();
+}
+
+/// A card that answers in another way (PiLight#291) isn't sent anything it might take for something else; once it answers as
+/// expected, it's used.
+#[test]
+fn a_card_pilight_doesnt_know_is_only_asked() {
+    let r = rig();
+    r.card.lock().unwrap().strange = true;
+    std::thread::sleep(Duration::from_millis(400));
+    r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+    r.wait("answers in a way");
+    assert!(r.card.lock().unwrap().told.is_empty() && r.did().is_empty(), "nothing but status polls goes out");
+    r.card.lock().unwrap().strange = false;
+    r.tx.send(planned(job(&[0.0]), cox())).unwrap();
+    r.wait("Burning");
     r.end();
 }

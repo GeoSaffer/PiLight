@@ -1,0 +1,33 @@
+{
+  "pidev": 1,
+  "id": "com.nortd-labs.lasersaur-grbl",
+  "version": "1.0.0",
+  "verified": true,
+  "manufacturer": "Nortd Labs",
+  "model": "Lasersaur GRBL",
+  "author": "PiLight",
+  "about": "The open-source Lasersaur with GRBL on its controller, over USB. It homes when it connects, to the rear left. PiLight reads its work area from the laser. The original controller software isn't supported.",
+  "laser": {
+    "kind": "co2",
+    "motion": "gantry",
+    "watts": [
+      90
+    ],
+    "workArea": {
+      "x": 1200,
+      "y": 600
+    }
+  },
+  "driver": {
+    "id": "grbl",
+    "settings": {
+      "maxRate": 5000,
+      "accel": 150,
+      "homeOnConnect": true
+    }
+  },
+  "connect": {
+    "start": "usb",
+    "usb": {}
+  }
+}

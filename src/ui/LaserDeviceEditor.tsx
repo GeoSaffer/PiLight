@@ -4,7 +4,7 @@
 // Laser's list like any other, and can be saved as a file to share or ship. In Add Laser it is "Set it up myself";
 // Device Settings ▸ Edit Device… opens it on its own.
 import { t as tr } from "../lib/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { setState, toast, useStore } from "../lib/store";
@@ -108,6 +108,9 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   /** from scratch and The laser not opened yet: a driver brings its own laser type and work area */
   const [untouched, setUntouched] = useState(false);
   useEffect(() => { if (step === "laser") setUntouched(false); }, [step]);
+  // each page starts at its top: a short one after a long one scrolled down came up empty (PiLight#290)
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { for (let e: HTMLElement | null = root.current; e; e = e.parentElement) e.scrollTop = 0; }, [step]);
   const [idEdited, setIdEdited] = useState(!!start?.json?.id);
   const [loaded, setLoaded] = useState<DevicePackage | null>(null);
   const [lb, setLb] = useState<LbDevice[] | null>(null);
@@ -220,7 +223,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   };
 
   return (
-    <div className="device-editor">
+    <div className="device-editor" ref={root}>
       <nav className="prefs-tabs">
         {STEPS.filter(([s]) => s !== "start" || !start).map(([s, label]) => (
           <button key={s} className={s === step ? "on" : ""} disabled={!pkg && s !== "start"} onClick={() => setStep(s)}>{label}</button>

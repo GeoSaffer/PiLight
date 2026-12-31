@@ -58,6 +58,8 @@ same laser as before, for every power. Where the data came from:
   - Comgrow Z1: confirmed by an owner over USB, 2026-12-28 (PiLight#258).
   - Atomstack Swift: confirmed by an owner over USB, 2026-12-29 (PiLight#278).
   - Monport Mega S: confirmed by an owner over USB, 2026-12-26.
+  - Nortd Labs Lasersaur GRBL (new): an owner's shared settings and laser test over USB, all five steps, 2026-12-30 (PiLight#292 to
+    #294). The work area, top speed and acceleration are what the laser itself reports.
   - Longer B1, 30 W: an owner's laser test over USB, all five steps, 2026-12-27 (confirmed before by others).
   - Carverall A1 Pro (10 W, new): an owner's laser test over USB, all five steps, 2026-12-27. The work area is what the
     laser itself reports; it homes to the front left.

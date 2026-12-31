@@ -45,6 +45,8 @@ const SEND_FOR: Duration = Duration::from_millis(50);
 /// After Stop, this long past the end of the moves it has, a card that still doesn't say it's done is taken to be:
 /// else every later Frame and Start is refused as "busy" until the laser is connected again (issues 245 and 246).
 const DONE_WAIT: Duration = Duration::from_secs(5);
+/// Its answers aren't those of the cards PiLight knows, so it wouldn't understand what it's sent either.
+const STRANGE: &str = "This laser's card answers in a way PiLight doesn't know yet, so PiLight can't frame or run jobs on it. If you just switched the laser on, wait until its light says it's ready and try again.";
 /// A job this long past its end without a word from the card: the user is told, once.
 const LATE: Duration = Duration::from_secs(10);
 /// Frame loops queued at a time.
@@ -103,6 +105,9 @@ pub fn run_bsl<R: Runtime>(app: AppHandle<R>, link: BslLink, rx: Receiver<Cmd>) 
         return;
     }
     console("info", "Connected ✓ (BSL galvo card)".into());
+    if link.strange {
+        console("error", STRANGE.into());
+    }
     console("info", "Just switched on? Wait until the laser's own light says it's ready before you frame or start.".into());
     status_ev(&app, "Idle");
     let mut s = Bsl { link, greeted: false, seq: 0, screen: 0x0a, run: None, last_poll: Instant::now(), last_prog: Instant::now(), failures: 0, goes_up: None };
@@ -765,6 +770,10 @@ impl Bsl {
     /// starting up went to its red light (PiLight#266). That these messages did it is a guess: its card answers them the
     /// same as when it's ready.
     fn greet<R: Runtime>(&mut self, h: &Host<R>) -> bool {
+        if self.link.strange && !matches!(self.link.poll(), Ok(Some(_))) {
+            h.alert(STRANGE.into());
+            return false;
+        }
         if self.greeted {
             return true;
         }
