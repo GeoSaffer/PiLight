@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 import { cacheImage, imageCache } from "../actions/importing";
+import { t } from "../i18n";
 import { subjectReady } from "../subjectModel";
 import { No } from "./check";
 import type { ImageItem } from "../types";
@@ -16,6 +17,15 @@ async function loaded(it: ImageItem, id = it.imageId): Promise<HTMLImageElement>
   const el = imageCache.get(id)?.el;
   if (el && !(el.complete && el.naturalWidth)) await el.decode().catch(() => {});
   if (!el?.naturalWidth) throw new No(`The image ${it.name} can't be read.`);
+  return el;
+}
+/** An image file as the browser reads it, turned the way the camera was held */
+async function decoded(bytes: Uint8Array<ArrayBuffer>): Promise<HTMLImageElement> {
+  const el = new Image(), url = URL.createObjectURL(new Blob([bytes]));
+  el.src = url;
+  await el.decode().catch(() => {});
+  URL.revokeObjectURL(url);
+  if (!el.naturalWidth) throw new Error(t("The image can't be read."));
   return el;
 }
 function canvas(w: number, h: number) {
@@ -42,15 +52,17 @@ export const pictures = {
     await el.decode().catch(() => { throw new No("The image can't be read."); });
     return copy(el, size);
   },
+  /** An image file's pixels, with its longer side at most `size` */
+  file: async (bytes: Uint8Array<ArrayBuffer>, size: number) => copy(await decoded(bytes), size),
   has: (id: string) => imageCache.has(id),
   /** The picture (or the one it was made from) with its longer side at most `size` pixels, as it was imported */
   async read(it: ImageItem, size: number, from?: string) {
     return copy(await loaded(it, from), size);
   },
   /** What a picture shows, one byte a pixel, of a copy as `read` gives it; null if this computer can't tell (subject.rs) */
-  async subject(it: ImageItem, size: number, from?: string): Promise<{ width: number; height: number; mask: ArrayBuffer } | null> {
+  async subject(it: ImageItem | Uint8Array<ArrayBuffer>, size: number, from?: string): Promise<{ width: number; height: number; mask: ArrayBuffer } | null> {
     if (!(await subjectReady())) return null;
-    const el = await loaded(it, from), k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
+    const el = it instanceof Uint8Array ? await decoded(it) : await loaded(it, from), k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
     const { c, g } = canvas(Math.max(1, Math.round(el.naturalWidth * k)), Math.max(1, Math.round(el.naturalHeight * k)));
     // see-through is white, as when it's engraved
     g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);

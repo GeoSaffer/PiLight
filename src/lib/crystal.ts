@@ -14,6 +14,8 @@ export interface Crystal {
   index: number;
   dots: number;
   layers: number;
+  /** shown dark inside, so the dots of a photo look white in a light theme too */
+  dark?: boolean;
 }
 export type CrystalItem = ImageItem & { crystal: Crystal };
 

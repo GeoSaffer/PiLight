@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "激光头在光束旁边有红点或十字指示灯。工具 ▸ 校准激光… ▸ 红点 可测量它距光束多远",
  "The head's current position on the bed": "激光头在工作台上的当前位置",
  "The image as imported next to how it will engrave": "导入的图像与雕刻效果并排显示",
+ "The image can't be read.": "无法读取该图像。",
  "The image is still loading. Try again in a moment.": "图像仍在加载，请稍后再试。",
  "The image it gave back has another size.": "它返回的图片尺寸不同。",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "红外光源的场域与蓝光略有不同。0 = 相同缩放",

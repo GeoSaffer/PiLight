@@ -180,15 +180,16 @@ export default function CrystalView() {
           area = a;
           if (ground) { world.remove(ground); clear(ground); }
           world.add((ground = table(s.doc, a, C)));
+          ground.renderOrder = -1; // under the crystal, also when that's dark inside
           orbit.maxDistance = Math.hypot(a.w, a.h, 100) * 6;
         }
-        const x = now?.crystal, taken = !!now && s.selection.includes(now.id), key = x ? JSON.stringify([x.shape, x.width, x.depth, x.height, taken]) : "";
+        const x = now?.crystal, taken = !!now && s.selection.includes(now.id), key = x ? JSON.stringify([x.shape, x.width, x.depth, x.height, x.dark, taken]) : "";
         if (key !== glassOf) {
           glassOf = key;
           if (glass) { body.remove(glass); clear(glass); glass = null; }
           if (x) {
-            const make = (look: "glass") => solid({ kind: x.shape === "block" ? "box" : x.shape, size: [x.width, x.depth, x.height], at: [0, 0, 0], look }, C);
-            body.add((glass = make("glass")));
+            const make = (look: "glass" | "dark") => solid({ kind: x.shape === "block" ? "box" : x.shape, size: [x.width, x.depth, x.height], at: [0, 0, 0], look }, C);
+            body.add((glass = make(x.dark ? "dark" : "glass")));
             // taken: its edges stand out
             if (!taken) for (const o of glass.children) if (o instanceof THREE.LineSegments) (o.material as THREE.LineBasicMaterial).opacity = 0.4;
           }
@@ -198,7 +199,7 @@ export default function CrystalView() {
           pointsOf = id;
           const swap = (p: THREE.Points | null) => { if (points) { body.remove(points); clear(points); } points = p; if (p) body.add(p); draw(); };
           // the ones before stay until the new ones are there
-          if (id) dotsOf(id).then((f) => { if (!gone && pointsOf === id) swap(dots(f, C)); }, () => { if (!gone && pointsOf === id) swap(null); });
+          if (id) dotsOf(id).then((f) => { if (!gone && pointsOf === id) swap(dots(f, C, !!now?.crystal.dark)); }, () => { if (!gone && pointsOf === id) swap(null); });
           else swap(null);
         }
         stand();

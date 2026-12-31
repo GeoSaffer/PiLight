@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "Hlava má vedle paprsku červenou tečku nebo nitkový kříž. Nástroje ▸ Kalibrovat laser… ▸ Červená tečka změří, jak daleko od paprsku svítí",
  "The head's current position on the bed": "Aktuální poloha hlavy na ploše",
  "The image as imported next to how it will engrave": "Importovaný obrázek vedle toho, jak se vygravíruje",
+ "The image can't be read.": "Obrázek nelze přečíst.",
  "The image is still loading. Try again in a moment.": "Obrázek se ještě načítá. Zkuste to za chvíli znovu.",
  "The image it gave back has another size.": "Vrácený obrázek má jinou velikost.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "Pole infračerveného zdroje se od modrého trochu liší. 0 = stejné měřítko",

@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines",
  "The head's current position on the bed",
  "The image as imported next to how it will engrave",
+ "The image can't be read.",
  "The image is still loading. Try again in a moment.",
  "The image it gave back has another size.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale",

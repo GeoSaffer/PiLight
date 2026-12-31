@@ -8,7 +8,7 @@ export const API = 1;
 export const FUNCTIONS = {
   design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "setCrystal", "update", "remove", "toPages", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
-  ui: ["message", "form", "read", "saveFile", "textOutline", "convert"],
+  ui: ["message", "form", "read", "saveFile", "textOutline", "convert", "image", "subject"],
   network: ["request", "picture"],
   maps: ["find", "heights", "tiles"],
 } as const;
@@ -100,6 +100,7 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   };
   // some of a file the user picked in the window
   pilight.ui.read = (file, from, length) => call("ui.read", [file, from ?? 0, length ?? null]).then(({ pixels }) => new Uint8Array(pixels.buffer));
+  pilight.ui.subject = (file, p) => call("ui.subject", [file, p]).then((r) => { if (!r) return null; const { pixels, ...rest } = r; return { ...rest, opacity: pixels }; });
   // the user says where, and part(0), part(1), … give what goes in it, until one gives nothing; null: they changed their mind
   pilight.ui.saveFile = async (name, part) => {
     wants(part);

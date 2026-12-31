@@ -382,7 +382,7 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.setCrystal": {
     needs: "design.write", writes: true,
     f: async (who, [v], bytes) => {
-      const o = object(v, "The crystal", ["id", "shape", "width", "depth", "height", "index", "name", "edit"]), mm = (k: string) => num(o[k], k, 1, 1000);
+      const o = object(v, "The crystal", ["id", "shape", "width", "depth", "height", "index", "name", "dark", "edit"]), mm = (k: string) => num(o[k], k, 1, 1000);
       const shape = oneOf(o.shape, "shape", ["block", "cylinder", "sphere"] as const), size = { width: mm("width"), depth: mm("depth"), height: mm("height"), index: num(o.index, "index", 1, 3) };
       if (!bytes?.length || bytes.length % 6 || bytes.length > MOST_DOTS * 6) throw new No(`dots must have six bytes for each dot, and be 1 to ${MOST_DOTS} dots.`);
       const made = o.edit == null ? null : edited(who, o.edit), called = o.name === undefined ? "Crystal" : name(o.name);
@@ -390,7 +390,7 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       if (o.id !== undefined) old();
       const { tabId, pageId } = getState(), { imageId, layers } = await pictures.crystal(bytes, { shape, ...size });
       if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
-      const crystal = { shape, ...size, dots: bytes.length / 6, layers }, { doc, machine } = getState();
+      const crystal = { shape, ...size, dots: bytes.length / 6, layers, ...(o.dark === true ? { dark: true } : {}) }, { doc, machine } = getState();
       const now = { imageId, crystal, w: size.width, h: size.depth, ...(made ? { made: { ...made, from: imageId } } : {}) };
       // changed: it stays where it is, by its middle
       if (o.id !== undefined) {

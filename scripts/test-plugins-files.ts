@@ -30,6 +30,7 @@ export default function (check: (ok: boolean, what: string) => void) {
     check(ply({ success: true }) === null && KINDS.stp === "step" && KINDS.igs === "iges", "nothing solid in it");
     void known(new Uint8Array(9)).then((k) => { if (k) throw new Error("not the reader PiLight knows"); });
   }
+  check(readPreview({ scene: { solids: [{ kind: "box", size: [1, 1, 1], look: "dark" }] } }, null)?.scene?.solids[0].look === "dark", "glass that's dark inside, for a photo");
   check(no(() => readFields([file])) && no(() => readFields([file], true)), "none in a panel");
   check(no(() => readForm({ title: "x", fields: [file], remember: ["f"] })), "a file isn't remembered");
   {

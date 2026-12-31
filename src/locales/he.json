@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "לראש יש נקודה אדומה או סמן כוונת לצד הקרן. כלים ◂ כיול לייזר… ◂ נקודה אדומה מודד כמה רחוק מהקרן היא מאירה",
  "The head's current position on the bed": "המיקום הנוכחי של הראש על משטח העבודה",
  "The image as imported next to how it will engrave": "התמונה כפי שיובאה לצד איך היא תיחרט",
+ "The image can't be read.": "לא ניתן לקרוא את התמונה.",
  "The image is still loading. Try again in a moment.": "התמונה עדיין נטענת. נסה שוב בעוד רגע.",
  "The image it gave back has another size.": "לתמונה שהוא החזיר יש גודל אחר.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "השדה של מקור האינפרא אדום שונה מעט מזה של המקור הכחול. 0 = אותו קנה מידה",

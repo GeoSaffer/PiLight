@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "Hovedet har en rød prik eller et trådkors ved siden af strålen. Værktøjer ▸ Kalibrer laser… ▸ Rød prik måler, hvor langt fra strålen den lyser",
  "The head's current position on the bed": "Hovedets aktuelle position på bordet",
  "The image as imported next to how it will engrave": "Billedet som importeret ved siden af, hvordan det bliver graveret",
+ "The image can't be read.": "Billedet kan ikke læses.",
  "The image is still loading. Try again in a moment.": "Billedet indlæses stadig. Prøv igen om et øjeblik.",
  "The image it gave back has another size.": "Det billede, det gav tilbage, har en anden størrelse.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "Den infrarøde kildes felt er lidt anderledes end den blå. 0 = samme skala",

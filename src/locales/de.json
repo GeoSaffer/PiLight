@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "Der Kopf hat neben dem Strahl einen roten Punkt oder ein Fadenkreuz. Werkzeuge ▸ Laser kalibrieren… ▸ Roter Punkt misst, wie weit vom Strahl er leuchtet",
  "The head's current position on the bed": "Aktuelle Position des Kopfs auf dem Bett",
  "The image as imported next to how it will engrave": "Das importierte Bild neben dem Gravurergebnis",
+ "The image can't be read.": "Das Bild kann nicht gelesen werden.",
  "The image is still loading. Try again in a moment.": "Das Bild wird noch geladen. Versuchen Sie es gleich noch einmal.",
  "The image it gave back has another size.": "Das zurückgegebene Bild hat eine andere Größe.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "Das Feld der Infrarotquelle weicht etwas von dem der blauen ab. 0 = gleiche Skalierung",

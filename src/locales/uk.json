@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "Головка має червону точку або перехрестя поруч із променем. Інструменти ▸ Калібрувати лазер… ▸ «Червона точка» вимірює, на якій відстані від променя вона світить",
  "The head's current position on the bed": "Поточна позиція головки на столі",
  "The image as imported next to how it will engrave": "Імпортоване зображення поруч із тим, як воно вигравіюється",
+ "The image can't be read.": "Не вдається прочитати зображення.",
  "The image is still loading. Try again in a moment.": "Зображення ще завантажується. Спробуйте ще раз за мить.",
  "The image it gave back has another size.": "Повернуте зображення має інший розмір.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "Поле інфрачервоного джерела трохи відрізняється від поля синього. 0 = такий самий масштаб",

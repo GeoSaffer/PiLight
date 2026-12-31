@@ -54,7 +54,7 @@ export interface Words { text: string; x: number; y: number; size: number; align
 /** A picture made of pixels, under the shapes */
 export interface Pixels { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> }
 /** Something to stand in a 3D view: "glass" is see-through, "limit" only lines. `at`: the middle of its bottom */
-export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, number]; at: [number, number, number]; look: "glass" | "limit" }
+export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, number]; at: [number, number, number]; look: "glass" | "dark" | "limit" }
 export const SOLIDS = ["box", "sphere", "cylinder"] as const;
 /** A 3D view, in mm with z up: solids, and points (x, y, z for each). `middle`: where the 0, 0, 0 of its places is */
 export interface Scene { solids: Solid[]; middle: [number, number, number]; points: Float32Array<ArrayBuffer>; parts: Part[] }
@@ -290,7 +290,7 @@ function readScene(v: unknown, bytes: Uint8Array | null): Scene {
   const three = (x: unknown, what: string, min?: number) => { const l = list(x, what, 3).map((n) => num(n, what, min, 10_000)); if (l.length !== 3) throw new No(`${what} must be x, y and z.`); return l as [number, number, number]; };
   const solids = list(o.solids ?? [], "solids", 20).map((x): Solid => {
     const s = object(x, "A solid", ["kind", "size", "at", "look"]);
-    return { kind: oneOf(s.kind, "A solid's kind", SOLIDS), size: three(s.size, "A solid's size", 0.01), at: s.at === undefined ? [0, 0, 0] : three(s.at, "A solid's at"), look: s.look === undefined ? "glass" : oneOf(s.look, "look", ["glass", "limit"]) };
+    return { kind: oneOf(s.kind, "A solid's kind", SOLIDS), size: three(s.size, "A solid's size", 0.01), at: s.at === undefined ? [0, 0, 0] : three(s.at, "A solid's at"), look: s.look === undefined ? "glass" : oneOf(s.look, "look", ["glass", "dark", "limit"]) };
   });
   if (bytes && bytes.length % 12) throw new No("points are x, y and z for each, in a Float32Array.");
   const points = bytes ? new Float32Array(bytes.slice().buffer) : new Float32Array();

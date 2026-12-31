@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "El cabezal tiene un punto rojo o una cruz junto al haz. Herramientas ▸ Calibrar láser… ▸ Punto rojo mide a qué distancia del haz brilla",
  "The head's current position on the bed": "Posición actual del cabezal en la cama",
  "The image as imported next to how it will engrave": "La imagen importada junto a cómo se grabará",
+ "The image can't be read.": "No se puede leer la imagen.",
  "The image is still loading. Try again in a moment.": "La imagen aún se está cargando. Vuelve a intentarlo en un momento.",
  "The image it gave back has another size.": "La imagen que devolvió tiene otro tamaño.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "El campo de la fuente infrarroja difiere un poco del de la azul. 0 = la misma escala",

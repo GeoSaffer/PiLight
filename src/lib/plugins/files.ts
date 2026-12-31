@@ -7,9 +7,9 @@ import { defaultSavePath, getLastDir, rememberDir } from "../lastDir";
 import { KINDS } from "../cad/known";
 import { t } from "../i18n";
 import { getState } from "../store";
-import { No, num, plain } from "./check";
+import { MOST_SIDE, No, num, object, plain } from "./check";
 import { EXTENSION, type Picked } from "./form";
-import { WithPixels } from "./pictures";
+import { pictures, WithPixels } from "./pictures";
 
 /** the most it can read in one go, and the biggest file, bytes */
 const MOST_PART = 8 << 20;
@@ -17,6 +17,8 @@ const MOST_FILE = 1 << 30;
 /** the biggest STEP or IGES file, bytes, and how long reading one may take, ms */
 const MOST_SOLIDS = 200 << 20;
 const SOLIDS_MS = 180_000;
+/** the biggest image file, bytes */
+const MOST_IMAGE = 200 << 20;
 /** what a plugin may save */
 export const SAVES = ["ply", "stl", "obj", "xyz", "csv", "txt", "json", "svg", "png", "jpg", "dxf"];
 
@@ -79,9 +81,23 @@ export class Files {
     as.catch(() => { if (this.turned?.as === as) this.turned = null; });
     return as;
   }
-  private async triangles(wasm: Uint8Array, kind: "step" | "iges", path: string, size: number): Promise<Uint8Array<ArrayBuffer>> {
+  private async whole({ path, size }: { path: string; size: number }): Promise<Uint8Array<ArrayBuffer>> {
     const bytes = new Uint8Array(size);
     for (let at = 0; at < size; at += MOST_PART) bytes.set(new Uint8Array(await invoke<ArrayBuffer>("file_part", { path, from: at, length: Math.min(MOST_PART, size - at) })), at);
+    return bytes;
+  }
+  /** An image file's pixels, or (`subject`) which of them are what it shows: null where the computer can't tell */
+  async image([file, v]: unknown[], subject: boolean): Promise<WithPixels | null> {
+    const o = object(v ?? {}, "The settings", ["size"]), size = Math.floor(num(o.size ?? 1024, "size", 1, MOST_SIDE)), f = this.picked.get(String((file as Picked | null)?.key));
+    if (!f || f.bytes) throw new No("That's not a file the user picked, or not any more.");
+    if (f.size > MOST_IMAGE) throw new Error(t("That file is too big."));
+    const bytes = await this.whole(f);
+    if (!subject) { const { pixels, ...r } = await pictures.file(bytes, size); return new WithPixels(r, pixels); }
+    const r = await pictures.subject(bytes, size);
+    return r && new WithPixels({ width: r.width, height: r.height }, r.mask);
+  }
+  private async triangles(wasm: Uint8Array, kind: "step" | "iges", path: string, size: number): Promise<Uint8Array<ArrayBuffer>> {
+    const bytes = await this.whole({ path, size });
     this.reader?.terminate();
     const w = (this.reader = new Worker(new URL("../cad/worker.ts", import.meta.url), { type: "module", name: "solids" }));
     let timer = 0;

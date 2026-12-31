@@ -11,12 +11,13 @@ import { pixelRatio } from "../lib/uiScale";
 import { Icon } from "./MenuIcon";
 import type { Placed, Scene, Solid } from "../lib/plugins/form";
 
+const SHINE = "#f2f8ff";
 /** The theme's colors for a 3D view (the user, 2026-12-31): what's around the flat work area is behind it. On a dark one the
  *  dots shine, as in glass; on a light one they're ink, as light wouldn't show. */
 export function colorsNow() {
   const hex = (k: string) => cssHex(themeColor(k)), back = hex("canvas-bg"), bed = hex("bed");
   const dark = (c: string) => (contrast("#ffffff", c) ?? 1) >= (contrast("#111111", c) ?? 1), night = dark(back);
-  const n = (c: string | THREE.Color) => new THREE.Color(c).getHex(), ink = n(night ? "#f2f8ff" : "#0d1a24");
+  const n = (c: string | THREE.Color) => new THREE.Color(c).getHex(), ink = n(night ? SHINE : "#0d1a24");
   const toward = (k: number) => new THREE.Color(back).lerp(new THREE.Color(ink), k).getHex();
   // a theme can have a light work area in dark surroundings: dots that show on one wouldn't on the other
   const same = dark(bed) === night;
@@ -90,8 +91,10 @@ const shiny = (C: Colors, kind: Solid["kind"]) => new THREE.ShaderMaterial({
     }`,
 });
 
+/** `dark` glass: what's in it is a photo, which shows as it will be engraved, white on dark, also in a light theme. As ink it would
+ *  look like its own negative. */
 export function solid(s: Solid, C: Colors): THREE.Group {
-  const g = new THREE.Group(), [w, d, h] = s.size, glass = s.look === "glass", r = w / 2, { cos, sin } = Math;
+  const g = new THREE.Group(), [w, d, h] = s.size, glass = s.look !== "limit", r = w / 2, { cos, sin } = Math;
   let geo: THREE.BufferGeometry, edges: number[];
   if (s.kind === "sphere") {
     geo = new THREE.SphereGeometry(r, 48, 32);
@@ -106,6 +109,11 @@ export function solid(s: Solid, C: Colors): THREE.Group {
     e.dispose();
   }
   if (glass) {
+    if (s.look === "dark" && !C.night) {
+      const inside = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({ color: 0x141c24, transparent: true, opacity: 0.93, side: THREE.BackSide, depthWrite: false, fog: false }));
+      inside.renderOrder = -1; // of the crystal
+      g.add(inside);
+    }
     const faces = new THREE.Mesh(geo, shiny(C, s.kind));
     g.add(faces);
   } else geo.dispose();
@@ -155,17 +163,21 @@ export function dim(points: THREE.Points, matrix: THREE.Matrix4, camera: THREE.P
   ball.copy(g.boundingSphere!).applyMatrix4(matrix);
   const far = Math.max(1, camera.position.distanceTo(ball.center)), r = Math.max(0.5, ball.radius * 0.8);
   const px = (r / far / Math.tan((camera.fov * Math.PI) / 360)) * (high / 2);
-  const n = g.getAttribute("position").count, light = (0.75 * px * px) / (n * m.size * m.size);
+  const n = g.getAttribute("position").count, light = ((m.userData.photo ? 0.32 : 0.75) * px * px) / (n * m.size * m.size);
   if (mixed) g.setDrawRange(0, Math.ceil(n * Math.min(1, light / 0.05)));
   m.opacity = Math.min(0.9, Math.max(mixed ? 0.05 : 0.012, light));
   fog.near = far - r * 0.9;
   fog.far = far + r * 1.25;
 }
-export function dots(at: Float32Array, C: Colors): THREE.Points {
+/** `dark`: in dark glass, where they shine in every theme */
+export function dots(at: Float32Array, C: Colors, dark = false): THREE.Points {
+  const shine = C.night || dark;
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(at, 3));
   g.computeBoundingSphere();
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: C.ink, size: pixelRatio(), sizeAttenuation: false, transparent: true, depthWrite: false, blending: C.night ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: shine ? SHINE : C.ink, fog: C.night || !dark, size: pixelRatio(), sizeAttenuation: false, transparent: true, depthWrite: false, blending: shine ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  // a photo needs its grays: its brightest places are to be just white
+  p.material.userData.photo = dark;
   p.frustumCulled = false;
   return p;
 }
@@ -199,6 +211,8 @@ export function axes(corner: [number, number], long: number, letter: number, C: 
 function floor(size: number, C: Colors, first?: Solid): THREE.Group {
   const g = new THREE.Group(), step = size > 120 ? 20 : size > 50 ? 10 : 5, n = Math.ceil((size * 0.8) / step), far = n * step, lines: number[] = [];
   for (let i = -n; i <= n; i++) lines.push(i * step, -far, 0, i * step, far, 0, -far, i * step, 0, far, i * step, 0);
+  // under the crystal, also when that's dark inside
+  g.renderOrder = -1;
   g.add(line(lines, C.lines, 1));
   const corner = (k: 0 | 1) => (first ? first.at[k] - first.size[k] / 2 : -size * 0.2) - size * 0.05;
   g.add(axes([corner(0), corner(1)], size * 0.2, size * 0.06, C));
@@ -324,7 +338,7 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
         }
         for (const { points } of clouds) { world.remove(points); clear(points); }
         clouds = (s?.parts ?? []).filter((x) => x.count).map((x) => {
-          const points = dots(s!.points.subarray(x.from * 3, (x.from + x.count) * 3), C);
+          const points = dots(s!.points.subarray(x.from * 3, (x.from + x.count) * 3), C, s!.solids.some((g) => g.look === "dark"));
           points.matrixAutoUpdate = false;
           world.fog = fog;
           world.add(points);

@@ -3738,6 +3738,7 @@
  "The head has a red dot or crosshair pointer beside the beam. Tools ▸ Calibrate Laser… ▸ Red dot measures how far from the beam it shines": "Laserpäässä on säteen vieressä punainen piste tai hiusristikko. Työkalut ▸ Kalibroi laser… ▸ Punainen piste mittaa, kuinka kauas säteestä se osuu",
  "The head's current position on the bed": "Laserpään nykyinen sijainti pöydällä",
  "The image as imported next to how it will engrave": "Kuva sellaisena kuin se tuotiin ja vieressä sellaisena kuin se kaivertuu",
+ "The image can't be read.": "Kuvaa ei voi lukea.",
  "The image is still loading. Try again in a moment.": "Kuvaa ladataan vielä. Yritä hetken päästä uudelleen.",
  "The image it gave back has another size.": "Sen palauttama kuva on eri kokoinen.",
  "The infrared source's field differs a little from the blue one's. 0 = the same scale": "Infrapunalähteen kenttä poikkeaa hieman sinisen kentästä. 0 = sama skaalaus",
