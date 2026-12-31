@@ -62,7 +62,9 @@ The point that stays put while you resize or rotate is the selection's anchor po
 ## The tool rail
 
 The column of buttons down the left side holds the drawing tools. Hover over a button to see its name and its
-keyboard key. Buttons with a small solid triangle in the corner open a flyout with more choices.
+keyboard key. Buttons with a small solid triangle in the corner have a flyout with more choices: rest the mouse on the
+button and it shows, for as long as the mouse is on the button or the flyout. Click something in it, or click the triangle,
+and it stays up until you click somewhere else or press Esc.
 
 | Button | Key | What it does |
 |---|---|---|
@@ -74,6 +76,7 @@ keyboard key. Buttons with a small solid triangle in the corner open a flyout wi
 | {{tools.size}} Parameters / {{tools.measure}} Measure / {{tools.nodeCut}} Scissors / {{tools.tabs}} Holding tabs / {{tools.eraser}} Eraser (flyout) | **D**, **M**, **X** (Eraser) | Give a side, a circle or a corner a parameter or an exact size; measure the distance between two points; cut a line out of a shape; place [holding tabs](05-layers.md#holding-tabs); or swipe over shapes to erase them |
 | {{tools.array}} Arrays & nesting (flyout) | | Copies in a grid, round a circle or along a path; nest parts |
 | {{tools.apps}} Apps (flyout) | | QR code / barcode, Box Maker, Art library |
+| {{tools.moveLaser}} **Move Laser** | | Click on the design and the laser head goes there, with the beam off; clicks outside the work area do nothing. Click the button again, or press Esc, to finish. The laser has to be connected and has to say where its head is; a galvo laser has no head to move |
 
 The keys work whenever you aren't typing in a field. After you draw a shape, the tool stays on so you can draw
 several in a row. If you'd rather go back to Select & move each time, turn on **Preferences… ▸ Workspace ▸ Drawing ▸
@@ -85,7 +88,7 @@ of the object last selected). Layers hold the laser settings; see [Layers](05-la
 ### Shapes
 
 The Shapes button shows the shape you used last (a rectangle to start with). Click it to draw that shape; click it
-again, or click its corner triangle, to open the flyout.
+again, or click its corner triangle, to keep the flyout open.
 
 To draw a shape, drag on the design area from one corner to the opposite one. Hold Shift to keep it 1:1 (a square, a
 circle, a regular polygon).

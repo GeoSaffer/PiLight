@@ -42,7 +42,7 @@ import { marksOf, runFor } from "../lib/printCut";
 import { wheelAction } from "../lib/wheel";
 import { shownPaths, withoutShownPaths } from "../lib/pathText";
 import { closestOnSeg, distSeg, hitDist, imageCorners, itemBox, touchesBox, pathSpec, rotateAbout, scaleAbout, shapePath, shapePaths, skewAbout, translate, unionBox } from "../lib/geom";
-import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopTangentCircles, tangentAt } from "../lib/actions";
+import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, moveLaserTo, stopTangentCircles, tangentAt } from "../lib/actions";
 import { drawnBitmap, drawnFill, drawnPath, drawnTogether, effectiveFillOpacity, fillCss, fillsTogether, hasClosed, movedFrom, pointCount, setFillHidden, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, objectsOf, pathTo, unitOf } from "../lib/groups";
@@ -1781,6 +1781,7 @@ export function DesignCanvas() {
       drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy };
       return;
     }
+    if (tool === "moveLaser") return moveLaserTo(p);
     // head camera: a click sends the head there for a close-up
     if (looking) {
       setState((s) => ({ headCam: { ...s.headCam, picking: false } }));
@@ -2435,7 +2436,7 @@ export function DesignCanvas() {
   // on the handles: what they do; a side does two things, until the drag says which. 8 turns
   const way = drag.current?.kind === "scale" ? drag.current.way : null, upright = sided === 1 || sided === 5;
   const handleStyle = sided < 0 ? null : sided === 8 ? "grab" : sided === 9 ? "move" : !onSide ? (sided % 4 ? "nesw-resize" : "nwse-resize") : !way ? SIDE_CURSORS[upright ? 0 : 1] : (way === "size") === upright ? "ns-resize" : "ew-resize";
-  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : tool === "tabs" && cursor && !drag.current && tabUnder(cursor) ? "pointer" : CROSS_CURSOR;
+  const cursorStyle = onGuide ? (onGuide.axis === "x" ? "col-resize" : "row-resize") : onCorner ? "pointer" : (ownFocus && picking) || looking || markPicking ? CROSS_CURSOR : tool === "pan" || spaceDown.current ? "grab" : tool === "select" ? handleStyle ?? "default" : tool === "eraser" ? "none" : tool === "nodeCut" ? SCISSORS_CURSOR : tool === "moveLaser" && cursor && machine && (cursor.x < 0 || cursor.y < 0 || cursor.x > machine.bedW || cursor.y > machine.bedH) ? "default" : tool === "tabs" && cursor && !drag.current && tabUnder(cursor) ? "pointer" : CROSS_CURSOR;
 
   return (
     <div className="canvas-wrap" ref={wrap}>
@@ -2535,6 +2536,7 @@ export function DesignCanvas() {
         {tool === "freehand" && <span> · {t("press and draw · let go to finish · end on the ring to join or close")}</span>}
         {tool === "pen" && <span> · {t("click = add a node · click-drag = shape the curve · click the first node to close · Esc, Enter or double-click to finish")}</span>}
         {tool === "line" && <span> · {t("click to add points · click the first point to close · Esc, Enter or double-click to finish")}</span>}
+        {tool === "moveLaser" && <span> · {t("click to move the laser head there, beam off · Esc to finish")}</span>}
         {tool === "measure" && <span> · {measure.current ? measureText(measure.current.a, measure.current.b, units) : t("drag between two points")} · {t("snaps to objects and grid (Alt skips) · Shift = straight / 45° · Esc clears")}</span>}
         {tool === "tabs" && <span> · {t("click a cut to add a holding tab · drag a tab to move it · click it to remove it · Esc to finish")}</span>}
         {tool === "nodeCut" && <span> · {t("click a line to cut it out from one crossing to the next · Alt = from node to node · Esc to finish")}</span>}

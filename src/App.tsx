@@ -22,6 +22,7 @@ import { PluginButtons, Toolbars } from "./ui/Toolbars";
 import { DiscordButton } from "./ui/DiscordButton";
 import { CoffeeButton } from "./ui/CoffeeButton";
 import { MenuIcon } from "./ui/MenuIcon";
+import { useFlyout } from "./ui/flyout";
 import { MacroEditorHost } from "./ui/Macros";
 import { PreferencesDialog } from "./ui/PreferencesDialog";
 import { ThemeEditor } from "./ui/ThemeEditor";
@@ -77,7 +78,7 @@ import { reportedModelPatch } from "./lib/pidev/deviceUpdates";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
-import { reopenLaserTest, autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
+import { cantMoveLaser, reopenLaserTest, autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
 import { measured as pluginsMeasured } from "./lib/plugins/steps";
 import { getPlugins, toolsFrom, usePlugins } from "./lib/plugins/host";
 import { PluginIcon } from "./ui/PluginsDialog";
@@ -510,6 +511,7 @@ export default function App() {
             <ArrayButton />
             <AppsButton />
             <PluginTools />
+            <MoveLaserButton />
           </aside>
         )}
         {/* a tab per laser: the work area and the right-hand panels are the tab's; the toolbars and the tool rail
@@ -572,6 +574,18 @@ export default function App() {
 }
 
 
+/** Click on the design to move the laser head there (the user, 2026-12-31). Where it can't, the button says why. */
+function MoveLaserButton() {
+  const on = useStore((s) => s.tool === "moveLaser"), why = useStore((s) => cantMoveLaser(s)), gone = useStore((s) => !s.connected || s.machine?.motion === "galvo");
+  useEffect(() => { if (on && gone) setState({ tool: "select" }); }, [on, gone]);
+  const name = t("Move Laser: click on the design and the head goes there, with the beam off");
+  return (
+    <button className={on ? "on" : ""} aria-pressed={on} disabled={!on && !!why} title={why ? `${name}\n${why}` : name} onClick={() => setState({ tool: on ? "select" : "moveLaser" })}>
+      <MenuIcon id="tools.moveLaser" size={20} />
+    </button>
+  );
+}
+
 type ShapeTool = "rect" | "ellipse" | "polygon" | "star";
 /** Plugins' drawing tools, under PiLight's own */
 function PluginTools() {
@@ -600,30 +614,18 @@ function ShapesButton() {
   const lightburnTips = useStore((s) => s.keyMap);
   const lib = useStore((s) => s.libShape);
   const [last, setLast] = useState<ShapeTool | "shape">("rect");
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const { open, shown, setOpen, ref, rest } = useFlyout();
   // the button follows whichever shape was picked last (also by keyboard: R, E, P, S)
   useEffect(() => {
     if (isShapeTool(tool)) setLast(tool as ShapeTool | "shape");
   }, [tool]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
-  }, [open]);
   const libIcon = (t: (typeof LIBRARY)[number]["type"], size = 20) => svgIcon(iconPath(t), size);
   const basic = BASIC_SHAPES.find((b) => b.tool === last);
   const active = isShapeTool(tool);
   const name = basic ? basic.name : libInfo(lib)?.name ?? t("Shape");
-  const pick = (patch: Partial<{ tool: Tool; libShape: string }>) => {
-    setState(patch as never);
-    setOpen(false);
-  };
+  const pick = (patch: Partial<{ tool: Tool; libShape: string }>) => setState(patch as never);
   return (
-    <div className="shapes-btn" ref={ref}>
+    <div className="shapes-btn" ref={ref} {...rest}>
       <button
         className={active ? "on" : ""}
         title={active ? t("{name} — click for more shapes", { name }) : t("{name} (click again for more shapes)", { name })}
@@ -632,8 +634,8 @@ function ShapesButton() {
         {basic ? <MenuIcon id={`shape.${basic.tool}`} size={20} /> : libIcon(lib)}
         <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
       </button>
-      {open && (
-        <div className="shapes-pop" title={t("Drag on the canvas to draw · Shift keeps it 1:1")}>
+      {shown && (
+        <div className="shapes-pop" onPointerDownCapture={() => setOpen(true)} title={t("Drag on the canvas to draw · Shift keeps it 1:1")}>
           <div className="shapes-grid">
             {BASIC_SHAPES.map((b) => (
               <button key={b.tool} className={tool === b.tool ? "on" : ""} title={tipKey(b.name, toolKeyLabel(b.tool, lightburnTips))} onClick={() => pick({ tool: b.tool })}>
@@ -670,7 +672,7 @@ const MEASURE_TOOLS: Tool[] = ["size", "measure", "nodeCut", "tabs", "eraser"];
 function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const tool = useStore((s) => s.tool);
   const toolKeys = useStore((s) => s.keyMap);
-  const { open, setOpen, ref } = useFlyout();
+  const { open, shown, setOpen, ref, rest } = useFlyout();
   const [last, setLast] = useState<Tool>(ids[0]);
   // the button follows the tool of its group picked last (also by keyboard)
   useEffect(() => {
@@ -681,7 +683,7 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
   const active = ids.includes(tool);
   const tip = (x: (typeof items)[number]) => tipKey(x.label, toolKeyLabel(x.id, toolKeys));
   return (
-    <div className="shapes-btn" ref={ref}>
+    <div className="shapes-btn" ref={ref} {...rest}>
       <button
         className={active ? "on" : ""}
         title={active ? t("{name} — click for more", { name: tip(cur) }) : tip(cur)}
@@ -690,11 +692,11 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
         {cur.icon}
         <span className="corner-tick" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} />
       </button>
-      {open && (
-        <div className="shapes-pop pointer-pop">
+      {shown && (
+        <div className="shapes-pop pointer-pop" onPointerDownCapture={() => setOpen(true)}>
           <div className="shapes-grid" style={{ gridTemplateColumns: `repeat(${items.length}, 40px)` }}>
             {items.map((x) => (
-              <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => { setState({ tool: x.id }); setOpen(false); }}>
+              <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => setState({ tool: x.id })}>
                 {x.icon}
               </button>
             ))}
@@ -703,21 +705,6 @@ function ToolGroupButton({ ids }: { ids: Tool[] }) {
       )}
     </div>
   );
-}
-
-/** A small reusable flyout: closes on outside click or Escape. */
-function useFlyout() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
-  }, [open]);
-  return { open, setOpen, ref };
 }
 
 const APPS: { name: string; title: string; open: () => void; icon: ReactNode }[] = [
@@ -743,14 +730,14 @@ const APPS: { name: string; title: string; open: () => void; icon: ReactNode }[]
 
 /** Apps: the built-in generators and libraries, in one flyout. */
 function AppsButton() {
-  const { open, setOpen, ref } = useFlyout();
+  const { open, shown, setOpen, ref, rest } = useFlyout();
   return (
-    <div className="shapes-btn" ref={ref}>
+    <div className="shapes-btn" ref={ref} {...rest}>
       <button className={open ? "on" : ""} title={t("Apps — QR code / barcode, Box Maker, Art library")} onClick={() => setOpen(!open)}>
         <MenuIcon id="tools.apps" size={20} />
         <span className="corner-tick" />
       </button>
-      {open && (
+      {shown && (
         <div className="shapes-pop apps-pop">
           <div className="shapes-grid">
             <PluginButtons bar="apps" at="start" size={24} pressed={() => setOpen(false)} />

@@ -1205,6 +1205,51 @@ export function overrideJob(what: "speed" | "power", step: "up" | "down" | "rese
   api.realtime(s.session, OVERRIDE[what][step]).catch((e) => toast(String(e), "error"));
 }
 
+/** Why a click on the design can't move the laser head now, or null when it can. */
+export function cantMoveLaser(s = getState()): string | null {
+  if (s.machine?.motion === "galvo") return t("This laser aims with mirrors, so there's no head to move.");
+  if (!s.machine || !s.connected) return t("Connect to the laser first, so PiLight knows where the head is.");
+  if (linkCaps(s).noJog) return t("PiLight can't move this laser's head over this connection.");
+  if (!s.status?.hasPos) return t("PiLight doesn't know where the head is yet.");
+  return null;
+}
+
+/** a click while the head was still on its way to an earlier one: it goes there from where it stops */
+let nextSpot: { x: number; y: number } | null = null;
+let headSent = 0, spotTimer = 0;
+/** the head may still be moving, or what it says about where it is may be from before it did */
+const headMoving = () => performance.now() - headSent < 500 || /^(Jog|Run|Home)/.test(getState().status?.state ?? "");
+
+/** Move the laser head (beam off) to a point of the design, clicked with the Move Laser tool. The jog is relative, so
+ *  it's sent only once the head stands still: a click on the way stops it (GRBL) or waits for it, and the last one counts. */
+export function moveLaserTo(p: { x: number; y: number }) {
+  const s = getState(), m = s.machine, why = cantMoveLaser(s);
+  // a click outside the work area does nothing (the user, 2026-12-31)
+  if (m && (p.x < 0 || p.y < 0 || p.x > m.bedW || p.y > m.bedH)) return;
+  if (!m || why) return toast(why ?? "", "error");
+  if (s.progress?.running) return toast(t("The laser is still running a job. Stop it or wait for it to finish."), "error");
+  nextSpot = p;
+  if (headMoving() && capsFor(m).grblCommands) {
+    api.realtime(s.session, 0x85).catch(() => {}); // GRBL's jog cancel
+    headSent = performance.now();
+  }
+  const { session } = s, until = performance.now() + 60_000;
+  clearInterval(spotTimer);
+  const go = () => {
+    const now = getState();
+    const stop = !nextSpot || now.session !== session || now.machine?.id !== m.id || !!cantMoveLaser(now) || !!now.progress?.running || performance.now() > until;
+    if (!stop && headMoving()) return;
+    clearInterval(spotTimer);
+    if (!stop) {
+      jog(nextSpot!.x - now.status!.x, nextSpot!.y - now.status!.y, 1, Math.min(m.maxRate || 3000, 6000));
+      headSent = performance.now();
+    }
+    nextSpot = null;
+  };
+  spotTimer = window.setInterval(go, 100);
+  go();
+}
+
 /** Move the laser head (beam off) over a point of the selection: (fx, fy) = 0 / 0.5 / 1 across and down its box.
  *  A relative jog from where the head says it is, so it doesn't matter whether the laser reports machine or work
  *  coordinates. GRBL lasers with a moving head only. */

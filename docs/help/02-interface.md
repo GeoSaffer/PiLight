@@ -85,6 +85,11 @@ onto the bed) and {{tools.apps}} **Apps** (QR code / barcode, Box Maker and your
 points or teeth are changed with the small {{edit.pencil}} pencil button by the selected shape
 ([Designing](04-designing.md#shapes)).
 
+At the bottom, {{tools.moveLaser}} **Move Laser** sends the laser head to where you click on the design, with the beam off.
+
+A button with a small triangle has more tools: rest the mouse on it to see them. They go away when the mouse leaves, unless
+you click one of them, or the triangle.
+
 > **Tip:** In [Preferences](#preferences) you can switch to LightBurn's keyboard shortcuts if your fingers already
 > know them. **Tools ▸ Keyboard Shortcuts…** shows the keys in use and lets you change them.
 

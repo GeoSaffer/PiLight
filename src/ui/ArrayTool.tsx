@@ -10,6 +10,7 @@ import { alongPathCopies, circularCopies, clearNestPreview, commitCopies, improv
 import { fmtLenU, fmtSizeU } from "../lib/units";
 import { inX, inY, upX, upY } from "../lib/coords";
 import { Num, Select, Toggle, useLengthUnit } from "./fields";
+import { useFlyout } from "./flyout";
 import { MenuIcon } from "./MenuIcon";
 import { t } from "../lib/i18n";
 
@@ -25,7 +26,8 @@ const ARRAY_ICONS: Record<Kind, ReactNode> = {
 export function ArrayButton() {
   const sel = useStore((s) => s.selection);
   const doc = useStore((s) => s.doc);
-  const [open, setOpen] = useState(false);
+  // copies being set up stay up when the pointer rests on another button; clicks on the design pick what to copy
+  const { open, shown, setOpen, ref, rest } = useFlyout({ keeps: true, close: () => finish(false), stays: (at) => !at.closest?.(".shapes-btn, .tb-popwrap") });
   const [kind, setKind] = useState<Kind>("grid");
   // Tools ▸ Grid / Circular Array… and Arrange ▸ Nest Parts… open it too
   const ask = useStore((s) => s.arrayAsk);
@@ -83,7 +85,7 @@ export function ArrayButton() {
   })();
   const effRadius = b ? Math.hypot((b.minX + b.maxX) / 2 - c.cx, (b.minY + b.maxY) / 2 - c.cy) : radius;
   const guided = kind === "path" ? pathGuide(items, sel) : null;
-  const copies = !open || !items.length
+  const copies = !shown || !items.length
     ? []
     : kind === "grid"
       ? gridCopies(items, cols, rows, gx, gy, { dirX, dirY, mirrorX, mirrorY, shiftHalf })
@@ -96,14 +98,13 @@ export function ArrayButton() {
   // live preview: ghost outlines on the canvas
   const sig = !open ? "" : JSON.stringify([open, kind, cols, rows, gx, gy, dirX, dirY, mirrorX, mirrorY, shiftHalf, count, radius, span, clockwise, spin, custom, center, sel, doc.items.length, pathCount, follow, slide]);
   useEffect(() => {
-    setState({ ghosts: copies });
+    setState({ ghosts: open ? copies : [] });
   }, [sig]);
 
   // OK adds the previewed copies and closes. Closing any other way (the
   // Arrays button again, Esc, another tool or flyout, leaving the design view) throws the
   // preview away. Clicks on the design leave it open, so you can pick objects
   // and a path while you watch.
-  const ref = useRef<HTMLDivElement>(null);
   const live = useRef({ open, kind, copies, items, group, autoInc, incStep });
   live.current = { open, kind, copies, items, group, autoInc, incStep };
   const finish = (keep: boolean) => {
@@ -118,18 +119,6 @@ export function ArrayButton() {
     }
   };
   useEffect(() => () => finish(false), []);
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") finish(false); };
-    // another button with a flyout, on the rail or a toolbar: only one is open at a time (the user, 2026-12-12)
-    const other = (e: MouseEvent) => {
-      const at = (e.target as Element).closest?.(".shapes-btn, .tb-popwrap");
-      if (at && at !== ref.current) finish(false);
-    };
-    window.addEventListener("keydown", esc);
-    window.addEventListener("mousedown", other);
-    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("mousedown", other); };
-  }, [open]);
   const tool = useStore((s) => s.tool);
   const lastTool = useRef(tool);
   useEffect(() => {
@@ -150,13 +139,13 @@ export function ArrayButton() {
           ...(kind === "path" ? [t("The original stays where it is — delete it or the guide afterwards if you don't need them.")] : []),
         ].join("\n");
   return (
-    <div className="shapes-btn" ref={ref}>
+    <div className="shapes-btn" ref={ref} {...rest}>
       <button className={open ? "on" : ""} title={t("Arrays & nesting: copies in a grid, round a circle or along a path, or nest parts ({kind})", { kind: ARRAY_NAMES[kind] })} onClick={() => (open ? finish(false) : setOpen(true))}>
         {icon}
         <span className="corner-tick" />
       </button>
-      {open && (
-    <div className="shapes-pop array-pop">
+      {shown && (
+    <div className="shapes-pop array-pop" onPointerDownCapture={() => setOpen(true)}>
       <div className="array-kinds">
         {(["grid", "circular", "path", "nest"] as const).map((k) => (
           <button key={k} className={kind === k ? "on" : ""} title={k === "path" ? t("Copies along a path: select the object(s), then Shift-click the path last") : k === "nest" ? t("Nest parts: pack them into the smallest space") : ARRAY_NAMES[k]} onClick={() => choose(k)}>

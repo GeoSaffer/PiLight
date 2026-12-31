@@ -1,16 +1,17 @@
 // The rail's node-editing button and its flyout (the user, 2026-12-16; what it offers follows Inkscape's node tool):
 // the tools (edit, add, delete; Scissors is with Measure, the user, 2026-12-18), then what can be done to the selected nodes, then where the node is. It
 // stays open for clicks on the design, so nodes can be picked while it's up. Right-click has the same (contextMenu.ts).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { breakAtNode, deleteNodes, deleteSegments, joinEnds, moveNodeTo, parseKey, segmentsSelected, setNodeKind, setSegmentKind } from "../lib/actions";
 import { nodesOf } from "../lib/bezier";
 import { inX, inY, upX, upY } from "../lib/coords";
 import { unitOf } from "../lib/groups";
 import { t } from "../lib/i18n";
 import { tipKey, toolKeyLabel } from "../lib/shortcuts";
-import { isNodeTool, setState, useStore, type NodeTool, type Tool } from "../lib/store";
+import { getState, isNodeTool, setState, useStore, type NodeTool, type Tool } from "../lib/store";
 import type { VectorItem } from "../lib/types";
 import { inPopList, Num } from "./fields";
+import { useFlyout } from "./flyout";
 import { MenuIcon } from "./MenuIcon";
 import { PluginButtons } from "./Toolbars";
 
@@ -26,31 +27,20 @@ const TOOLS: { id: RailNodeTool; label: string }[] = [
 export function NodeToolsButton() {
   const tool = useStore((s) => s.tool);
   const keyMap = useStore((s) => s.keyMap);
-  const [open, setOpen] = useState(false);
   const [last, setLast] = useState<RailNodeTool>("node");
-  const ref = useRef<HTMLDivElement>(null);
+  // clicks on the design pick nodes, so it stays up for those
+  const { open, shown, setOpen, ref, rest } = useFlyout({ keeps: true, stays: (at) => inPopList(at) || !!at.closest?.(".canvas-wrap") });
   const active = isRailNodeTool(tool);
   // the button follows the tool picked last (also by keyboard); another tool closes the flyout
   useEffect(() => {
     if (isRailNodeTool(tool)) setLast(tool);
     else setOpen(false);
   }, [tool]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => {
-      const at = e.target as Element;
-      if (!inPopList(at) && !ref.current?.contains(at) && !at.closest?.(".canvas-wrap")) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("mousedown", away);
-    window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("mousedown", away); window.removeEventListener("keydown", esc); };
-  }, [open]);
   const cur = TOOLS.find((x) => x.id === last)!;
   const tip = (x: (typeof TOOLS)[number]) => tipKey(x.label, toolKeyLabel(x.id, keyMap));
-  const toggle = () => { if (!active) setState({ tool: last }); setOpen(!open); };
+  const toggle = (on = !open) => { if (!isRailNodeTool(getState().tool)) setState({ tool: last }); setOpen(on); };
   return (
-    <div className="shapes-btn" ref={ref}>
+    <div className="shapes-btn" ref={ref} {...rest}>
       <button
         className={active ? "on" : ""}
         title={active ? t("{name} — click for more", { name: tip(cur) }) : tip(cur)}
@@ -59,8 +49,8 @@ export function NodeToolsButton() {
         <MenuIcon id={`tools.${last}`} size={20} />
         <span className="corner-tick" onClick={(e) => { e.stopPropagation(); toggle(); }} />
       </button>
-      {open && (
-        <div className="shapes-pop node-pop">
+      {shown && (
+        <div className="shapes-pop node-pop" onPointerDownCapture={() => toggle(true)}>
           <div className="shapes-grid">
             {TOOLS.map((x) => (
               <button key={x.id} className={tool === x.id ? "on" : ""} title={tip(x)} onClick={() => setState({ tool: x.id })}>
