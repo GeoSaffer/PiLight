@@ -198,6 +198,9 @@ export function DesignCanvas() {
   const packed = useStore((s) => packedPreview(s));
   // a page with a crystal shows in 3D, over the flat workspace, unless the user wants that one or needs it to draw or pick a spot
   const hasCrystal = useStore((s) => !!crystalOn(s.doc)), flatView = useStore((s) => s.flatView);
+  /** Back to 3D, from the flat view or from a tool that works on it: before, a drawing tool kept the button from doing
+   *  anything (the user, 2026-12-31) */
+  const showSolid = () => setState((s) => ({ flatView: false, tool: s.tool === "pan" ? "pan" : "select", heightPicking: false, markPicking: 0, headCam: { ...s.headCam, picking: false } }));
   const solid = hasCrystal && !flatView && (tool === "select" || tool === "pan") && !picking && !looking && !markPicking;
   const piece = useStore((s) => packedPiece(s));
   const sheets = useStore((s) => packedSheets(s));
@@ -2520,7 +2523,7 @@ export function DesignCanvas() {
       {solid && <Suspense fallback={null}><CrystalView /></Suspense>}
       <div className="canvas-foot">
       <PagesBar />
-      {hasCrystal && <button className="canvas-units" title={t("Switch between the 3D view and the flat one")} onClick={() => setState({ flatView: !flatView })}>{solid ? "3D" : "2D"}</button>}
+      {hasCrystal && <button className="canvas-units" title={t("Switch between the 3D view and the flat one")} onClick={() => (solid ? setState({ flatView: true }) : showSolid())}>{solid ? "3D" : "2D"}</button>}
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
         <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((upX(at.x) / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(upX(at.x).toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>

@@ -103,12 +103,14 @@ export default function CrystalView() {
     hands.setSize(0.8);
     let gone = false, drawing = 0, now: CrystalItem | undefined, glass: THREE.Group | null = null, glassOf = "", points: THREE.Points | null = null, pointsOf = "", ground: THREE.Group | null = null;
     let groundOf: unknown[] = [], area: PageArea = { x: 0, y: 0, w: 70, h: 70 }, dragged = false, started = false;
-    const draw = () => { drawing ||= requestAnimationFrame(() => {
+    const drawNow = () => {
+      cancelAnimationFrame(drawing);
       drawing = 0;
       place.updateMatrixWorld(true);
       if (points) dim(points, points.matrixWorld, camera, renderer.domElement.height, fog, true);
       renderer.render(world, camera);
-    }); };
+    };
+    const draw = () => { drawing ||= requestAnimationFrame(drawNow); };
     const size = () => Math.max(20, now ? Math.hypot(now.crystal.width, now.crystal.depth, now.crystal.height) : 100);
     let way: Way = SIDES[0][2], near: "crystal" | "all" = "all";
     const look = () => {
@@ -213,7 +215,8 @@ export default function CrystalView() {
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      draw();
+      // a new size empties the picture: drawn at once, or the flat workspace flickers through (the user, 2026-12-31)
+      drawNow();
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -231,6 +234,7 @@ export default function CrystalView() {
       orbit.dispose();
       clear(world);
       renderer.dispose();
+      renderer.forceContextLoss(); // a browser keeps only so many
       c.remove();
     };
   }, []);

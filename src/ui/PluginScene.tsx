@@ -47,6 +47,49 @@ export const line = (pts: number[], color: number, opacity: number, dashed = fal
 };
 const ring = (at: (a: number) => [number, number, number]) => { const out: number[] = []; for (let i = 0; i < 72; i++) out.push(...at((i * Math.PI) / 36), ...at(((i + 1) * Math.PI) / 36)); return out; };
 
+/** Glass that mirrors the lights of a room round it, so they slide over its faces as it or the view turns (the user,
+ *  2026-12-31). The lights are worked out in the shader: tall windows of different widths all round, a little aslant, and one
+ *  overhead. Seen from above, upright faces mirror what's below, so the lights are there too, fainter. A round piece
+ *  mirrors the whole room at once, so it gets fewer: a sphere just a window and a strip, in its upper half. */
+const shiny = (C: Colors, kind: Solid["kind"]) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { tint: { value: new THREE.Color(C.glass) }, body: { value: C.night ? 0.05 : 0.07 }, shine: { value: C.night ? 0.42 : 0.85 }, some: { value: kind === "box" ? 1 : 0 }, below: { value: kind === "sphere" ? 0 : 0.7 } },
+  vertexShader: `
+    varying vec3 at, n;
+    void main() {
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      at = w.xyz;
+      n = mat3(modelMatrix) * normal;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `
+    uniform vec3 tint;
+    uniform float body, shine, some, below;
+    varying vec3 at, n;
+    float pane(float x, float middle, float half_) {
+      float d = abs(mod(x - middle + 3.14159, 6.28318) - 3.14159);
+      return 1.0 - smoothstep(half_ * 0.75, half_, d);
+    }
+    void main() {
+      vec3 look = normalize(at - cameraPosition), N = normalize(n);
+      float c = dot(look, N);
+      bool far = c > 0.0; // a face at the back, seen from inside
+      if (far) N = -N;
+      vec3 r = reflect(look, N);
+      float up = asin(clamp(abs(r.z), 0.0, 1.0)), round_ = atan(r.x, -r.y) + up * 0.35;
+      float light = pane(round_, 0.55, 0.13) + 0.55 * pane(round_, 0.76, 0.04) + 0.9 * pane(round_, -1.6, 0.12) + 0.7 * pane(round_, 2.9, 0.14)
+        + some * (0.8 * pane(round_, -0.62, 0.09) + 0.5 * pane(round_, -0.42, 0.03) + 0.9 * pane(round_, 1.75, 0.16) + 0.6 * pane(round_, 2.4, 0.07) + 0.5 * pane(round_, -1.38, 0.035) + 0.7 * pane(round_, -2.4, 0.12));
+      light *= smoothstep(0.04, 0.22, up) * (1.0 - smoothstep(0.95, 1.15, up));
+      light += 0.8 * (1.0 - smoothstep(0.1, 0.16, length(r.xy - vec2(0.1, -0.12)))) * step(0.0, r.z);
+      light += 0.16 * smoothstep(0.0, 1.4, up); // the ceiling
+      if (r.z < 0.0) light *= below;
+      float bent = 0.3 + 0.7 * pow(1.0 - abs(c), 3.0);
+      float a = clamp(light * bent * shine * (far ? 0.3 * below : 1.0), 0.0, 0.6), whole = body + a * (1.0 - body);
+      gl_FragColor = vec4((tint * body * (1.0 - a) + vec3(a)) / whole, whole);
+      #include <colorspace_fragment>
+    }`,
+});
+
 export function solid(s: Solid, C: Colors): THREE.Group {
   const g = new THREE.Group(), [w, d, h] = s.size, glass = s.look === "glass", r = w / 2, { cos, sin } = Math;
   let geo: THREE.BufferGeometry, edges: number[];
@@ -63,7 +106,7 @@ export function solid(s: Solid, C: Colors): THREE.Group {
     e.dispose();
   }
   if (glass) {
-    const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ fog: false, color: C.glass, transparent: true, opacity: C.night ? 0.05 : 0.07, side: THREE.DoubleSide, depthWrite: false }));
+    const faces = new THREE.Mesh(geo, shiny(C, s.kind));
     g.add(faces);
   } else geo.dispose();
   g.add(line(edges, glass ? C.glass : C.limit, glass ? 0.75 : 0.45, !glass));
@@ -192,7 +235,8 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
     hands.attach(held);
     hands.setSize(0.8);
     let drawing = 0, stage: THREE.Group | null = null, stageOf = "", size = 0, points: THREE.Points | null = null, dragged = false, from = 1;
-    const draw = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; if (points) dim(points, points.matrix, camera, renderer.domElement.height, fog); renderer.render(world, camera); }); };
+    const drawNow = () => { cancelAnimationFrame(drawing); drawing = 0; if (points) dim(points, points.matrix, camera, renderer.domElement.height, fog); renderer.render(world, camera); };
+    const draw = () => { drawing ||= requestAnimationFrame(drawNow); };
     const fog = new THREE.Fog(0, 1, 2);
     const paint = () => { world.background = new THREE.Color(C.back); fog.color.set(C.night ? 0 : C.back); };
     paint();
@@ -218,7 +262,7 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      draw();
+      drawNow(); // a new size empties the picture
     };
     // how high the view looks: just under the middle of the first solid, so the arrows beside it show too
     const level = (s: Scene | null | undefined) => { const x = s?.solids[0]; return (x ? x.size[x.kind === "sphere" ? 0 : 2] : 50) * 0.46; };
@@ -290,6 +334,7 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
       orbit.dispose();
       clear(world);
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     };
   }, []);

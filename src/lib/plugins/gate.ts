@@ -394,13 +394,14 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       if (o.id !== undefined) {
         const was = old(), it: ImageItem = { ...was, ...now, ...(o.name === undefined ? {} : { name: called }), x: was.x + (was.w - now.w) / 2, y: was.y + (was.h - now.h) / 2 };
         commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }, { selection: [it.id] });
+        setState({ tool: "select" });
         return out(it);
       }
       // a new one goes in the middle, on this page if there's nothing on it but Tool layers, else on one of its own
       const tools = doc.layers.filter((l) => l.mode === "tool" && doc.items.some((i) => i.layerId === l.id)), free = doc.items.every((i) => tools.some((l) => l.id === i.layerId));
       const { range } = layerFieldsFor(machine), upTo = (v: number, k: "frequency" | "qPulse") => Math.min(v, range(k).max ?? v); // not every UV laser goes as high
       const own = makeLayer(0, { ...INNER, frequencyKhz: upTo(INNER.frequencyKhz, "frequency"), pulseNs: upTo(INNER.pulseNs, "qPulse"), name: t("Inner Engraving"), color: freeLayerColor(free ? tools : []) });
-      const { w: bedW, h: bedH } = machine ? workArea(machine) : { w: 100, h: 100 };
+      const { w: bedW, h: bedH } = workArea(machine);
       const it: ImageItem = { kind: "image", id: newId(), layerId: own.id, name: called, crystalBed: [bedW, bedH], x: (bedW - now.w) / 2, y: (bedH - now.h) / 2, brightness: 0, contrast: 0, gamma: 1, invert: false, ...now };
       const page = { ...doc, layers: free ? [own, ...tools] : [own], items: free ? [...doc.items, it] : [it] };
       if (free) commit(page, { selection: [it.id], activeLayerId: own.id });
@@ -410,6 +411,8 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
         const there = allPages().find((p) => p.doc.items.some((i) => i.id === it.id));
         if (there) { switchPage(there.id); setState({ selection: [it.id], activeLayerId: own.id }); }
       }
+      // it shows in 3D, whatever tool or view was on before (the user, 2026-12-31)
+      setState({ tool: "select", flatView: false });
       return out(it);
     },
   },

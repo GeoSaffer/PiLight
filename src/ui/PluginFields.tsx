@@ -15,7 +15,7 @@ export const PluginFields = ({ fields, values, set, typing, press, off, password
   <div className="plugin-fields">
     {fields.map((x, i) => showing(x, values) && (
       <div key={i} className={x.type === "number" || x.type === "color" || x.type === "button" ? "half" : undefined}>
-        {x.type === "note" ? <p className="muted-text">{x.text}</p>
+        {x.type === "note" ? <Note f={x} values={values} />
           : x.type === "button" ? <button className="btn small" title={x.hint || undefined} disabled={off?.includes(x.id)} onClick={() => press?.(x.id, x.label)}>{x.label}</button>
           : x.type === "password" ? <Password f={x} there={values[x.id] === true} set={(v) => password?.(x.id, v)} />
           : x.type === "brush" ? <Paint f={x} strokes={values[x.id] as Stroke[]} set={(v) => set(x.id, v)} brush={brush!} setBrush={setBrush!} />
@@ -28,6 +28,18 @@ export const PluginFields = ({ fields, values, set, typing, press, off, password
     ))}
   </div>
 );
+
+/** Words between the fields, with a heading and numbered steps if it has them */
+const Note = ({ f, values }: { f: Field & { type: "note" }; values: Values }) => {
+  const steps = f.steps.filter((x) => showing(x, values));
+  return (
+    <div className="plugin-note">
+      {f.title && <h3>{f.title}</h3>}
+      {f.text && <p className="muted-text">{f.text}</p>}
+      {steps.length > 0 && <ol>{steps.map((x) => <li key={x.text}>{x.text}</li>)}</ol>}
+    </div>
+  );
+};
 
 /** A password goes to PiLight when it's finished, and isn't shown again */
 function Password({ f, there, set }: { f: Field & { type: "password" }; there: boolean; set: (v: string) => void }) {

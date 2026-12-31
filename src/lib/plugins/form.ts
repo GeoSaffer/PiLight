@@ -34,7 +34,8 @@ export type Field =
   | (Base & { type: "file"; value: Picked | null; extensions: string[] })
   /** windows only: where something in the window's 3D view stands; the user moves, turns and sizes it there too */
   | (Base & { type: "place"; value: Placed; min: number; max: number; reach: number })
-  | { type: "note"; text: string; when?: When[] }
+  /** `id` only puts it on a tab. `steps` are numbered; each can come and go with a choice, and the numbers follow */
+  | { type: "note"; id: string; title: string; text: string; steps: { text: string; when?: When[] }[]; when?: When[] }
   /** panels only: PiLight keeps it, and the plugin only sees whether there is one */
   | (Base & { type: "password" })
   /** panels only: pressing it runs the plugin's `press`; while the laser works only with `whileRunning` */
@@ -129,11 +130,16 @@ const readWhen = (v: unknown): { when?: When[] } => {
   return { when: list(Array.isArray(v) ? v : [v], "when", 5).map((v) => { const o = object(v, "when", ["field", "is"]); return { field: plain(o.field, 40), is: list(o.is, "when: is", 300).map(String) }; }) };
 };
 /** Whether a field shows, for the values as they are */
-export const showing = (f: Field, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)); });
+export const showing = (f: { when?: When[] }, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)); });
 
 function field(v: unknown, buttons: boolean, brush: boolean): Field {
   const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const, "file" as const, "place" as const] : [])]);
-  if (type === "note") { const o = object(v, "A note", ["type", "text", "when"]); return { type, text: plain(o.text, 300), ...readWhen(o.when) }; }
+  if (type === "note") { 
+    const o = object(v, "A note", ["type", "id", "title", "text", "steps", "when"]);
+    if (o.id !== undefined && !(typeof o.id === "string" && FIELD.test(o.id))) throw new No("A note's id is letters and numbers, starting with a letter.");
+    const steps = o.steps == null ? [] : list(o.steps, "A note's steps", 30).map((x) => { const y = typeof x === "string" ? { text: x } : object(x, "A step", ["text", "when"]); return { text: plain(y.text, 400), ...readWhen((y as { when?: unknown }).when) }; });
+    return { type, id: (o.id as string | undefined) ?? "", title: plain(o.title, 60), text: plain(o.text, 300), steps, ...readWhen(o.when) };
+  }
   const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"], file: ["extensions"], place: ["min", "max", "reach"] }[type];
   const o = object(v, "A field", ["type", "id", "label", "hint", "value", "when", ...more]);
   if (typeof o.id !== "string" || !FIELD.test(o.id)) throw new No("A field's id is letters and numbers, starting with a letter.");
@@ -178,22 +184,22 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
 
 /** Which tab a window shows: the one the user picked, or the first with something in it while that one is empty; -1 without tabs */
 export const tabAt = (form: Form, values: Values, picked: number): number => {
-  const some = form.tabs.map((x) => form.fields.some((f) => f.type !== "note" && x.fields.includes(f.id) && showing(f, values)));
+  const some = form.tabs.map((x) => form.fields.some((f) => x.fields.includes(f.id) && showing(f, values)));
   return some[picked] ? picked : some.indexOf(true);
 };
 /** Whether a field is on that tab, or above them all */
 export const onTab = (form: Form, f: Field, at: number): boolean => {
-  const i = f.type === "note" ? -1 : form.tabs.findIndex((x) => x.fields.includes(f.id));
+  const i = form.tabs.findIndex((x) => x.fields.includes(f.id));
   return i < 0 || i === at;
 };
 
 /** A list of fields. `buttons`: they may have buttons among them (a panel) */
 export function readFields(v: unknown, buttons = false, brush = false): Field[] {
-  const fields = list(v, "fields", 80).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.type === "note" ? [] : [f.id]));
+  const fields = list(v, "fields", 80).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.id ? [f.id] : []));
   if (new Set(ids).size !== ids.length) throw new No("Two fields have the same id.");
   if (fields.filter((f) => f.type === "brush" || f.type === "view").length > 1) throw new No("A window can have one brush or view.");
   if (fields.filter((f) => f.type === "place").length > 1) throw new No("A window can have one place.");
-  for (const w of fields.flatMap((f) => f.when ?? [])) if (!fields.some((f) => (f.type === "choice" || f.type === "check" || f.type === "file") && f.id === w.field)) throw new No("when needs the id of a choice, a check box or a file beside it.");
+  for (const w of fields.flatMap((f) => [...(f.when ?? []), ...(f.type === "note" ? f.steps.flatMap((x) => x.when ?? []) : [])])) if (!fields.some((f) => (f.type === "choice" || f.type === "check" || f.type === "file") && f.id === w.field)) throw new No("when needs the id of a choice, a check box or a file beside it.");
   return fields;
 }
 
@@ -214,7 +220,7 @@ export function readForm(v: unknown, last?: Values): Form {
   const tabs = o.tabs == null ? [] : list(o.tabs, "tabs", 6).map((x) => {
     const y = object(x, "A tab", ["label", "fields"]), label = plain(y.label, 40), ids = list(y.fields, "A tab's fields", 80) as string[];
     if (!label) throw new No("A tab needs a label.");
-    if (!ids.length || ids.some((id) => !fields.some((f) => f.type !== "note" && f.id === id))) throw new No("A tab's fields is a list of the window's fields, by id.");
+    if (!ids.length || ids.some((id) => !id || !fields.some((f) => f.id === id))) throw new No("A tab's fields is a list of the window's fields, by id.");
     return { label, fields: ids };
   });
   const tabbed = tabs.flatMap((x) => x.fields);

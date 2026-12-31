@@ -31,13 +31,14 @@ export function pageArea(m: Machine | null | undefined, doc: Pick<Doc, "items">)
 
 /** A page with a crystal as it is on this laser: the middle of the work area is under the lens, so on one of another size the
  *  crystal and what's round it move along with it. One that doesn't say where it was placed goes to the middle when it's off
- *  the area. The same page back if nothing moves. */
-export function onLaser(doc: Doc, m: Machine): Doc {
+ *  the area. With no laser it only moves when it's off the area. The same page back if nothing moves. */
+export function onLaser(doc: Doc, m: Machine | null): Doc {
   const c = crystalOn(doc);
   if (!c) return doc;
   const { w, h } = workArea(m), was = c.crystalBed;
   if (was && was[0] === w && was[1] === h) return doc;
   const a = pageArea(m, doc), x = c.x + c.w / 2, y = c.y + c.h / 2, off = x < a.x || y < a.y || x > a.x + a.w || y > a.y + a.h;
+  if (!m && !off) return doc;
   const [dx, dy] = was ? [(w - was[0]) / 2, (h - was[1]) / 2] : off ? [w / 2 - x, h / 2 - y] : [0, 0];
   return { ...doc, items: doc.items.map((i) => { const to = !dx && !dy ? i : i.kind === "image" ? { ...i, x: i.x + dx, y: i.y + dy } : translate(i, dx, dy); return i.id === c.id ? { ...to, crystalBed: [w, h] } as typeof i : to; }) };
 }

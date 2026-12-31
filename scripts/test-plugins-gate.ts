@@ -403,6 +403,12 @@ export default async function (check: Check) {
     const pick = { type: "choice", id: "k", options: ["a", "b"] }, tick = { type: "check", id: "c" }, view = { type: "view", id: "v", min: 0.1, max: 4 };
     const f = win([pick, tick, { ...n1, when: { field: "k", is: ["b"] } }, { type: "note", text: "x", when: { field: "c", is: [true] } }]).fields;
     check(!F.showing(f[2], { k: "a" }) && F.showing(f[2], { k: "b" }) && F.showing(f[0], {}) && F.showing(f[3], { c: true }) && !F.showing(f[3], { c: false }), "a field shows only for some choices");
+    {
+      const note = { type: "note", id: "how", title: "How", steps: ["One", { text: "Two", when: { field: "k", is: ["b"] } }] }, g = win([pick, note], { tabs: [{ label: "A", fields: ["k"] }, { label: "B", fields: ["how"] }] }), h = g.fields[1];
+      check(h.type === "note" && h.steps.filter((x) => F.showing(x, { k: "a" })).map((x) => x.text).join() === "One" && h.steps.filter((x) => F.showing(x, { k: "b" })).length === 2, "a note has steps, some only for some choices");
+      check(F.tabAt(g, { k: "a" }, 1) === 1 && F.onTab(g, h, 1) && !F.onTab(g, h, 0) && !("how" in F.valuesOf(g.fields)), "a note with an id can be all a tab has, and gives no value");
+      for (const [v, what] of [[{ ...note, id: "k" }, "another field's id"], [{ ...note, id: "a b" }, "an odd id"], [{ ...note, steps: [{ text: "x", when: { field: "z", is: ["a"] } }] }, "a step that goes by a field that isn't there"], [{ ...note, steps: Array(31).fill("x") }, "31 steps"], [{ ...note, steps: [{ text: "x", html: "y" }] }, "a step with something else"]] as [unknown, string][]) check(await why(() => win([pick, v])), `a note can't have ${what}`);
+    }
     const two = win([pick, tick, { ...n1, when: [{ field: "k", is: ["b"] }, { field: "c", is: [true] }] }]).fields[2];
     check(F.showing(two, { k: "b", c: true }) && !F.showing(two, { k: "b", c: false }) && !F.showing(two, { k: "a", c: true }), "or only when several are so");
     for (const [v, what] of [[{ field: "z", is: ["a"] }, "a field that isn't there"], [{ field: "a", is: ["1"] }, "a number"], [{ field: "k" }, "no values"], [{ field: "k", is: ["a"], not: 1 }, "other settings"], [[{ field: "k", is: ["a"] }, { field: "z", is: ["a"] }], "one of two that isn't there"]] as [unknown, string][]) check(await why(() => win([pick, n1, { type: "text", id: "t", when: v }])), `it can't go by ${what}`);
@@ -564,6 +570,17 @@ export default async function (check: Check) {
         // from before it said where it was placed
         S.setState({ doc: { ...same, items: same.items.map((i) => ({ ...i, crystalBed: undefined, x: 700, y: 500 }) as never) } });
         check(mid().join() === "100,100", "one off the work area goes to the middle", mid());
+        // no laser: the area is 400 mm, and one placed when it was taken for 100 is brought back (the user, 2026-12-31)
+        S.setState({ machine: null });
+        const free = doc();
+        S.setState({ doc: { ...free, items: free.items.map((i) => ({ ...i, crystalBed: [100, 100], x: 25, y: 30 }) as never) } });
+        check(mid().join() === "200,200", "one off the area comes back with no laser too", mid());
+        const there = doc();
+        S.setState({ doc: { ...there, items: there.items.map((i) => ({ ...i, x: 5 }) as never) } });
+        check(crystals()[0].x === 5, "but it can be put anywhere");
+        S.setState({ doc: { ...free, items: [] }, tool: "node" as never, flatView: true });
+        await set({ ...glass });
+        check(mid().join() === "200,200" && S.getState().tool === "select" && !S.getState().flatView, "a new one with no laser is in the middle, and shows in 3D", mid());
         S.setState({ machine: was });
         S.setState({ doc: doc0 });
       }

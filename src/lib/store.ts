@@ -498,7 +498,7 @@ export function setState(p: Partial<AppState> | ((s: AppState) => Partial<AppSta
   const before = state;
   state = { ...state, ...patch };
   // a crystal stays under the lens when the laser changes, or the project was made for another
-  if ((patch.doc || patch.machine) && state.machine) state.doc = onLaser(state.doc, state.machine);
+  if (patch.doc || patch.machine !== undefined) state.doc = onLaser(state.doc, state.machine);
   // editing inside a group ends when something outside it is selected, or the group is gone: back to the group round it
   if (state.inGroup && (patch.doc || patch.selection || patch.inGroup)) {
     const path = pathTo(state.doc.items, state.inGroup);
