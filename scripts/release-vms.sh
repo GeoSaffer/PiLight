@@ -23,6 +23,11 @@ gh release view "$tag" >/dev/null || { echo "$tag isn't released yet: npm run re
 if [[ "${1:-}" != --check ]]; then
   # both were built with the plugin registry's part (scripts/official.sh; build-release.sh checks the Linux one itself)
   ssh pilight-win 'findstr /m /c:"PiLight registry 1" PiLight\target\release\pilight.exe' > /dev/null || { echo "The Windows build has no plugin registry."; exit 1; }
+  # once there's a certificate (scripts/windows-vm/sign.ps1), no unsigned installer goes out
+  if ssh pilight-win 'if exist pilight-private\signing.json (exit 0) else (exit 1)'; then
+    state=$(ssh pilight-win "powershell -NoProfile -Command \"(Get-AuthenticodeSignature PiLight\\target\\release\\bundle\\nsis\\$exe).Status\"" | tr -d '\r')
+    [[ "$state" == Valid ]] || { echo "The Windows installer isn't signed ($state)."; exit 1; }
+  fi
   mkdir -p dist-win dist-linux
   scp -q "pilight-win:PiLight/target/release/bundle/nsis/$exe" dist-win/
   scp -q "pilight-linux:PiLight/target/release/bundle/deb/$deb" "pilight-linux:PiLight/target/release/bundle/appimage/$app" dist-linux/
