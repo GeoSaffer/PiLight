@@ -5,7 +5,7 @@ import { getState, toast, useStore } from "../lib/store";
 import { takeDrops } from "../lib/dropTarget";
 import { t } from "../lib/i18n";
 import { usePlugins, type OpenForm } from "../lib/plugins/host";
-import { onTab, tabAt, valuesOf, withOptions, type Picked, type Placed, type Stroke, type Value, type View } from "../lib/plugins/form";
+import { onTab, showing, tabAt, valuesOf, withOptions, type Picked, type Placed, type Stroke, type Value, type View } from "../lib/plugins/form";
 import { PluginFields, PluginResult } from "./PluginFields";
 import { PluginPicture } from "./PluginPicture";
 import { PluginIcon } from "./PluginsDialog";
@@ -42,10 +42,12 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
   const files = form.fields.filter((x) => x.type === "file"), dropped = useRef<(paths: string[]) => void>(() => {});
   dropped.current = (paths) => void f.drop(paths).then((x) => x ? set(x.field, x.file) : toast(t("This window takes {kinds} files.", { kinds: files.flatMap((y) => y.extensions).map((y) => y.toUpperCase()).join(", ") }), "error")).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"));
   useEffect(() => (files.length ? takeDrops((paths) => dropped.current(paths)) : undefined), []);
-  const placed = form.fields.find((x) => x.type === "place"), solid = !!placed || !!preview?.scene;
+  const places = form.fields.flatMap((x) => (x.type === "place" ? [x] : [])), solid = !!places.length || !!preview?.scene;
   const problem = preview?.problem, stuck = !!problem || (f.working && Object.keys(preview?.options ?? {}).length > 0), viewed = form.fields.find((x) => x.type === "view"), painted = form.fields.find((x) => x.type === "brush");
   const isNodeOptimizer = f.plugin === "com.pilight.node-optimizer";
   const [picked, setPicked] = useState(0), at = tabAt(form, v, picked);
+  // the handles in the 3D view are for the place on the tab in front, or else the first one
+  const held = places.find((x) => form.tabs.length && onTab(form, x, at) && showing(x, v)) ?? places[0], partOf = (id: string) => preview?.scene?.parts.find((x) => x.field === id || (!x.field && id === places[0]?.id));
   const [brush, setBrush] = useState({ kind: painted?.options[0].value ?? "", size: painted?.size ?? 0 });
   return (
     <div className="modal-back" onKeyDown={(e) => e.key === "Escape" && f.close(null)}>
@@ -64,7 +66,7 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
                 {form.tabs.map((x, i) => <button key={i} type="button" role="tab" aria-selected={i === at} className={i === at ? "on" : ""} disabled={i !== at && tabAt(form, v, i) !== i} onClick={() => setPicked(i)}>{x.label}</button>)}
               </div>
             )}
-            <PluginFields key={at} fields={form.fields.filter((x) => onTab(form, x, at))} values={v} set={set} typing={(id, n) => f.change({ ...v, [id]: n })} brush={brush} setBrush={setBrush} pick={(id): Promise<Picked | null> => f.pick(id)} fit={preview?.scene?.fit} />
+            <PluginFields key={at} fields={form.fields.filter((x) => onTab(form, x, at))} values={v} set={set} typing={(id, n) => f.change({ ...v, [id]: n })} brush={brush} setBrush={setBrush} pick={(id): Promise<Picked | null> => f.pick(id)} fit={(id) => partOf(id)?.fit ?? null} />
           </div>
           {f.pictures && (
             <div className="plugin-form-side">
@@ -72,7 +74,7 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
                 <NodeOptimizeCompare preview={preview} includeTexts={!!v.texts} working={f.working} />
               ) : solid ? (
                 <div className="plugin-form-picture">
-                  <Suspense fallback={null}><PluginScene scene={preview?.scene ?? null} place={placed ? { now: v[placed.id] as Placed, min: placed.min, max: placed.max, reach: placed.reach, change: (x) => set(placed.id, x) } : null} /></Suspense>
+                  <Suspense fallback={null}><PluginScene scene={preview?.scene ?? null} held={held?.id ?? ""} places={places.map((x) => ({ id: x.id, now: v[x.id] as Placed, min: x.min, max: x.max, reach: x.reach, change: (n) => set(x.id, n) }))} /></Suspense>
                   {f.working && <span className="spinner plugin-form-busy" role="status" aria-label={t("Working…")} />}
                 </div>
               ) : (

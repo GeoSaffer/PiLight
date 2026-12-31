@@ -209,12 +209,14 @@ export const clear = (g: THREE.Object3D) => g.traverse((o) => {
   if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
 });
 
-/** `place`: the field's value and how to change it, if the window has one */
-export default function PluginScene({ scene, place }: { scene: Scene | null; place: { now: Placed; min: number; max: number; reach: number; change: (p: Placed) => void } | null }) {
+interface Held { id: string; now: Placed; min: number; max: number; reach: number; change: (p: Placed) => void }
+/** `places`: the window's place fields, with their values and how to change them; `held`: the one the handles are for */
+export default function PluginScene({ scene, places, held: holding }: { scene: Scene | null; places: Held[]; held: string }) {
+  const place = places.find((x) => x.id === holding) ?? null, partOf = (id: string) => scene?.parts.find((x) => x.field === id || (!x.field && id === places[0]?.id));
   const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; themed(): void; stand(): void; hand(h: Hand): void; from(way: [number, number, number]): void } | null>(null);
   const [failed, setFailed] = useState(false), [hand, setHand] = useState<Hand>("position");
-  const latest = useRef({ scene, place });
-  latest.current = { scene, place };
+  const latest = useRef({ scene, places, place, partOf });
+  latest.current = { scene, places, place, partOf };
 
   useEffect(() => {
     const el = host.current;
@@ -234,8 +236,14 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
     world.add(held, grips);
     hands.attach(held);
     hands.setSize(0.8);
-    let drawing = 0, stage: THREE.Group | null = null, stageOf = "", size = 0, points: THREE.Points | null = null, dragged = false, from = 1;
-    const drawNow = () => { cancelAnimationFrame(drawing); drawing = 0; if (points) dim(points, points.matrix, camera, renderer.domElement.height, fog); renderer.render(world, camera); };
+    let drawing = 0, stage: THREE.Group | null = null, stageOf = "", size = 0, clouds: { of: string; points: THREE.Points }[] = [], dragged = false, from = 1;
+    const drawNow = () => { cancelAnimationFrame(drawing); drawing = 0; light(); renderer.render(world, camera); };
+    const light = () => {
+      const whole = new THREE.Sphere().makeEmpty(), far = (s: THREE.Sphere) => camera.position.distanceTo(s.center);
+      for (const { points } of clouds) { dim(points, points.matrix, camera, renderer.domElement.height, fog); whole.union(points.geometry.boundingSphere!.clone().applyMatrix4(points.matrix)); }
+      // more than one of them: what's at the back of all of them is darker, not of the last
+      if (clouds.length > 1) { fog.near = Math.max(1, far(whole) - whole.radius * 0.72); fog.far = far(whole) + whole.radius; }
+    };
     const draw = () => { drawing ||= requestAnimationFrame(drawNow); };
     const fog = new THREE.Fog(0, 1, 2);
     const paint = () => { world.background = new THREE.Color(C.back); fog.color.set(C.night ? 0 : C.back); };
@@ -278,10 +286,13 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
       hand: (h) => { hands.setMode(HANDS.find((x) => x[0] === h)![2]); draw(); },
       stand: () => {
         const { place: p, scene: s } = latest.current;
-        grips.visible = hands.enabled = !!p && !!points;
+        grips.visible = hands.enabled = !!p && clouds.some((x) => x.of === p.id);
         if (p && s) {
           if (!dragged) { const m = matrixOf({ ...p.now, size: 1 }, s.middle); m.decompose(held.position, held.quaternion, held.scale); held.scale.setScalar(1); }
-          if (points && s.placed) points.matrix.copy(since(s.placed, p.now, s.middle));
+        }
+        for (const { of, points } of clouds) {
+          const x = latest.current.places.find((y) => y.id === of), made = latest.current.partOf(of)?.placed;
+          if (x && s && made) points.matrix.copy(since(made, x.now, s.middle));
         }
         draw();
       },
@@ -297,6 +308,9 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
           stage.add(floor(now, C, s?.solids[0]), ...(s?.solids ?? []).map((x) => solid(x, C)));
           world.add(stage);
           const first = !size;
+          // before the view moves: it would be kept as near as the last one had to be
+          orbit.minDistance = now * 0.15;
+          orbit.maxDistance = now * 6;
           if (size) {
             const up = level(s) - looks;
             looks += up;
@@ -307,16 +321,15 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
           }
           size = now;
           if (first) look(SIDES[0][2]);
-          orbit.minDistance = size * 0.15;
-          orbit.maxDistance = size * 6;
         }
-        if (points) { world.remove(points); clear(points); points = null; }
-        if (s?.points.length) {
-          points = dots(s.points, C);
+        for (const { points } of clouds) { world.remove(points); clear(points); }
+        clouds = (s?.parts ?? []).filter((x) => x.count).map((x) => {
+          const points = dots(s!.points.subarray(x.from * 3, (x.from + x.count) * 3), C);
           points.matrixAutoUpdate = false;
           world.fog = fog;
           world.add(points);
-        }
+          return { of: x.field || (latest.current.places[0]?.id ?? ""), points };
+        });
         view.current?.stand();
       },
     };
@@ -341,14 +354,14 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
   const themeSeq = useThemeSeq();
   useEffect(() => view.current?.themed(), [themeSeq]);
   useEffect(() => view.current?.show(scene), [scene]);
-  useEffect(() => view.current?.stand(), [place?.now]);
+  useEffect(() => view.current?.stand(), [JSON.stringify(places.map((x) => x.now)), holding]);
   useEffect(() => view.current?.hand(hand), [hand]);
 
   if (failed) return <p className="muted-text">{t("The 3D view doesn't work on this computer.")}</p>;
   return (
     <div className="plugin-scene">
       <div ref={host} className="plugin-scene-view" title={t("Drag to look round, scroll to zoom, right-drag to pan")} />
-      {place && !!scene?.points.length && <div className="plugin-scene-bar" role="group">{HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
+      {place && !!partOf(place.id)?.count && <div className="plugin-scene-bar" role="group">{HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
       <div className="plugin-scene-bar right" role="group">{SIDES.map(([id, name, way]) => <button key={id} className="btn small" title={name()} aria-label={name()} onClick={() => view.current?.from(way)}><Icon id={`view.${id}`} size={22} /></button>)}</div>
     </div>
   );

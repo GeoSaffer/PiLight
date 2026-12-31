@@ -8,8 +8,9 @@ import { t } from "../lib/i18n";
 import { PluginPicture, type Brush } from "./PluginPicture";
 import { displayDigits, toDisplay, unitLabel } from "../lib/units";
 import { Num, Select, Toggle } from "./fields";
+import { FontPicker } from "./FontPicker";
 
-interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) => void; /** a number still being typed */ typing?: (id: string, v: Value) => void; press?: (id: string, label: string) => void; /** buttons that are off */ off?: string[]; /** a password was typed, or taken out ("") */ password?: (id: string, text: string) => void; /** what the user paints with, in a window with a brush */ brush?: Brush; setBrush?: (b: Brush) => void ; /** windows: the user picks a file for a field */ pick?: (id: string) => Promise<Picked | null>; /** the size that fits, for a place's Fit button */ fit?: number | null }
+interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) => void; /** a number still being typed */ typing?: (id: string, v: Value) => void; press?: (id: string, label: string) => void; /** buttons that are off */ off?: string[]; /** a password was typed, or taken out ("") */ password?: (id: string, text: string) => void; /** what the user paints with, in a window with a brush */ brush?: Brush; setBrush?: (b: Brush) => void ; /** windows: the user picks a file for a field */ pick?: (id: string) => Promise<Picked | null>; /** the size that fits, for each place's Fit button */ fit?: (id: string) => number | null }
 
 export const PluginFields = ({ fields, values, set, typing, press, off, password, brush, setBrush, pick, fit }: Props) => (
   <div className="plugin-fields">
@@ -21,7 +22,8 @@ export const PluginFields = ({ fields, values, set, typing, press, off, password
           : x.type === "brush" ? <Paint f={x} strokes={values[x.id] as Stroke[]} set={(v) => set(x.id, v)} brush={brush!} setBrush={setBrush!} />
           : x.type === "view" ? <Look f={x} v={values[x.id] as View} set={(v) => set(x.id, v)} />
           : x.type === "file" ? <FileField f={x} v={values[x.id] as Picked | null} set={(v) => set(x.id, v)} pick={pick!} />
-          : x.type === "place" ? <Place f={x} v={values[x.id] as Placed} set={(v) => set(x.id, v)} fit={fit ?? null} />
+          : x.type === "place" ? <Place f={x} v={values[x.id] as Placed} set={(v) => set(x.id, v)} fit={fit?.(x.id) ?? null} />
+          : x.type === "font" ? <Font f={x} v={values[x.id] as string} set={(v) => set(x.id, v)} />
           : x.type === "colors" ? <Swatches f={x} off={values[x.id] as string[]} set={(v) => set(x.id, v)} />
           : <One f={x} value={values[x.id]} set={(v) => set(x.id, v)} typing={typing && ((v) => typing(x.id, v))} />}
       </div>
@@ -126,12 +128,20 @@ function Place({ f, v, set, fit }: { f: Field & { type: "place" }; v: Placed; se
       </fieldset>
       <fieldset>
         <legend>{t("Scale")}</legend>
-        <Num label={t("Longest side")} unit="mm" value={v.size} min={f.min} max={f.max} step={1} onChange={(size) => set({ ...v, size })} />
+        <Num label={f.sizeLabel || t("Longest side")} unit="mm" value={v.size} min={f.min} max={f.max} step={1} onChange={(size) => set({ ...v, size })} />
         {fit !== null && <div className="row"><button className="btn small" onClick={() => set({ ...v, x: 0, y: 0, z: 0, size: Math.min(f.max, Math.max(f.min, fit)) })}>{t("Fit to Material")}</button></div>}
       </fieldset>
     </div>
   );
 }
+
+/** One of the computer's fonts. Escape in its list closes the list, not the window */
+const Font = ({ f, v, set }: { f: Field & { type: "font" }; v: string; set: (v: string) => void }) => (
+  <div className="field" title={f.hint || undefined} onKeyDown={(e) => { if (e.key === "Escape" && e.target instanceof HTMLInputElement) e.stopPropagation(); }}>
+    <span className="field-label">{f.label}</span>
+    <FontPicker value={v} onChange={set} />
+  </div>
+);
 
 /** Buttons for what the mouse does on the picture: closer, further away, and back to how it began */
 function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: View) => void }) {
@@ -147,7 +157,7 @@ function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: Vi
   );
 }
 
-function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "colors" | "file" | "place" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
+function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "colors" | "file" | "place" | "font" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
   const u = useStore((s) => s.units), hint = f.hint || undefined;
   if (f.type === "number") {
     const fit = (n: number) => (f.whole ? Math.round(n) : n);
@@ -167,7 +177,8 @@ function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "bu
   return (
     <label className="field" title={hint}>
       <span className="field-label">{f.label}</span>
-      {f.type === "text" ? <span className="field-input"><input type="text" maxLength={f.most} value={value as string} onChange={(e) => set(e.target.value)} /></span>
+      {f.type === "text" && f.lines ? <textarea rows={2} maxLength={f.most} value={value as string} onChange={(e) => set(e.target.value)} />
+        : f.type === "text" ? <span className="field-input"><input type="text" maxLength={f.most} value={value as string} onChange={(e) => set(e.target.value)} /></span>
         : <input type="color" value={value as string} onChange={(e) => set(e.target.value)} />}
     </label>
   );

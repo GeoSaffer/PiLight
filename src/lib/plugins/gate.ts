@@ -17,6 +17,8 @@ import { layerFieldsFor } from "../pidev/layerFields";
 import { workArea } from "../workArea";
 import { modeChoice } from "../layerMode";
 import { changedOf, frameOf, intoPlace, madeOf, MOST_VALUES, type Made, type MadeBox } from "./made";
+import { textOutline } from "../actions/text";
+import { getPrefs } from "../prefs";
 import { projectTitle } from "./events";
 import { FAR, MOST_SIDE, No, num, object, oneOf, optional, plain, type Args } from "./check";
 import type { Permission } from "./manifest";
@@ -501,6 +503,18 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   },
   "laser.current": { needs: "laser.read", f: () => laserNow(getState()) },
   "laser.list": { needs: "laser.read", f: () => { const s = getState(); return s.machines.map((m) => (m.id === s.machine?.id ? laserNow(s) : laserOut(m, false))); } },
+  "ui.textOutline": {
+    needs: null,
+    f: async (_, [text, given]) => {
+      const o = object(given ?? {}, "The settings", ["font", "bold", "italic", "align", "size"]);
+      const content = typeof text === "string" ? text.replace(/\r\n?/g, "\n").replace(/[^\n\P{C}]/gu, "").trimEnd() : "";
+      if (content.length > 500) throw new No("The text can have 500 characters.");
+      if (!content.trim()) return "";
+      const size = o.size === undefined ? 10 : num(o.size, "size", 1, 200), p = getPrefs();
+      const paths = await textOutline({ content, size, font: plain(o.font, 100) || p.textFont, bold: o.bold === true, italic: o.italic === true, align: o.align === undefined ? "left" : oneOf(o.align, "align", ["left", "center", "right"] as const) });
+      return paths.filter((l) => l.pts.length > 2).map((l) => `M${l.pts.map((q) => `${+q.x.toFixed(3)} ${+q.y.toFixed(3)}`).join("L")}Z`).join("");
+    },
+  },
   "ui.message": {
     needs: null,
     f: (who, [text, kind]) => {

@@ -121,6 +121,9 @@ export async function textToPaths(spec: TextSpec, x: number, y: number) {
   return spec.orientation === "vertical" ? verticalPaths(spec, x, y) : horizontalPaths(spec, x, y);
 }
 
+/** The outlines of words that aren't in the design, from (0, 0) */
+export const textOutline = (spec: TextSpec) => horizontalPaths(spec, 0, 0);
+
 async function horizontalPaths(spec: TextSpec, x: number, y: number, pxPerMm = textDensity(spec.size)): Promise<Path[]> {
   const fontPx = spec.size * pxPerMm;
   const c = document.createElement("canvas");

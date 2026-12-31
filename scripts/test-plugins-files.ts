@@ -12,7 +12,12 @@ export default function (check: (ok: boolean, what: string) => void) {
   check(JSON.stringify(valuesOf(fields, { f: picked, p: { x: 99, y: -99, z: 1, size: 0.1, c: 400 } })) === '{"f":{"name":"a.stl","size":5,"key":"0f-1"},"p":{"x":30,"y":-30,"z":1,"a":0,"b":0,"c":360,"size":2}}', "a place stays within its limits");
   check(valuesOf(fields, { f: { name: "a", size: 1, key: "../x" } }).f === null && valuesOf(fields, { f: { ...picked, path: "/x" } }).f === null, "only a file PiLight gave");
   for (const f of [{ ...file, extensions: [] }, { ...file, extensions: [".stl"] }, { ...file, extensions: ["STL"] }, { ...place, when: undefined, min: 60 }]) check(no(() => readFields([f], false, true)), `not a field: ${JSON.stringify(f)}`);
-  check(no(() => readFields([{ ...place, when: undefined }, { ...place, when: undefined, id: "q" }], false, true)), "one place in a window");
+  check(no(() => readFields([1, 2, 3, 4, 5].map((n) => ({ ...place, when: undefined, id: `p${n}` })), false, true)) && readFields([1, 2].map((n) => ({ ...place, when: undefined, id: `p${n}` })), false, true).length === 2, "up to 4 places in a window");
+  {
+    const words = readFields([{ type: "text", id: "t", lines: true, most: 12 }, { type: "text", id: "u" }, { type: "font", id: "g", value: "Georgia" }], false, true), w = valuesOf(words, { t: " Anna\r\nand  Bob\u202e!!", u: "a\nb", g: "" });
+    check(w.t === "Anna\nand Bob" && w.u === "a b" && w.g === "Georgia", "text on several lines, and a font");
+    check(no(() => readFields([{ type: "font", id: "g" }])), "no font in a panel");
+  }
   check(no(() => readFields([file])) && no(() => readFields([file], true)), "none in a panel");
   check(no(() => readForm({ title: "x", fields: [file], remember: ["f"] })), "a file isn't remembered");
   {
@@ -27,9 +32,11 @@ export default function (check: (ok: boolean, what: string) => void) {
 
   const bytes = new Uint8Array(new Float32Array([1, 2, 3, 4, 5, 6]).buffer);
   const s = readPreview({ scene: { solids: [{ kind: "box", size: [1, 2, 3] }, { kind: "sphere", size: [2, 2, 2], at: [0, 0, 5], look: "limit" }], middle: [0, 0, 1], placed: { size: 4 }, fit: 7 }, values: { p: { size: 3 } } }, bytes);
-  check(s.scene?.points.join() === "1,2,3,4,5,6" && s.scene.solids[0].look === "glass" && s.scene.solids[1].at[2] === 5 && s.scene.placed?.size === 4 && s.scene.fit === 7 && JSON.stringify(s.values) === '{"p":{"size":3}}', "a 3D view is read");
+  check(s.scene?.points.join() === "1,2,3,4,5,6" && s.scene.solids[0].look === "glass" && s.scene.solids[1].at[2] === 5 && s.scene.parts.length === 1 && s.scene.parts[0].placed?.size === 4 && s.scene.parts[0].fit === 7 && s.scene.parts[0].count === 2 && JSON.stringify(s.values) === '{"p":{"size":3}}', "a 3D view is read");
   check(readPreview({ scene: {} }).scene?.points.length === 0 && readPreview({}).scene === null, "…and an empty one");
-  for (const [scene, b] of [[{}, bytes.slice(0, 8)], [{}, new Uint8Array(new Float32Array([1, NaN, 3]).buffer)], [{ solids: [{ kind: "cone", size: [1, 1, 1] }] }, null], [{ solids: [{ kind: "box", size: [1, 0, 1] }] }, null], [{ middle: [1, 2] }, null], [{ x: 1 }, null]] as const) check(no(() => readPreview({ scene }, b)), `not a 3D view: ${JSON.stringify(scene)}`);
+  const two = readPreview({ scene: { parts: [{ field: "p", count: 1, fit: 3 }, { field: "q", placed: { size: 4 }, count: 1 }] } }, bytes).scene!.parts;
+  check(two[0].fit === 3 && two[1].from === 1 && two[1].placed?.size === 4, "points of two places");
+  for (const [scene, b] of [[{ parts: [{ field: "p", count: 1 }] }, bytes], [{ parts: [{ field: "p", count: 3 }] }, bytes], [{ fit: 2, parts: [{ field: "p", count: 2 }] }, bytes], [{ parts: [{ count: 2 }] }, bytes], [{}, bytes.slice(0, 8)], [{}, new Uint8Array(new Float32Array([1, NaN, 3]).buffer)], [{ solids: [{ kind: "cone", size: [1, 1, 1] }] }, null], [{ solids: [{ kind: "box", size: [1, 0, 1] }] }, null], [{ middle: [1, 2] }, null], [{ x: 1 }, null]] as const) check(no(() => readPreview({ scene }, b)), `not a 3D view: ${JSON.stringify(scene)}`);
 
   const manifest = (files: unknown) => readManifest(JSON.stringify({ id: "com.example.x", name: "X", version: "1.0.0", api: 1, publisher: "x", description: "x", main: "plugin.js", permissions: [], contributes: { commands: [{ id: "go", title: "Go" }], files } }), () => null);
   check(JSON.stringify(manifest([{ extensions: ["stl"], command: "go" }]).files) === '[{"extensions":["stl"],"command":"go"}]' && manifest([]).files.length === 0, "the files a plugin opens");

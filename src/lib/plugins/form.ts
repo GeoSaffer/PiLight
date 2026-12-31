@@ -1,6 +1,7 @@
 // Fields and pictures a plugin asks for, in its window (`pilight.ui.form`), its panels and a layer's settings, checked.
 // The plugin describes them, and PiLight draws them (ui/PluginFields.tsx); nothing of the plugin's is ever used as HTML or
 // as a style.
+import { getPrefs } from "../prefs";
 import { No, num, object, oneOf, plain } from "./check";
 
 /** One stroke of a brush: which kind, how wide, and where it went (x, y, x, y, …), in the picture's pixels */
@@ -22,7 +23,9 @@ export type Field =
   | (Base & { type: "number" | "slider"; value: number; min: number; max: number; step: number; unit: string; whole: boolean })
   | (Base & { type: "check"; value: boolean })
   | (Base & { type: "choice"; value: string; options: { value: string; label: string }[] })
-  | (Base & { type: "text"; value: string; most: number })
+  | (Base & { type: "text"; value: string; most: number; /** more than one line */ lines: boolean })
+  /** windows only: one of the computer's fonts */
+  | (Base & { type: "font"; value: string })
   | (Base & { type: "color"; value: string })
   /** windows only: the user paints on the picture beside the fields, with one of these kinds of stroke */
   | (Base & { type: "brush"; value: Stroke[]; size: number; options: { value: string; label: string }[] })
@@ -33,7 +36,7 @@ export type Field =
   /** windows only: a file of one of these kinds, picked or dropped on the window */
   | (Base & { type: "file"; value: Picked | null; extensions: string[] })
   /** windows only: where something in the window's 3D view stands; the user moves, turns and sizes it there too */
-  | (Base & { type: "place"; value: Placed; min: number; max: number; reach: number })
+  | (Base & { type: "place"; value: Placed; min: number; max: number; reach: number; /** what `size` is; "": its longest side */ sizeLabel: string })
   /** `id` only puts it on a tab. `steps` are numbered; each can come and go with a choice, and the numbers follow */
   | { type: "note"; id: string; title: string; text: string; steps: { text: string; when?: When[] }[]; when?: When[] }
   /** panels only: PiLight keeps it, and the plugin only sees whether there is one */
@@ -53,9 +56,11 @@ export interface Pixels { width: number; height: number; pixels: Uint8ClampedArr
 /** Something to stand in a 3D view: "glass" is see-through, "limit" only lines. `at`: the middle of its bottom */
 export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, number]; at: [number, number, number]; look: "glass" | "limit" }
 export const SOLIDS = ["box", "sphere", "cylinder"] as const;
-/** A 3D view, in mm with z up: solids, and points (x, y, z for each) made with the "place" field as `placed`. `middle`: where
- *  that field's 0, 0, 0 is; `fit`: the size that fits, for its Fit button */
-export interface Scene { solids: Solid[]; middle: [number, number, number]; placed: Placed | null; fit: number | null; points: Float32Array<ArrayBuffer> }
+/** A 3D view, in mm with z up: solids, and points (x, y, z for each). `middle`: where the 0, 0, 0 of its places is */
+export interface Scene { solids: Solid[]; middle: [number, number, number]; points: Float32Array<ArrayBuffer>; parts: Part[] }
+/** The points from `from` on, `count` of them, made with the "place" field `field` as `placed` ("": the window's first).
+ *  `fit`: the size that fits, for that field's Fit button */
+export interface Part { field: string; placed: Placed | null; fit: number | null; from: number; count: number }
 /** What the plugin says of the values as they are: a picture, a line under it, or why they can't be used */
 export interface Preview { scene: Scene | null; /** values the window is to have instead, by field */ values: Record<string, unknown>; picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices and colors, by field */ options: Record<string, Option[]> }
 
@@ -132,15 +137,18 @@ const readWhen = (v: unknown): { when?: When[] } => {
 /** Whether a field shows, for the values as they are */
 export const showing = (f: { when?: When[] }, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)); });
 
+/** What a text field holds, on one line or more */
+const said = (v: unknown, most: number, lines: boolean) => (lines && typeof v === "string" ? v.split(/\r\n?|\n/).map((l) => plain(l, most)).join("\n").slice(0, most) : plain(v, most));
+
 function field(v: unknown, buttons: boolean, brush: boolean): Field {
-  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const, "file" as const, "place" as const] : [])]);
+  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const, "file" as const, "place" as const, "font" as const] : [])]);
   if (type === "note") { 
     const o = object(v, "A note", ["type", "id", "title", "text", "steps", "when"]);
     if (o.id !== undefined && !(typeof o.id === "string" && FIELD.test(o.id))) throw new No("A note's id is letters and numbers, starting with a letter.");
     const steps = o.steps == null ? [] : list(o.steps, "A note's steps", 30).map((x) => { const y = typeof x === "string" ? { text: x } : object(x, "A step", ["text", "when"]); return { text: plain(y.text, 400), ...readWhen((y as { when?: unknown }).when) }; });
     return { type, id: (o.id as string | undefined) ?? "", title: plain(o.title, 60), text: plain(o.text, 300), steps, ...readWhen(o.when) };
   }
-  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"], file: ["extensions"], place: ["min", "max", "reach"] }[type];
+  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most", "lines"], font: [], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"], file: ["extensions"], place: ["min", "max", "reach", "sizeLabel"] }[type];
   const o = object(v, "A field", ["type", "id", "label", "hint", "value", "when", ...more]);
   if (typeof o.id !== "string" || !FIELD.test(o.id)) throw new No("A field's id is letters and numbers, starting with a letter.");
   const base = { id: o.id, label: plain(o.label, 60) || o.id, hint: plain(o.hint, 200), ...readWhen(o.when) }, what = `${o.id}: `;
@@ -166,7 +174,7 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
   if (type === "place") {
     const f = { min: num(o.min ?? 1, `${what}min`, 0.01), max: num(o.max ?? 1000, `${what}max`, 0.01), reach: num(o.reach ?? 1000, `${what}reach`, 0) };
     if (f.max <= f.min) throw new No(`${what}max must be more than min.`);
-    return { ...base, type, ...f, value: readPlaced(o.value ?? { size: f.max }, f) };
+    return { ...base, type, ...f, sizeLabel: plain(o.sizeLabel, 60), value: readPlaced(o.value ?? { size: f.max }, f) };
   }
   if (type === "choice" || type === "brush" || type === "colors") {
     const options = readOptions(o.options, what);
@@ -176,8 +184,9 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
   }
   if (type === "text") {
     const most = num(o.most ?? 200, `${what}most`, 1, 20000);
-    return { ...base, type, most, value: plain(o.value, most) };
+    return { ...base, type, most, lines: o.lines === true, value: said(o.value, most, o.lines === true) };
   }
+  if (type === "font") return { ...base, type, value: plain(o.value, 100) || getPrefs().textFont };
   if (o.value !== undefined && !(typeof o.value === "string" && /^#[0-9a-fA-F]{6}$/.test(o.value))) throw new No(`${what}a color is #rrggbb.`);
   return { ...base, type, value: (o.value as string | undefined) ?? "#000000" };
 }
@@ -198,7 +207,7 @@ export function readFields(v: unknown, buttons = false, brush = false): Field[] 
   const fields = list(v, "fields", 80).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.id ? [f.id] : []));
   if (new Set(ids).size !== ids.length) throw new No("Two fields have the same id.");
   if (fields.filter((f) => f.type === "brush" || f.type === "view").length > 1) throw new No("A window can have one brush or view.");
-  if (fields.filter((f) => f.type === "place").length > 1) throw new No("A window can have one place.");
+  if (fields.filter((f) => f.type === "place").length > 4) throw new No("A window can have 4 places.");
   for (const w of fields.flatMap((f) => [...(f.when ?? []), ...(f.type === "note" ? f.steps.flatMap((x) => x.when ?? []) : [])])) if (!fields.some((f) => (f.type === "choice" || f.type === "check" || f.type === "file") && f.id === w.field)) throw new No("when needs the id of a choice, a check box or a file beside it.");
   return fields;
 }
@@ -248,7 +257,8 @@ export const valuesOf = (fields: Field[], saved?: unknown): Values => {
       return [[f.id, f.whole ? Math.round(n) : n]];
     }
     if (f.type === "choice") return [[f.id, f.options.some((o) => o.value === v) ? (v as string) : f.value]];
-    if (f.type === "text") return [[f.id, plain(v, f.most)]];
+    if (f.type === "text") return [[f.id, said(v, f.most, f.lines)]];
+    if (f.type === "font") return [[f.id, plain(v, 100) || f.value]];
     if (f.type === "color") return [[f.id, /^#[0-9a-fA-F]{6}$/.test(v as string) ? (v as string) : f.value]];
     return [[f.id, v as Value]];
   }));
@@ -276,7 +286,7 @@ export const redrawAfter = (options: unknown): number =>
   Math.max(200, 1000 * num(object(options ?? {}, "The settings", ["after"]).after ?? 0, "after", 0, 3600));
 
 function readScene(v: unknown, bytes: Uint8Array | null): Scene {
-  const o = object(v, "scene", ["solids", "middle", "placed", "fit"]);
+  const o = object(v, "scene", ["solids", "middle", "placed", "fit", "parts"]);
   const three = (x: unknown, what: string, min?: number) => { const l = list(x, what, 3).map((n) => num(n, what, min, 10_000)); if (l.length !== 3) throw new No(`${what} must be x, y and z.`); return l as [number, number, number]; };
   const solids = list(o.solids ?? [], "solids", 20).map((x): Solid => {
     const s = object(x, "A solid", ["kind", "size", "at", "look"]);
@@ -285,7 +295,20 @@ function readScene(v: unknown, bytes: Uint8Array | null): Scene {
   if (bytes && bytes.length % 12) throw new No("points are x, y and z for each, in a Float32Array.");
   const points = bytes ? new Float32Array(bytes.slice().buffer) : new Float32Array();
   if (!points.every(Number.isFinite)) throw new No("A point isn't a number.");
-  return { solids, points, middle: o.middle === undefined ? [0, 0, 0] : three(o.middle, "middle"), placed: o.placed == null ? null : readPlaced(o.placed, { min: 0.001, max: 100_000, reach: 100_000 }), fit: o.fit == null ? null : num(o.fit, "fit", 0) };
+  const all = points.length / 3;
+  let from = 0;
+  const part = (p: Record<string, unknown>, field: string, count: number): Part => {
+    from += count;
+    return { field, placed: p.placed == null ? null : readPlaced(p.placed, { min: 0.001, max: 100_000, reach: 100_000 }), fit: p.fit == null ? null : num(p.fit, "fit", 0), from: from - count, count };
+  };
+  if (o.parts != null && (o.placed != null || o.fit != null)) throw new No("With parts, placed and fit are each part's own.");
+  const parts = o.parts == null ? [part(o, "", all)] : list(o.parts, "parts", 4).map((x) => {
+    const p = object(x, "A part", ["field", "placed", "fit", "count"]), count = num(p.count, "A part's count", 0, all);
+    if (typeof p.field !== "string" || !FIELD.test(p.field) || !Number.isInteger(count)) throw new No("A part needs the id of its place field, and how many points are its own.");
+    return part(p, p.field, count);
+  });
+  if (from !== all) throw new No("The parts' counts must add up to the number of points.");
+  return { solids, points, parts, middle: o.middle === undefined ? [0, 0, 0] : three(o.middle, "middle") };
 }
 
 export function readPreview(v: unknown, pixels: Uint8Array | null = null): Preview {

@@ -493,8 +493,12 @@ class Running implements Caller {
     if (next) this.ask(next);
     // what it had the window change, unless the user has gone on meanwhile
     if (Object.keys(preview.values).length) {
-      if (next) preview.values = {};
-      else f.last = preview.values = valuesOf(state.form!.form.fields, { ...shown, ...preview.values });
+      if (next || f.typed !== undefined) preview.values = {};
+      else {
+        // the others stay just as they are: a space at the end of a text may have a word coming
+        const now = valuesOf(state.form!.form.fields, { ...shown, ...preview.values });
+        f.last = preview.values = { ...shown, ...Object.fromEntries(Object.entries(now).filter(([id]) => id in preview.values)) };
+      }
     }
     set({ form: { ...state.form!, preview, shown, working: !!next } });
     return null;

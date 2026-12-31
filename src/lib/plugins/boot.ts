@@ -8,7 +8,7 @@ export const API = 1;
 export const FUNCTIONS = {
   design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "setCrystal", "update", "remove", "toPages", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
-  ui: ["message", "form", "read", "saveFile"],
+  ui: ["message", "form", "read", "saveFile", "textOutline"],
   network: ["request", "picture"],
   maps: ["find", "heights", "tiles"],
 } as const;
