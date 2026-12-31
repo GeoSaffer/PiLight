@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "Потужність під час обведення, щонайбільше {FRAME_POWER_MAX} %. Зазвичай, щоб побачити, досить 1–2 %",
  "Power with each move (M3 I)": "Потужність із кожним рухом (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "Найкраще — потужність у кожному русі. Якщо лазер не вмикається або не знає M3, його прошивку зібрано без цього: спробуйте інші варіанти, спершу з низькою потужністю",
+ "Power with each move, no M3 (Snapmaker Artisan)": "Потужність із кожним рухом, без M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Моторизований Z (кроків на мм, 0 = невідомо)",
  "Powered Z the other way round": "Моторизований Z навпаки",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Моторизований Z: кроків двигуна на мм (0: невідомо, тож завдання не рухають Z)",

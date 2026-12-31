@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "ההספק בזמן מסגור, {FRAME_POWER_MAX} % לכל היותר. בדרך כלל 1–2 % מספיק כדי לראות",
  "Power with each move (M3 I)": "הספק עם כל תנועה (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "הספק עם כל תנועה הוא הטוב ביותר. אם הלייזר נשאר כבוי או לא מכיר את M3, הקושחה שלו נוצרה בלעדיו: נסה את האפשרויות האחרות, קודם בהספק נמוך",
+ "Power with each move, no M3 (Snapmaker Artisan)": "עוצמה בכל תנועה, ללא M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Z ממונע (מספר צעדים לכל mm, 0 = לא ידוע)",
  "Powered Z the other way round": "Z ממונע הפוך",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Z ממונע: צעדי מנוע לכל mm (0: לא ידוע, ולכן עבודות לא מזיזות את Z)",

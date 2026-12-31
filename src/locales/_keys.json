@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see",
  "Power with each move (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first",
+ "Power with each move, no M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)",
  "Powered Z the other way round",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)",

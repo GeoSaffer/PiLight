@@ -31,6 +31,8 @@ pub struct Marlin {
     pub emergency: bool,
     /// it says "sys_staus…" and an `ok` nobody asked for, every so many seconds (as a Snapmaker does)
     pub chatter: Option<f64>,
+    /// a Snapmaker Artisan: `I S…` on a move is its power, M3 has no I, a G0 turns the laser off
+    pub artisan: bool,
     /// what the beam is on: M3 (true) or the fan output (false)
     pub on_m3: bool,
     line: Vec<u8>,
@@ -61,7 +63,7 @@ pub struct Marlin {
 impl Marlin {
     pub fn new(emergency: bool) -> Self {
         Marlin {
-            emergency, chatter: None, on_m3: true, line: vec![], lines: VecDeque::new(), out: "start\necho:Marlin 2.1.2\n".into(), moves: VecDeque::new(),
+            emergency, chatter: None, artisan: false, on_m3: true, line: vec![], lines: VecDeque::new(), out: "start\necho:Marlin 2.1.2\n".into(), moves: VecDeque::new(),
             pos: [0.0; 3], planned: [0.0; 3], feed: 1500.0, relative: false, laser: Laser::Standard, inline_power: 0.0, held: 0.0, dwell: 0.0, homing: false,
             busy_for: 0.0, since_chatter: 0.0, still_burn_s: 0.0, burned_mm: 0.0, rapid_burn_mm: 0.0, done: vec![],
         }
@@ -161,7 +163,7 @@ impl Marlin {
             let word = |c: char| l.split_whitespace().skip(1).find(|w| w.starts_with(c)).and_then(|w| w[1..].parse::<f64>().ok());
             let has = |c: char| l.split_whitespace().skip(1).any(|w| w.starts_with(c));
             let code = l.split_whitespace().next().unwrap_or("").to_string();
-            let waits = matches!(code.as_str(), "M5" | "M400" | "G4" | "G28") || (code == "M3" && !has('I'));
+            let waits = matches!(code.as_str(), "M5" | "M400" | "G4" | "G28") || (code == "M3" && (self.artisan || !has('I')));
             if waits && !self.moves.is_empty() {
                 return;
             }
@@ -173,6 +175,12 @@ impl Marlin {
                     }
                     let rapid = code == "G0";
                     self.feed = word('F').unwrap_or(self.feed);
+                    if self.artisan && has('I') {
+                        self.laser = Laser::Inline;
+                    }
+                    if self.artisan && rapid {
+                        self.held = 0.0;
+                    }
                     if self.laser == Laser::Inline {
                         self.inline_power = if rapid { 0.0 } else { word('S').unwrap_or(self.inline_power) };
                     }
@@ -204,7 +212,10 @@ impl Marlin {
                     }
                 }
                 "M3" if self.on_m3 => {
-                    if has('I') {
+                    if self.artisan {
+                        self.laser = Laser::Standard;
+                    }
+                    if has('I') && !self.artisan {
                         self.laser = Laser::Inline;
                     } else {
                         self.held = word('S').unwrap_or(255.0);

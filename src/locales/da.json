@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "Effekt, mens rammen vises, højst {FRAME_POWER_MAX} %. 1–2 % er som regel nok til at kunne se det",
  "Power with each move (M3 I)": "Effekt ved hver bevægelse (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "Effekt ved hver bevægelse er bedst. Hvis laseren forbliver slukket eller ikke kender M3, er dens firmware lavet uden det: Prøv de andre, først ved lav effekt",
+ "Power with each move, no M3 (Snapmaker Artisan)": "Effekt med hver bevægelse, uden M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Motoriseret Z (trin pr. mm, 0 = ukendt)",
  "Powered Z the other way round": "Motoriseret Z omvendt",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Motoriseret Z: motortrin pr. mm (0: ukendt, så job bevæger ikke Z)",

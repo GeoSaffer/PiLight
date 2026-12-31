@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "Puissance pendant le contour, {FRAME_POWER_MAX} % au maximum. 1–2 % suffit en général pour le voir",
  "Power with each move (M3 I)": "Puissance à chaque déplacement (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "La puissance à chaque déplacement est le meilleur choix. Si le laser reste éteint ou ne connaît pas M3, son firmware a été créé sans cette fonction : essayez les autres, d'abord à faible puissance",
+ "Power with each move, no M3 (Snapmaker Artisan)": "Puissance à chaque mouvement, sans M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Z motorisé (pas par mm, 0 = inconnu)",
  "Powered Z the other way round": "Z motorisé inversé",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Z motorisé : pas moteur par mm (0 : inconnu, les tâches ne déplacent donc pas Z)",

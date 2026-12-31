@@ -18,6 +18,8 @@ your laser uses decides how it connects and which settings you see.
   area to your own laser's. The firmware has to be made with its laser support. If the laser doesn't come on, try another
   choice under **Device Settings ▸ Machine ▸ How the laser is switched**. When it connects, PiLight tells you in the Console
   if the firmware has no *emergency parser*: **Stop** then takes effect only after the moves the laser already has.
+  The **Snapmaker Artisan** has an entry of its own: **Stop** and **Pause** work about a second late on it, and two macros switch
+  its crosshair on and off (20 and 40 W heads).
 - **Smoothieware lasers.** Smoothieware runs on upgrade boards for K40 lasers, such as the Smoothieboard and
   Cohesion3D. PiLight sends them G-code over USB or over the network. An owner has confirmed
   that a K40 with one of these boards works over USB. With another laser, start with **Frame** and a small job at low power,

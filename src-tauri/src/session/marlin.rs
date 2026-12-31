@@ -8,6 +8,8 @@
 //!   the laser already has are done; nothing leaves the beam on with the head still;
 //! - **Stop** is `M410` (drop the moves), then the beam off. Built with EMERGENCY_PARSER (the laser says so in its answer
 //!   to `M115`) it's taken the moment it arrives; otherwise after the line Marlin is busy with;
+//!   A Snapmaker Artisan isn't sent M410, which its maker says not to use: its moves are short (`Switch::Move`), so the
+//!   beam is off about a second later;
 //! - it doesn't report where the head is while it moves, so PiLight works it out from what it sent.
 
 use super::*;
@@ -40,6 +42,8 @@ const LOST: Duration = Duration::from_secs(10);
 const LOST_OTHER: Duration = Duration::from_secs(120);
 /// The laser is never given more than this much of the job ahead of what it's doing: what it has, it can't pause.
 const AHEAD: Duration = Duration::from_millis(1500);
+/// The same for a laser that can't drop its moves (`Switch::Move`).
+const AHEAD_SHORT: Duration = Duration::from_millis(600);
 /// What PiLight has the laser say back, to know that everything before it is done.
 const MARK: &str = "PiLight mark";
 
@@ -194,6 +198,7 @@ impl MarlinSession {
             }
             return;
         }
+        self.how = Switch::of(&self.machine);
         self.job = Marlin::all(&self.machine, lines.iter().map(|l| l.as_str())).into_iter().map(|l| strip(&l)).filter(|l| !l.is_empty()).collect();
         self.job_idx = 0;
         self.framing = framing;
@@ -220,6 +225,8 @@ impl MarlinSession {
     fn stop_lines(&self) -> String {
         match self.how {
             Switch::Inline => "M410\nM5\nM5 I\n",
+            // the moves it has are short
+            Switch::Move => "M5\n",
             Switch::OnOff => "M410\nM5\n",
             Switch::Fan => "M410\nM107\n",
         }
@@ -342,7 +349,7 @@ impl MarlinSession {
             self.ready = true;
             self.mark(After::Hello)?;
             if self.emergency != Some(true) {
-                h.console("info", "This laser's firmware can't stop in the middle of a move (it's built without EMERGENCY_PARSER): Stop works once the move it's making is done. Keep its own power switch within reach.".into());
+                h.console("info", if self.how == Switch::Move { "Stop and Pause on this laser work once it has made the moves it already has, about a second later. Keep its own emergency stop within reach.".into() } else { "This laser's firmware can't stop in the middle of a move (it's built without EMERGENCY_PARSER): Stop works once the move it's making is done. Keep its own power switch within reach.".into() });
             }
         }
         Ok(())
@@ -371,7 +378,7 @@ impl MarlinSession {
                         // connection was lost, and would home with it (PiLight#230)
                         let off: &[&str] = match self.how {
                             Switch::Inline => &["M5 I", "M5"],
-                            Switch::OnOff => &["M5"],
+                            Switch::OnOff | Switch::Move => &["M5"],
                             Switch::Fan => &["M107"],
                         };
                         for l in off {
@@ -510,6 +517,9 @@ fn position(line: &str) -> Option<[f64; 3]> {
 impl<R: Runtime> Session<R> for MarlinSession {
     fn place(&mut self, m: &Machine) {
         super::take_place(&mut self.machine, m);
+        // how the laser is switched, too: from the next job on (`begin`)
+        self.machine.options = m.options.clone();
+        (self.machine.max_rate, self.machine.s_max) = (m.max_rate, m.s_max);
     }
     fn line(&mut self, h: &Host<R>, line: String) {
         let l = line.trim();
@@ -605,7 +615,7 @@ impl<R: Runtime> Session<R> for MarlinSession {
                 None
             } else if let Some(l) = self.manual.pop_front() {
                 Some(l)
-            } else if self.prog.running && self.pause == Pause::No && self.job_idx < self.job.len() && self.ends <= Instant::now() + AHEAD {
+            } else if self.prog.running && self.pause == Pause::No && self.job_idx < self.job.len() && self.ends <= Instant::now() + if self.how == Switch::Move { AHEAD_SHORT } else { AHEAD } {
                 self.job_idx += 1;
                 self.prog.sent = self.job_idx;
                 Some((self.job[self.job_idx - 1].clone(), For::Job(self.job_idx - 1)))

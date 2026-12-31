@@ -176,13 +176,14 @@ export function saveMachine(next: Machine) {
     machines: s.machines.some((x) => x.id === next.id) ? s.machines.map((x) => (x.id === next.id ? next : x)) : [...s.machines, next],
     output: null,
   }));
-  // connected with the old ones, the head would be shown in the wrong place until it reconnects (PiLight#238)
-  if (connected && was?.id === next.id && PLACE.some((k) => (was[k] ?? 0) !== (next[k] ?? 0))) void invoke("laser_place", { session, machine: next }).catch(() => {});
+  // connected with the old ones, the head would be shown in the wrong place until it reconnects (PiLight#238), and a
+  // Marlin laser would still be switched the old way
+  if (connected && was?.id === next.id && (PLACE.some((k) => (was[k] ?? 0) !== (next[k] ?? 0)) || JSON.stringify(was.options ?? {}) !== JSON.stringify(next.options ?? {}))) void invoke("laser_place", { session, machine: next }).catch(() => {});
   rememberMachine(next);
   rememberChoice(next.id);
 }
-/** What says where the head is on the design */
-const PLACE = ["bedW", "bedH", "origin", "scaleXPct", "scaleYPct", "offsetX", "offsetY"] as const;
+/** What says where the head is on the design, and what a Marlin laser's connection goes by */
+const PLACE = ["bedW", "bedH", "origin", "scaleXPct", "scaleYPct", "offsetX", "offsetY", "sMax", "maxRate"] as const;
 
 /** Take a laser off My Lasers. It's kept aside, so adding the same model again can give its calibration back. */
 export function deleteMachine(id: string) {

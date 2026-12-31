@@ -247,7 +247,7 @@ pub trait Session<R: Runtime = Wry> {
     fn rotary_turn(&mut self, h: &Host<R>, _steps: i64, _per_rotation: f64) {
         h.console("error", "PiLight can't turn this laser's rotary by itself.".into());
     }
-    /// its work area, origin, scale or offset changed (`take_place`), for lasers that say where the head is
+    /// its work area, origin, scale, offset or options changed (`take_place`), while connected
     fn place(&mut self, _m: &Machine) {}
     /// Ruida controller memory file management
     fn list_files(&mut self, _h: &Host<R>) {}

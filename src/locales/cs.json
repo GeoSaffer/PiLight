@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "Výkon při rámování, nejvýše {FRAME_POWER_MAX} %. K viditelnosti obvykle stačí 1–2 %",
  "Power with each move (M3 I)": "Výkon s každým pohybem (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "Nejlepší je výkon s každým pohybem. Pokud laser zůstává vypnutý nebo nezná M3, jeho firmware to nepodporuje: zkuste ostatní možnosti, nejprve s nízkým výkonem",
+ "Power with each move, no M3 (Snapmaker Artisan)": "Výkon s každým pohybem, bez M3 (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Motorizovaná osa Z (kroků na mm, 0 = neznámé)",
  "Powered Z the other way round": "Motorizovaná osa Z obráceně",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Motorizovaná osa Z: kroky motoru na mm (0: neznámé, takže úlohy osou Z nepohybují)",

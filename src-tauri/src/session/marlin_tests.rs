@@ -53,6 +53,7 @@ fn start(how: &str, speed: f64, set: impl FnOnce(&mut grbl_sim::marlin::Marlin))
     }
     let mut m = grbl_sim::marlin::Marlin::new(true);
     m.on_m3 = how != "fan";
+    m.artisan = how == "move";
     set(&mut m);
     let laser = Arc::new(Mutex::new(m));
     let machine = Machine { bed_w: 200.0, bed_h: 200.0, max_rate: 6000.0, s_max: 255.0, options: [("laserPower".to_string(), how.to_string())].into(), ..Default::default() };
@@ -97,7 +98,7 @@ impl Run {
 /// Two squares, with a rapid between them. As GRBL G-code, which the session turns into Marlin's.
 const JOB: [&str; 14] =
     ["G21", "G90", "M4 S0", "G0X10Y10", "G1X50S128F4800", "Y50", "X10", "Y10", "G0X80Y80", "G1X120S200", "Y120", "X80", "M5", "M2"];
-const HOWS: [&str; 3] = ["inline", "onOff", "fan"];
+const HOWS: [&str; 4] = ["inline", "move", "onOff", "fan"];
 
 #[test]
 fn a_job_runs_to_the_end_with_the_beam_only_on_the_cuts() {
@@ -117,6 +118,39 @@ fn a_job_runs_to_the_end_with_the_beam_only_on_the_cuts() {
             });
         }
     });
+}
+
+/// Told to by `M3 I`, the Artisan's laser stays off; the setting changed while it's connected works from the next job on
+#[test]
+fn the_artisans_laser_and_a_setting_changed_while_connected() {
+    let r = start("inline", 4.0, |l| l.artisan = true);
+    r.job(&JOB);
+    r.wait("the job's end", |r| r.said("laser-console", "Job complete"));
+    assert_eq!(r.laser.lock().unwrap().burned_mm, 0.0);
+    let m = Machine { bed_w: 200.0, bed_h: 200.0, max_rate: 6000.0, s_max: 255.0, options: [("laserPower".to_string(), "move".to_string())].into(), ..Default::default() };
+    r.tx.send(Cmd::Place(Box::new(m))).unwrap();
+    r.log.lock().unwrap().clear();
+    r.job(&JOB);
+    r.wait("the job's end", |r| r.said("laser-console", "Job complete"));
+    let l = r.finish();
+    let l = l.lock().unwrap();
+    assert!((l.burned_mm - 280.0).abs() < 0.5 && l.rapid_burn_mm == 0.0 && l.beam() == 0.0, "{}", l.burned_mm);
+}
+
+/// Stop in the middle of a long, slow line: no M410, and the beam is off within its short moves
+#[test]
+fn the_artisan_stops_without_m410() {
+    let r = start("move", 1.0, |l| l.emergency = false);
+    r.job(&["G21", "G90", "M4 S0", "G0X10Y10", "G1X190S128F600", "M5"]);
+    r.wait("the cut", |r| r.laser.lock().unwrap().burned_mm > 5.0);
+    let (at, t) = (r.laser.lock().unwrap().burned_mm, Instant::now());
+    r.tx.send(Cmd::Realtime(0x18)).unwrap();
+    r.wait("standing still, beam off", |r| { let l = r.laser.lock().unwrap(); !l.moving() && l.beam() == 0.0 });
+    assert!(t.elapsed() < Duration::from_millis(2500), "{:?}", t.elapsed());
+    let l = r.finish();
+    let l = l.lock().unwrap();
+    assert!(l.burned_mm - at < 20.0 && l.still_burn_s < 0.05, "{} more", l.burned_mm - at);
+    assert!(!l.done.iter().any(|x| x.starts_with("M410") || x.starts_with("M3")), "{:?}", l.done);
 }
 
 impl Run {
@@ -162,7 +196,7 @@ fn stop_drops_the_rest_with_the_beam_off() {
             for emergency in [true, false] {
                 s.spawn(move || {
                     let r = start(how, 1.0, |m| m.emergency = emergency);
-                    assert_eq!(r.said("laser-console", "without EMERGENCY_PARSER"), !emergency);
+                    assert_eq!(r.said("laser-console", "without EMERGENCY_PARSER"), !emergency && how != "move");
                     r.job(&JOB);
                     r.wait("burning", |r| r.laser.lock().unwrap().burned_mm > 3.0);
                     r.tx.send(Cmd::Stop).unwrap();
@@ -174,7 +208,8 @@ fn stop_drops_the_rest_with_the_beam_off() {
                     {
                         let l = r.laser.lock().unwrap();
                         assert_eq!((l.beam(), l.burned_mm), (0.0, burned), "{how}, {emergency}");
-                        assert!(burned < 40.0, "{how}, {emergency}: {burned} mm");
+                        // the Artisan makes the moves it has: about a second, at 80 mm/s
+                        assert!(burned < if how == "move" { 110.0 } else { 40.0 }, "{how}, {emergency}: {burned} mm");
                     }
                     assert!(!r.said("laser-console", "complete"));
                     // and it takes the next job, from where the head really is

@@ -241,9 +241,9 @@ export const DRIVERS: DriverDescriptor[] = [
     note: t("PiLight's Marlin support is new and hasn't been tried on many lasers. Start with a small job at low power, and stay with the laser."),
     options: {
       laserPower: {
-        values: ["inline", "onOff", "fan"], default: "inline",
+        values: ["inline", "move", "onOff", "fan"], default: "inline",
         hint: t("Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first"),
-        user: { label: t("How the laser is switched"), values: { inline: t("Power with each move (M3 I)"), onOff: t("On and off between moves (M3 / M5)"), fan: t("As a fan (M106 / M107)") } },
+        user: { label: t("How the laser is switched"), values: { inline: t("Power with each move (M3 I)"), move: t("Power with each move, no M3 (Snapmaker Artisan)"), onOff: t("On and off between moves (M3 / M5)"), fan: t("As a fan (M106 / M107)") } },
       },
     },
     layerFields: {

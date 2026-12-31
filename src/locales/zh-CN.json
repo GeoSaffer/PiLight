@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "走边框时的功率，最高 {FRAME_POWER_MAX} %。通常 1–2 % 即可看清",
  "Power with each move (M3 I)": "每次移动附带功率（M3 I）",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "每次移动附带功率效果最好。如果激光不亮，或不认识 M3，说明其固件未包含该功能：请试试其他方式，先用低功率",
+ "Power with each move, no M3 (Snapmaker Artisan)": "随每次移动发送功率，不用 M3（Snapmaker Artisan）",
  "Powered Z (steps per mm, 0 = not known)": "电动 Z 轴（每毫米步数，0 = 未知）",
  "Powered Z the other way round": "电动 Z 轴反向",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "电动 Z 轴：每毫米电机步数（0：未知，作业不会移动 Z 轴）",

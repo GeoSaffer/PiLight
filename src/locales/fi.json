@@ -2830,6 +2830,7 @@
  "Power while framing, {FRAME_POWER_MAX} % at most. 1–2 % is usually enough to see": "Teho kehystyksen aikana, enintään {FRAME_POWER_MAX} %. 1–2 % riittää yleensä näkymiseen",
  "Power with each move (M3 I)": "Teho jokaisen liikkeen mukana (M3 I)",
  "Power with each move is best. If the laser stays off, or doesn't know M3, its firmware was made without it: try the others, at low power first": "Teho jokaisen liikkeen mukana on paras tapa. Jos laser ei syty tai ei tunne M3-komentoa, sen laiteohjelmisto on tehty ilman sitä: kokeile muita tapoja, ensin pienellä teholla",
+ "Power with each move, no M3 (Snapmaker Artisan)": "Teho jokaisen liikkeen mukana, ilman M3:a (Snapmaker Artisan)",
  "Powered Z (steps per mm, 0 = not known)": "Moottoroitu Z (askelia / mm, 0 = ei tiedossa)",
  "Powered Z the other way round": "Moottoroitu Z päinvastoin",
  "Powered Z: motor steps per mm (0: not known, so jobs don't move Z)": "Moottoroitu Z: moottorin askelia / mm (0: ei tiedossa, joten työt eivät liikuta Z:aa)",
