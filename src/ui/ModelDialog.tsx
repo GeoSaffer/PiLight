@@ -8,7 +8,7 @@ import { modelAnswer } from "../lib/models";
 import { isMac } from "../lib/shortcuts";
 
 /** the files' sizes, MB (src-tauri/src/finder.rs and depth.rs) */
-const SIZES = { subject: 51, depth: isMac ? 618 : 352 };
+const SIZES = { subject: 51, depth: isMac ? 291 : 352 };
 
 export function ModelDialog() {
   const kind = useStore((s) => s.modelAsked);

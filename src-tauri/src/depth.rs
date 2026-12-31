@@ -8,13 +8,13 @@ use std::sync::atomic::AtomicBool;
 
 type R<T> = Result<T, String>;
 
-/// Core ML, by Merlef: https://huggingface.co/Merlef/DA3Mono-LARGE-CoreML
+/// Core ML, by Merlef: https://huggingface.co/Merlef/DA3Mono-LARGE-CoreML (made smaller: see `weights`)
 #[cfg(target_os = "macos")]
 const MODEL: Model = Model {
     file: "depth-anything-3-mono-large-mac.zip",
     url: "https://github.com/stevemakeseverything/PiLight-site/releases/download/depth-model-1/depth-anything-3-mono-large-mac.zip",
-    size: 617549177,
-    sha256: "d4a5baf2c23c648f1af1e6149902feab840e06b8f2386bb1337af5dbf1ac3999",
+    size: 291073259,
+    sha256: "abfe81f13de34ec1b55700d3db089261b4f7039b4c3266bf104ad825bf5096a0",
 };
 /// ONNX, its weights in 4 bits, by Jens Duttke: https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX
 #[cfg(not(target_os = "macos"))]
@@ -156,7 +156,8 @@ impl Finder {
         let _ = std::fs::remove_dir_all(&dir);
         let done = std::process::Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(zip).arg(&dir).output().map_err(|e| e.to_string())?;
         let r = if done.status.success() {
-            mac::compile(&dir.join("DA3MonoLarge504.mlpackage")).and_then(|made| {
+            let package = dir.join("DA3MonoLarge504.mlpackage");
+            weights::unpack(&package.join(weights::PACKED), &package.join(weights::WHOLE)).and_then(|_| mac::compile(&package)).and_then(|made| {
                 // both are on the same disk, but that's not promised
                 std::fs::rename(&made, &self.model).or_else(|_| {
                     let ok = std::process::Command::new("/usr/bin/ditto").arg(&made).arg(&self.model).status().is_ok_and(|s| s.success());
@@ -173,6 +174,161 @@ impl Finder {
     fn find(&self, file: &[u8]) -> R<Depth> {
         let (w, h, px) = pilight_core::raster::rgb_square(file, SIDE as u32).ok_or("The image can't be read.")?;
         nearness(w, h, mac::run(&self.model, &px)?)
+    }
+}
+
+/// The model's numbers have 16 bits each, which makes 618 MB. For the download they have 6: 32 of them in a row share the smallest one and
+/// the step from one to the next. The depth stays the same within a third of a percent, nearly everywhere; with 5 bits it no longer does.
+#[cfg(target_os = "macos")]
+mod weights {
+    use super::{mac::half, R};
+    use std::io::{BufReader, BufWriter, Read, Write};
+    use std::path::Path;
+
+    pub const PACKED: &str = "Data/com.apple.CoreML/weights/weight.packed";
+    pub const WHOLE: &str = "Data/com.apple.CoreML/weights/weight.bin";
+    const MAGIC: &[u8; 8] = b"PLWEIGH1";
+    const ROW: usize = 32;
+    /// shorter lists are left as they are, in bytes
+    const SHORT: usize = 65536;
+    const HEAD: usize = 64;
+
+    /// Where a list of numbers is, from what's said before it: how many bytes, and from where on
+    fn list(head: &[u8; HEAD]) -> R<(usize, u64)> {
+        let n = |i: usize| u64::from_le_bytes(std::array::from_fn(|k| head[i + k]));
+        if head[..8] != [0xef, 0xbe, 0xad, 0xde, 1, 0, 0, 0] || n(8) % 2 != 0 || n(8) > 1 << 30 { return Err("The model's file is damaged.".into()); }
+        Ok((n(8) as usize, n(16)))
+    }
+    fn to_half(v: f32) -> u16 {
+        let (sign, a) = (if v < 0.0 { 0x8000 } else { 0 }, v.abs());
+        if a < 2f32.powi(-14) { return sign | (a * 2f32.powi(24)).round() as u16; }
+        let e = (a.to_bits() >> 23) as i32 - 127;
+        sign | ((((e + 15) as u16) << 10) + ((a / 2f32.powi(e) - 1.0) * 1024.0).round() as u16)
+    }
+
+    pub fn unpack(from: &Path, to: &Path) -> R<()> {
+        let e = |e: std::io::Error| e.to_string();
+        let mut f = BufReader::with_capacity(1 << 20, std::fs::File::open(from).map_err(e)?);
+        let mut o = BufWriter::with_capacity(1 << 20, std::fs::File::create(to).map_err(e)?);
+        let (mut magic, mut head) = ([0; 8], [0; HEAD]);
+        f.read_exact(&mut magic).map_err(e)?;
+        f.read_exact(&mut head).map_err(e)?;
+        if &magic != MAGIC { return Err("The model's file is damaged.".into()); }
+        o.write_all(&head).map_err(e)?;
+        let mut at = HEAD as u64;
+        for _ in 0..u32::from_le_bytes([head[0], head[1], head[2], head[3]]) {
+            let mut head = [0; HEAD];
+            f.read_exact(&mut head).map_err(e)?;
+            let (size, start) = list(&head)?;
+            if start != at + HEAD as u64 { return Err("The model's file is damaged.".into()); }
+            o.write_all(&head).map_err(e)?;
+            if size < SHORT {
+                let mut v = vec![0; size];
+                f.read_exact(&mut v).map_err(e)?;
+                o.write_all(&v).map_err(e)?;
+            } else {
+                let mut left = size / 2;
+                while left > 0 {
+                    let n = left.min(ROW);
+                    let mut b = [0u8; 4 + ROW * 6 / 8];
+                    let b = &mut b[..4 + (n * 6).div_ceil(8)];
+                    f.read_exact(b).map_err(e)?;
+                    let (lo, step) = (half(u16::from_le_bytes([b[0], b[1]])), half(u16::from_le_bytes([b[2], b[3]])));
+                    let mut out = [0u8; ROW * 2];
+                    for i in 0..n {
+                        let (k, bit) = (4 + i * 6 / 8, i * 6 % 8);
+                        let two = b[k] as u16 | (b.get(k + 1).copied().unwrap_or(0) as u16) << 8;
+                        out[i * 2..i * 2 + 2].copy_from_slice(&to_half(lo + (two >> bit & 63) as f32 * step).to_le_bytes());
+                    }
+                    o.write_all(&out[..n * 2]).map_err(e)?;
+                    left -= n;
+                }
+            }
+            // each begins at a multiple of 64
+            let end = start + size as u64;
+            at = end.next_multiple_of(HEAD as u64);
+            o.write_all(&[0; HEAD][..(at - end) as usize]).map_err(e)?;
+        }
+        o.flush().map_err(e)
+    }
+
+    #[cfg(test)]
+    pub fn pack(whole: &[u8]) -> Vec<u8> {
+        let mut o = [&MAGIC[..], &whole[..HEAD]].concat();
+        let mut at = HEAD;
+        for _ in 0..u32::from_le_bytes(whole[..4].try_into().unwrap()) {
+            let head: [u8; HEAD] = whole[at..at + HEAD].try_into().unwrap();
+            let (size, start) = list(&head).unwrap();
+            let start = start as usize;
+            assert_eq!(start, at + HEAD);
+            o.extend(head);
+            let v = &whole[start..start + size];
+            if size < SHORT { o.extend(v) } else {
+                for row in v.chunks(ROW * 2) {
+                    let v: Vec<f32> = row.chunks(2).map(|b| half(u16::from_le_bytes([b[0], b[1]]))).collect();
+                    let (lo, hi) = v.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+                    let lo = half(to_half(lo));
+                    let step = half(to_half((hi - lo) / 63.0));
+                    o.extend([to_half(lo).to_le_bytes(), to_half(step).to_le_bytes()].concat());
+                    let mut bits = vec![0u8; (v.len() * 6).div_ceil(8) + 1];
+                    for (i, x) in v.iter().enumerate() {
+                        let q = if step > 0.0 { ((x - lo) / step).round().clamp(0.0, 63.0) as u16 } else { 0 } << (i * 6 % 8);
+                        bits[i * 6 / 8] |= q as u8;
+                        bits[i * 6 / 8 + 1] |= (q >> 8) as u8;
+                    }
+                    bits.pop();
+                    o.extend(bits);
+                }
+            }
+            at = (start + size).next_multiple_of(HEAD);
+        }
+        o
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn packed_and_unpacked_is_nearly_the_same() {
+            let mut whole = vec![0u8; HEAD];
+            whole[0] = 2;
+            for n in [33usize, 40_001] {
+                let start = (whole.len() + HEAD) as u64;
+                whole.extend([&[0xef, 0xbe, 0xad, 0xde, 1, 0, 0, 0][..], &(n as u64 * 2).to_le_bytes(), &start.to_le_bytes(), &[0; 40]].concat());
+                whole.extend((0..n).flat_map(|i| to_half((i as f32 * 0.7).sin() * 0.3).to_le_bytes()));
+                whole.resize(whole.len().next_multiple_of(HEAD), 0);
+            }
+            let dir = std::env::temp_dir().join(format!("pilight-weights-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let (a, b) = (dir.join("a"), dir.join("b"));
+            let packed = pack(&whole);
+            assert!(packed.len() < whole.len() / 2);
+            std::fs::write(&a, &packed).unwrap();
+            unpack(&a, &b).unwrap();
+            let back = std::fs::read(&b).unwrap();
+            assert_eq!(back.len(), whole.len());
+            assert_eq!(back[..320], whole[..320]);
+            for (x, y) in back[320..].chunks(2).zip(whole[320..].chunks(2)) {
+                let v = |b: &[u8]| half(u16::from_le_bytes([b[0], b[1]]));
+                assert!((v(x) - v(y)).abs() < 0.006, "{} {}", v(x), v(y));
+            }
+            std::fs::write(&a, &packed[..packed.len() - 9]).unwrap();
+            assert!(unpack(&a, &b).is_err());
+            std::fs::write(&a, [&[0u8; 99][..], &packed].concat()).unwrap();
+            assert!(unpack(&a, &b).is_err());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+
+        /// How the file to download is made: PILIGHT_PACKAGE=…/DA3MonoLarge504.mlpackage cargo test -p pilight pack_the_model -- --ignored,
+        /// then `ditto -c -k --keepParent` on the package
+        #[test]
+        #[ignore = "needs the model"]
+        fn pack_the_model() {
+            let dir = std::path::PathBuf::from(std::env::var("PILIGHT_PACKAGE").unwrap());
+            std::fs::write(dir.join(PACKED), pack(&std::fs::read(dir.join(WHOLE)).unwrap())).unwrap();
+            std::fs::remove_file(dir.join(WHOLE)).unwrap();
+        }
     }
 }
 
