@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 import { cacheImage, imageCache } from "../actions/importing";
 import { t } from "../i18n";
-import { subjectReady } from "../subjectModel";
+import { modelReady } from "../models";
 import { No } from "./check";
 import type { ImageItem } from "../types";
 
@@ -44,6 +44,17 @@ function copy(el: HTMLImageElement, size: number) {
   return { width, height, fullWidth, fullHeight, pixels: g.getImageData(0, 0, width, height).data.buffer as ArrayBuffer };
 }
 
+/** A picture with its longer side at most `size` pixels; see-through is white, as when it's engraved */
+function onWhite(el: HTMLImageElement, size: number) {
+  const k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
+  const { c, g } = canvas(Math.max(1, Math.round(el.naturalWidth * k)), Math.max(1, Math.round(el.naturalHeight * k)));
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(el, 0, 0, c.width, c.height);
+  return c;
+}
+/** as PNG, in base64 */
+const png = (c: HTMLCanvasElement) => { const url = c.toDataURL("image/png"); return url.slice(url.indexOf(",") + 1); };
+
 export const pictures = {
   /** A picture that isn't in the design (a data URL), such as one from a camera on the network */
   async open(url: string, size: number) {
@@ -61,16 +72,18 @@ export const pictures = {
   },
   /** What a picture shows, one byte a pixel, of a copy as `read` gives it; null if this computer can't tell (subject.rs) */
   async subject(it: ImageItem | Uint8Array<ArrayBuffer>, size: number, from?: string): Promise<{ width: number; height: number; mask: ArrayBuffer } | null> {
-    if (!(await subjectReady())) return null;
-    const el = it instanceof Uint8Array ? await decoded(it) : await loaded(it, from), k = Math.min(1, size / Math.max(el.naturalWidth, el.naturalHeight));
-    const { c, g } = canvas(Math.max(1, Math.round(el.naturalWidth * k)), Math.max(1, Math.round(el.naturalHeight * k)));
-    // see-through is white, as when it's engraved
-    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(el, 0, 0, c.width, c.height);
-    const url = c.toDataURL("image/png");
-    const r = await invoke<{ width: number; height: number; mask: string } | null>("find_subject", { data: url.slice(url.indexOf(",") + 1) }).catch(() => null);
+    if (!(await modelReady("subject"))) return null;
+    const el = it instanceof Uint8Array ? await decoded(it) : await loaded(it, from), c = onWhite(el, size);
+    const r = await invoke<{ width: number; height: number; mask: string } | null>("find_subject", { data: png(c) }).catch(() => null);
     if (!r || r.width !== c.width || r.height !== c.height) return null;
     return { width: r.width, height: r.height, mask: Uint8Array.from(atob(r.mask), (x) => x.charCodeAt(0)).buffer };
+  },
+  /** How near each place in an image file's photo is, two bytes each, as big as the model sees it; null if this computer can't tell (depth.rs) */
+  async depth(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: number; height: number; near: ArrayBuffer } | null> {
+    if (!(await modelReady("depth"))) return null;
+    const r = await invoke<{ width: number; height: number; near: string } | null>("find_depth", { data: png(onWhite(await decoded(bytes), 1024)) })
+      .catch((e) => { console.warn(`Finding a photo's depth: ${e}`); return null; });
+    return r && { width: r.width, height: r.height, near: Uint8Array.from(atob(r.near), (x) => x.charCodeAt(0)).buffer };
   },
   /** A crystal's image with its dots in it (crates/core/src/crystal.rs); gives its id and how many layers of dots there are */
   async crystal(bytes: Uint8Array, c: { shape: string; width: number; depth: number; height: number; index: number }): Promise<{ imageId: string; layers: number }> {

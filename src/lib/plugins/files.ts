@@ -86,13 +86,14 @@ export class Files {
     for (let at = 0; at < size; at += MOST_PART) bytes.set(new Uint8Array(await invoke<ArrayBuffer>("file_part", { path, from: at, length: Math.min(MOST_PART, size - at) })), at);
     return bytes;
   }
-  /** An image file's pixels, or (`subject`) which of them are what it shows: null where the computer can't tell */
-  async image([file, v]: unknown[], subject: boolean): Promise<WithPixels | null> {
-    const o = object(v ?? {}, "The settings", ["size"]), size = Math.floor(num(o.size ?? 1024, "size", 1, MOST_SIDE)), f = this.picked.get(String((file as Picked | null)?.key));
+  /** An image file's pixels, which of them are what it shows, or how near each place is: null where the computer can't tell */
+  async image([file, v]: unknown[], what: "image" | "subject" | "depth"): Promise<WithPixels | null> {
+    const o = object(v ?? {}, "The settings", what === "depth" ? [] : ["size"]), size = Math.floor(num(o.size ?? 1024, "size", 1, MOST_SIDE)), f = this.picked.get(String((file as Picked | null)?.key));
     if (!f || f.bytes) throw new No("That's not a file the user picked, or not any more.");
     if (f.size > MOST_IMAGE) throw new Error(t("That file is too big."));
     const bytes = await this.whole(f);
-    if (!subject) { const { pixels, ...r } = await pictures.file(bytes, size); return new WithPixels(r, pixels); }
+    if (what === "depth") { const r = await pictures.depth(bytes); return r && new WithPixels({ width: r.width, height: r.height }, r.near); }
+    if (what === "image") { const { pixels, ...r } = await pictures.file(bytes, size); return new WithPixels(r, pixels); }
     const r = await pictures.subject(bytes, size);
     return r && new WithPixels({ width: r.width, height: r.height }, r.mask);
   }

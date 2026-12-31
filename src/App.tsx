@@ -29,7 +29,7 @@ import { ThemeEditor } from "./ui/ThemeEditor";
 import { AboutDialog } from "./ui/AboutDialog";
 import { IconsDialog } from "./ui/IconsDialog";
 import { UpdateDialog, checkAtStart } from "./ui/UpdateDialog";
-import { SubjectModelDialog } from "./ui/SubjectModelDialog";
+import { ModelDialog } from "./ui/ModelDialog";
 import { initMcp } from "./lib/mcp";
 import { loadPlugins } from "./lib/plugins/host";
 import { PluginForm } from "./ui/PluginForm";
@@ -549,7 +549,7 @@ export default function App() {
       <AboutDialog />
       <IconsDialog />
       <UpdateDialog />
-      <SubjectModelDialog />
+      <ModelDialog />
       <AddLaserWizard />
       <RestoreLaserDialog />
       <ImportSettingsDialog />

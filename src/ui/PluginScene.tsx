@@ -155,7 +155,9 @@ export function roundly(hands: TransformControls, camera: THREE.PerspectiveCamer
   });
   return () => { window.removeEventListener("pointerdown", point, true); window.removeEventListener("pointermove", point, true); };
 }
-const ball = new THREE.Sphere();
+const ball = new THREE.Sphere(), toEye = new THREE.Vector3(), sides = new THREE.Vector3();
+const back = new THREE.Matrix4(), middle = new THREE.Vector3();
+const PHOTO_LIGHT = 0.15;
 /** Many dots on one spot would add up to plain white and hide the shape: each gives as much light as leaves the model readable
  *  at this zoom, and those at the back less than those in front. `mixed` ones, in no order, are fewer from far away. `matrix`: where they stand; `high`: the canvas, in pixels */
 export function dim(points: THREE.Points, matrix: THREE.Matrix4, camera: THREE.PerspectiveCamera, high: number, fog: THREE.Fog, mixed = false) {
@@ -163,9 +165,18 @@ export function dim(points: THREE.Points, matrix: THREE.Matrix4, camera: THREE.P
   ball.copy(g.boundingSphere!).applyMatrix4(matrix);
   const far = Math.max(1, camera.position.distanceTo(ball.center)), r = Math.max(0.5, ball.radius * 0.8);
   const px = (r / far / Math.tan((camera.fov * Math.PI) / 360)) * (high / 2);
-  const n = g.getAttribute("position").count, light = ((m.userData.photo ? 0.32 : 0.75) * px * px) / (n * m.size * m.size);
+  const n = g.getAttribute("position").count;
+  let light = (0.75 * px * px) / (n * m.size * m.size);
+  if (m.userData.photo) {
+    // seen from the side, a photo's dots share much less room than from the front: as much light as the box round them has room for
+    if (!g.boundingBox) g.computeBoundingBox();
+    g.boundingBox!.getSize(sides);
+    toEye.copy(camera.position).applyMatrix4(back.copy(matrix).invert()).sub(g.boundingBox!.getCenter(middle)).normalize();
+    const room = Math.abs(toEye.x) * sides.y * sides.z + Math.abs(toEye.y) * sides.x * sides.z + Math.abs(toEye.z) * sides.x * sides.y;
+    light = (PHOTO_LIGHT * room * (px / r) ** 2 * matrix.getMaxScaleOnAxis() ** 2) / (n * m.size * m.size);
+  }
   if (mixed) g.setDrawRange(0, Math.ceil(n * Math.min(1, light / 0.05)));
-  m.opacity = Math.min(0.9, Math.max(mixed ? 0.05 : 0.012, light));
+  m.opacity = Math.min(0.9, Math.max(mixed ? 0.05 : m.userData.photo ? 0.004 : 0.012, light));
   fog.near = far - r * 0.9;
   fog.far = far + r * 1.25;
 }
@@ -176,8 +187,14 @@ export function dots(at: Float32Array, C: Colors, dark = false): THREE.Points {
   g.setAttribute("position", new THREE.BufferAttribute(at, 3));
   g.computeBoundingSphere();
   const p = new THREE.Points(g, new THREE.PointsMaterial({ color: shine ? SHINE : C.ink, fog: C.night || !dark, size: pixelRatio(), sizeAttenuation: false, transparent: true, depthWrite: false, blending: shine ? THREE.AdditiveBlending : THREE.NormalBlending }));
-  // a photo needs its grays: its brightest places are to be just white
   p.material.userData.photo = dark;
+  if (dark) {
+    // a photo needs its grays: more and more dots on one spot come closer and closer to white, but don't all end there
+    p.material.blending = THREE.CustomBlending;
+    p.material.premultipliedAlpha = true;
+    p.material.blendSrc = THREE.OneFactor;
+    p.material.blendDst = THREE.OneMinusSrcColorFactor;
+  }
   p.frustumCulled = false;
   return p;
 }

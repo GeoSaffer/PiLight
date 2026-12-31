@@ -42,6 +42,8 @@ mod secrets;
 #[cfg(any(test, not(target_os = "macos")))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod finder;
+mod depth;
+mod models;
 mod subject;
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -2259,9 +2261,10 @@ fn main() {
             plugin_net::plugin_request,
             plugin_net::plugin_picture,
             subject::find_subject,
-            subject::subject_finder,
-            subject::subject_model_download,
-            subject::subject_model_stop,
+            depth::find_depth,
+            models::model_state,
+            models::model_download,
+            models::model_stop,
             secrets::plugin_password,
             write_file_b64,
             library_load,

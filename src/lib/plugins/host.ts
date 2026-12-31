@@ -238,7 +238,7 @@ class Running implements Caller {
       try {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
-        if (method === "ui.read" || method === "ui.convert" || method === "ui.image" || method === "ui.subject" || method === "ui.saveFile" || method === "ui.savePart" || method === "ui.saved") {
+        if (method === "ui.read" || method === "ui.convert" || method === "ui.image" || method === "ui.subject" || method === "ui.depth" || method === "ui.saveFile" || method === "ui.savePart" || method === "ui.saved") {
           void this.file(method, JSON.parse(args) as unknown[], pixels)
             .then((r) => (r instanceof WithPixels ? { ok: true, text: JSON.stringify(r.value), pixels: r.pixels } : { ok: true, text: JSON.stringify(r) }), (e) => ({ ok: false, text: e instanceof Error ? e.message : String(e) }))
             .then((a) => { if (this.worker) this.send({ do: "answer", id, ...a, long: this.runs.size > 0 }); });
@@ -271,7 +271,7 @@ class Running implements Caller {
   private async file(method: string, args: unknown[], bytes: Uint8Array | null) {
     if (method === "ui.read") return this.files.read(args);
     if (method === "ui.convert") return this.files.convert(args);
-    if (method === "ui.image" || method === "ui.subject") return this.files.image(args, method === "ui.subject");
+    if (method === "ui.image" || method === "ui.subject" || method === "ui.depth") return this.files.image(args, method.slice(3) as "image" | "subject" | "depth");
     if (method === "ui.savePart") return this.files.part(args, bytes);
     if (method === "ui.saved") return this.files.end(args);
     if (!this.runs.size) throw new Error("A file can only be saved from one of the plugin's buttons.");

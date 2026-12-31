@@ -40,33 +40,6 @@ pub async fn find_subject(app: tauri::AppHandle, data: String) -> Result<Option<
     .map_err(|e| e.to_string())?
 }
 
-/// Can it be found: "ready", "model" (once PiLight's model is downloaded) or "no"? A Mac needs no model.
-#[tauri::command]
-pub fn subject_finder(app: tauri::AppHandle) -> &'static str {
-    #[cfg(not(target_os = "macos"))]
-    return crate::finder::state(&app);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app;
-        "ready"
-    }
-}
-
-#[tauri::command]
-pub async fn subject_model_download(app: tauri::AppHandle) -> Result<(), String> {
-    #[cfg(not(target_os = "macos"))]
-    crate::finder::download(app).await?;
-    #[cfg(target_os = "macos")]
-    let _ = app;
-    Ok(())
-}
-
-#[tauri::command]
-pub fn subject_model_stop() {
-    #[cfg(not(target_os = "macos"))]
-    crate::finder::stop();
-}
-
 #[cfg(target_os = "macos")]
 mod mac {
     use objc2::rc::{autoreleasepool, Allocated, Retained};

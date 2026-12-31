@@ -45,7 +45,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices
 
 # finds a photo's subject (finder.rs) with Microsoft's ONNX Runtime, opened from PiLight's own folder; a Mac has its own way
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "half"] }
+half = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -58,7 +59,8 @@ gtk = "0.18"
 
 [dev-dependencies]
 # the finder for Windows and Linux is tested on a Mac too
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "half"] }
+half = "2"
 miniz_oxide = "0.8"
 # the session runner tests run a session against a mock app (no extra crates)
 tauri = { version = "2", features = ["test"] }

@@ -30,6 +30,12 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     b.e.answer(last().id, true, '{"width":2}', true, new Uint8Array([0, 255]).buffer);
     b.e.answer(last().id, true, "null", true);
     check(last().method === "design.subject" && b.logs.join() === "2 true 0,255 false null", `the subject arrives as an opacity, or null (${b.logs.join(" | ")})`);
+    const d = await box(`pilight.commands.on("who", async () => { const a = await pilight.ui.depth({ key: "k" }), b = await pilight.ui.depth({ key: "k" }); console.log(a.width, a.near instanceof Uint16Array, [...a.near].join(), "pixels" in a, b); });`, quick);
+    const asked = () => d.calls[d.calls.length - 1];
+    d.e.command(1, "who");
+    d.e.answer(asked().id, true, '{"width":2,"height":1}', true, new Uint8Array([0, 0, 255, 255]).buffer);
+    d.e.answer(asked().id, true, "null", true);
+    check(asked().method === "ui.depth" && d.logs.join() === "2 true 0,65535 false null", `a photo's depth arrives as numbers of two bytes, or null (${d.logs.join(" | ")})`);
   }
   // ---- pictures
   {

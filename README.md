@@ -1201,5 +1201,8 @@ built from this source works fully without that part, but it can't use plugins f
 
 On Windows and Linux, PiLight finds the subject of a photo with [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) by Peng Zheng and others,
 run by Microsoft's [ONNX Runtime](https://github.com/microsoft/onnxruntime). Both have the MIT License.
+It finds the depth of a photo with [Depth Anything 3](https://github.com/ByteDance-Seed/depth-anything-3) Mono Large by Haotong Lin and others
+(Apache License 2.0), on a Mac in the [Core ML version by Merlef](https://huggingface.co/Merlef/DA3Mono-LARGE-CoreML), on Windows and Linux in the
+[ONNX version by Jens Duttke](https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX).
 
 Unless you say otherwise, anything you contribute to PiLight is licensed the same way.

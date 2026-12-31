@@ -167,7 +167,7 @@ export interface AppState {
   /** Help ▸ Check for Updates (or a new version found at start-up) */
   updateOpen: boolean;
   /** asking to download the model that finds a photo's subject (subjectModel.ts) */
-  subjectModelOpen: boolean;
+  modelAsked: "subject" | "depth" | null;
   /** Add Laser wizard */
   addLaserOpen: boolean;
   /** theme id open in the theme editor (null = closed) */
@@ -483,7 +483,7 @@ let state: AppState = {
   prefsOpen: false,
   aboutOpen: false,
   updateOpen: false,
-  subjectModelOpen: false,
+  modelAsked: null,
   addLaserOpen: false,
   themeEditor: null,
   iconsOpen: false,
