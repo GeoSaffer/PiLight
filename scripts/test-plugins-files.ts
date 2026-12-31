@@ -1,0 +1,37 @@
+// Files the user picks for a plugin, the places and 3D views in its windows, and the kinds of files it opens
+import { onTab, readFields, readForm, readPreview, showing, tabAt, valuesOf, type Picked } from "../src/lib/plugins/form";
+import { readManifest } from "../src/lib/plugins/manifest";
+
+export default function (check: (ok: boolean, what: string) => void) {
+  const no = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+  const file = { type: "file", id: "f", label: "File", extensions: ["stl"] }, place = { type: "place", id: "p", label: "Place", min: 2, max: 50, reach: 30, when: { field: "f", is: ["there"] } };
+  const fields = readFields([file, place], false, true), key = "0f-1", picked: Picked = { name: "a.stl", size: 5, key };
+  const v = valuesOf(fields);
+  check(v.f === null && JSON.stringify(v.p) === '{"x":0,"y":0,"z":0,"a":0,"b":0,"c":0,"size":50}', "a window starts without a file");
+  check(!showing(fields[1], v) && showing(fields[1], { ...v, f: picked }), "a field that shows only with a file");
+  check(JSON.stringify(valuesOf(fields, { f: picked, p: { x: 99, y: -99, z: 1, size: 0.1, c: 400 } })) === '{"f":{"name":"a.stl","size":5,"key":"0f-1"},"p":{"x":30,"y":-30,"z":1,"a":0,"b":0,"c":360,"size":2}}', "a place stays within its limits");
+  check(valuesOf(fields, { f: { name: "a", size: 1, key: "../x" } }).f === null && valuesOf(fields, { f: { ...picked, path: "/x" } }).f === null, "only a file PiLight gave");
+  for (const f of [{ ...file, extensions: [] }, { ...file, extensions: [".stl"] }, { ...file, extensions: ["STL"] }, { ...place, when: undefined, min: 60 }]) check(no(() => readFields([f], false, true)), `not a field: ${JSON.stringify(f)}`);
+  check(no(() => readFields([{ ...place, when: undefined }, { ...place, when: undefined, id: "q" }], false, true)), "one place in a window");
+  check(no(() => readFields([file])) && no(() => readFields([file], true)), "none in a panel");
+  check(no(() => readForm({ title: "x", fields: [file], remember: ["f"] })), "a file isn't remembered");
+  {
+    const fields = [{ type: "number", id: "top" }, file, { type: "place", id: "p", when: { field: "f", is: ["there"] } }], of = (tabs: unknown) => readForm({ title: "x", fields, tabs });
+    const form = of([{ label: "One", fields: ["f"] }, { label: "Two", fields: ["p"] }]), none = valuesOf(form.fields), some = { ...none, f: { name: "a.stl", size: 1, key: "k" } };
+    const shown = (at: number) => form.fields.filter((x) => onTab(form, x, at)).map((x) => "id" in x && x.id).join();
+    check(shown(0) === "top,f" && shown(1) === "top,p", "each field is behind its tab, and the rest are above them");
+    check(tabAt(form, none, 1) === 0 && tabAt(form, some, 1) === 1, "a tab with nothing in it yet isn't shown");
+    check(tabAt(of(undefined), none, 0) === -1 && onTab(of(undefined), form.fields[1], -1), "a window without tabs shows all its fields");
+    check(no(() => of([{ label: "One", fields: ["x"] }])) && no(() => of([{ label: "", fields: ["f"] }])) && no(() => of([{ label: "One", fields: [] }])) && no(() => of([{ label: "A", fields: ["f"] }, { label: "B", fields: ["f"] }])), "tabs with unknown, no or shared fields are refused");
+  }
+
+  const bytes = new Uint8Array(new Float32Array([1, 2, 3, 4, 5, 6]).buffer);
+  const s = readPreview({ scene: { solids: [{ kind: "box", size: [1, 2, 3] }, { kind: "sphere", size: [2, 2, 2], at: [0, 0, 5], look: "limit" }], middle: [0, 0, 1], placed: { size: 4 }, fit: 7 }, values: { p: { size: 3 } } }, bytes);
+  check(s.scene?.points.join() === "1,2,3,4,5,6" && s.scene.solids[0].look === "glass" && s.scene.solids[1].at[2] === 5 && s.scene.placed?.size === 4 && s.scene.fit === 7 && JSON.stringify(s.values) === '{"p":{"size":3}}', "a 3D view is read");
+  check(readPreview({ scene: {} }).scene?.points.length === 0 && readPreview({}).scene === null, "…and an empty one");
+  for (const [scene, b] of [[{}, bytes.slice(0, 8)], [{}, new Uint8Array(new Float32Array([1, NaN, 3]).buffer)], [{ solids: [{ kind: "cone", size: [1, 1, 1] }] }, null], [{ solids: [{ kind: "box", size: [1, 0, 1] }] }, null], [{ middle: [1, 2] }, null], [{ x: 1 }, null]] as const) check(no(() => readPreview({ scene }, b)), `not a 3D view: ${JSON.stringify(scene)}`);
+
+  const manifest = (files: unknown) => readManifest(JSON.stringify({ id: "com.example.x", name: "X", version: "1.0.0", api: 1, publisher: "x", description: "x", main: "plugin.js", permissions: [], contributes: { commands: [{ id: "go", title: "Go" }], files } }), () => null);
+  check(JSON.stringify(manifest([{ extensions: ["stl"], command: "go" }]).files) === '[{"extensions":["stl"],"command":"go"}]' && manifest([]).files.length === 0, "the files a plugin opens");
+  for (const f of [{ extensions: ["*"], command: "go" }, { extensions: [], command: "go" }, { extensions: ["stl"], command: "no" }, { extensions: ["stl"], command: "go", x: 1 }]) check(no(() => manifest([f])), `not files: ${JSON.stringify(f)}`);
+}

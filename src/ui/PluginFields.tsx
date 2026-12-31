@@ -2,16 +2,16 @@
 // window, its panels and a layer's settings.
 import { useState } from "react";
 import { usePrefs } from "../lib/prefs";
-import { useStore } from "../lib/store";
-import { BRUSH, showing, zoomed, type Field, type Picture, type Preview, type Stroke, type Value, type Values, type View, type Words } from "../lib/plugins/form";
+import { toast, useStore } from "../lib/store";
+import { BRUSH, showing, zoomed, type Field, type Picked, type Picture, type Placed, type Preview, type Stroke, type Value, type Values, type View, type Words } from "../lib/plugins/form";
 import { t } from "../lib/i18n";
 import { PluginPicture, type Brush } from "./PluginPicture";
 import { displayDigits, toDisplay, unitLabel } from "../lib/units";
 import { Num, Select, Toggle } from "./fields";
 
-interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) => void; /** a number still being typed */ typing?: (id: string, v: Value) => void; press?: (id: string, label: string) => void; /** buttons that are off */ off?: string[]; /** a password was typed, or taken out ("") */ password?: (id: string, text: string) => void; /** what the user paints with, in a window with a brush */ brush?: Brush; setBrush?: (b: Brush) => void }
+interface Props { fields: Field[]; values: Values; set: (id: string, v: Value) => void; /** a number still being typed */ typing?: (id: string, v: Value) => void; press?: (id: string, label: string) => void; /** buttons that are off */ off?: string[]; /** a password was typed, or taken out ("") */ password?: (id: string, text: string) => void; /** what the user paints with, in a window with a brush */ brush?: Brush; setBrush?: (b: Brush) => void ; /** windows: the user picks a file for a field */ pick?: (id: string) => Promise<Picked | null>; /** the size that fits, for a place's Fit button */ fit?: number | null }
 
-export const PluginFields = ({ fields, values, set, typing, press, off, password, brush, setBrush }: Props) => (
+export const PluginFields = ({ fields, values, set, typing, press, off, password, brush, setBrush, pick, fit }: Props) => (
   <div className="plugin-fields">
     {fields.map((x, i) => showing(x, values) && (
       <div key={i} className={x.type === "number" || x.type === "color" || x.type === "button" ? "half" : undefined}>
@@ -20,6 +20,8 @@ export const PluginFields = ({ fields, values, set, typing, press, off, password
           : x.type === "password" ? <Password f={x} there={values[x.id] === true} set={(v) => password?.(x.id, v)} />
           : x.type === "brush" ? <Paint f={x} strokes={values[x.id] as Stroke[]} set={(v) => set(x.id, v)} brush={brush!} setBrush={setBrush!} />
           : x.type === "view" ? <Look f={x} v={values[x.id] as View} set={(v) => set(x.id, v)} />
+          : x.type === "file" ? <FileField f={x} v={values[x.id] as Picked | null} set={(v) => set(x.id, v)} pick={pick!} />
+          : x.type === "place" ? <Place f={x} v={values[x.id] as Placed} set={(v) => set(x.id, v)} fit={fit ?? null} />
           : x.type === "colors" ? <Swatches f={x} off={values[x.id] as string[]} set={(v) => set(x.id, v)} />
           : <One f={x} value={values[x.id]} set={(v) => set(x.id, v)} typing={typing && ((v) => typing(x.id, v))} />}
       </div>
@@ -81,6 +83,44 @@ function Swatches({ f, off, set }: { f: Field & { type: "colors" }; off: string[
   );
 }
 
+/** A file: which one, and choosing another; one dropped on the window comes here too (PluginForm.tsx) */
+function FileField({ f, v, set, pick }: { f: Field & { type: "file" }; v: Picked | null; set: (v: Picked) => void; pick: (id: string) => Promise<Picked | null> }) {
+  return (
+    <div className="field plugin-file" title={f.hint || undefined}>
+      <span className="field-label">{f.label}</span>
+      <button className="btn" onClick={() => void pick(f.id).then((x) => x && set(x)).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"))}>{v ? t("Choose another file…") : t("Choose a file…")}</button>
+      <span className="muted-text plugin-file-name">{v ? v.name : t("or drop one here ({kinds})", { kinds: f.extensions.map((x) => x.toUpperCase()).join(", ") })}</span>
+    </div>
+  );
+}
+
+const TURNS = [["a", "X"], ["b", "Y"], ["c", "Z"]] as const;
+/** Where something stands in the 3D view, in numbers: the handles there do the same */
+function Place({ f, v, set, fit }: { f: Field & { type: "place" }; v: Placed; set: (v: Placed) => void; fit: number | null }) {
+  const round = (n: number) => ((((n + 180) % 360) + 360) % 360) - 180;
+  return (
+    <div className="field plugin-place" role="group" aria-label={f.label} title={f.hint || undefined}>
+      <fieldset>
+        <legend>{t("Position")}</legend>
+        <div className="plugin-place-row">{(["x", "y", "z"] as const).map((k) => <Num key={k} label={k.toUpperCase()} unit="mm" value={v[k]} min={-f.reach} max={f.reach} step={1} onChange={(n) => set({ ...v, [k]: n })} />)}</div>
+        <div className="row"><button className="btn small" disabled={!v.x && !v.y && !v.z} onClick={() => set({ ...v, x: 0, y: 0, z: 0 })}>{t("Center")}</button></div>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Rotate")}</legend>
+        <div className="plugin-place-row">{TURNS.map(([k, name]) => <Num key={k} label={name} unit="°" value={v[k]} min={-360} max={360} step={15} onChange={(n) => set({ ...v, [k]: n })} />)}</div>
+        <div className="row">
+          {TURNS.map(([k, axis]) => <button key={k} className="btn small" title={k === "a" ? t("Many 3D models lie on their back: this stands them up") : undefined} onClick={() => set({ ...v, [k]: round(v[k] + 90) })}>{t("Rotate {axis} 90°", { axis })}</button>)}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t("Scale")}</legend>
+        <Num label={t("Longest side")} unit="mm" value={v.size} min={f.min} max={f.max} step={1} onChange={(size) => set({ ...v, size })} />
+        {fit !== null && <div className="row"><button className="btn small" onClick={() => set({ ...v, x: 0, y: 0, z: 0, size: Math.min(f.max, Math.max(f.min, fit)) })}>{t("Fit to Material")}</button></div>}
+      </fieldset>
+    </div>
+  );
+}
+
 /** Buttons for what the mouse does on the picture: closer, further away, and back to how it began */
 function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: View) => void }) {
   return (
@@ -95,7 +135,7 @@ function Look({ f, v, set }: { f: Field & { type: "view" }; v: View; set: (v: Vi
   );
 }
 
-function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "colors" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
+function One({ f, value, set, typing }: { f: Exclude<Field, { type: "note" | "button" | "brush" | "view" | "colors" | "file" | "place" | "password" }>; value: Value; set: (v: Value) => void; typing?: (v: Value) => void }) {
   const u = useStore((s) => s.units), hint = f.hint || undefined;
   if (f.type === "number") {
     const fit = (n: number) => (f.whole ? Math.round(n) : n);

@@ -8,9 +8,14 @@ export interface Stroke { kind: string; size: number; points: number[] }
 /** Which part of a picture shows, beside the part it began with: how far its middle has moved, in widths and heights of that
  *  part, and how much wider it is (0.5: half as wide, so everything looks twice as big) */
 export interface View { x: number; y: number; size: number }
-export type Value = number | string | boolean | Stroke[] | View | string[];
+/** A file the user picked: what the plugin sees of it. Where it is on the computer stays with PiLight (files.ts) */
+export interface Picked { name: string; size: number; key: string }
+/** Where something stands in a window's 3D view: its middle, from the view's own middle (mm, z up), how far it's turned about
+ *  x, y and z, in that order (degrees), and its size, mm */
+export interface Placed { x: number; y: number; z: number; a: number; b: number; c: number; size: number }
+export type Value = number | string | boolean | Stroke[] | View | string[] | Picked | Placed | null;
 export type Values = Record<string, Value>;
-/** Shown only while the choice (or check box) `field` has one of these values */
+/** Shown only while the choice (or check box) `field` has one of these values; a file: "there" once there is one */
 export interface When { field: string; is: string[] }
 interface Base { id: string; label: string; hint: string; when?: When[] }
 export type Field =
@@ -25,12 +30,17 @@ export type Field =
   | (Base & { type: "colors"; value: string[]; options: Swatch[] })
   /** windows only: the user moves the picture beside the fields about and makes it bigger, as with a map */
   | (Base & { type: "view"; value: View; min: number; max: number })
+  /** windows only: a file of one of these kinds, picked or dropped on the window */
+  | (Base & { type: "file"; value: Picked | null; extensions: string[] })
+  /** windows only: where something in the window's 3D view stands; the user moves, turns and sizes it there too */
+  | (Base & { type: "place"; value: Placed; min: number; max: number; reach: number })
   | { type: "note"; text: string; when?: When[] }
   /** panels only: PiLight keeps it, and the plugin only sees whether there is one */
   | (Base & { type: "password" })
   /** panels only: pressing it runs the plugin's `press`; while the laser works only with `whileRunning` */
   | { type: "button"; id: string; label: string; hint: string; whileRunning: boolean; when?: When[] };
-export interface Form { title: string; text: string; ok: string; fields: Field[]; /** ids of the fields PiLight remembers for the next time */ remember: string[] }
+export interface Form { title: string; text: string; ok: string; fields: Field[]; /** ids of the fields PiLight remembers for the next time */ remember: string[]; /** the fields behind each tab, by id. Those in none of them are above the tabs */ tabs: Tab[] }
+export interface Tab { label: string; fields: string[] }
 
 /** How a picture's lines look: PiLight picks the colors, so they fit the theme */
 export const LOOKS = ["line", "accent", "faint", "fill"] as const;
@@ -39,14 +49,22 @@ export interface Picture { width: number; height: number; shapes: { d: string; l
 export interface Words { text: string; x: number; y: number; size: number; align: "left" | "center" | "right"; bold: boolean }
 /** A picture made of pixels, under the shapes */
 export interface Pixels { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> }
+/** Something to stand in a 3D view: "glass" is see-through, "limit" only lines. `at`: the middle of its bottom */
+export interface Solid { kind: (typeof SOLIDS)[number]; size: [number, number, number]; at: [number, number, number]; look: "glass" | "limit" }
+export const SOLIDS = ["box", "sphere", "cylinder"] as const;
+/** A 3D view, in mm with z up: solids, and points (x, y, z for each) made with the "place" field as `placed`. `middle`: where
+ *  that field's 0, 0, 0 is; `fit`: the size that fits, for its Fit button */
+export interface Scene { solids: Solid[]; middle: [number, number, number]; placed: Placed | null; fit: number | null; points: Float32Array<ArrayBuffer> }
 /** What the plugin says of the values as they are: a picture, a line under it, or why they can't be used */
-export interface Preview { picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices and colors, by field */ options: Record<string, Option[]> }
+export interface Preview { scene: Scene | null; /** values the window is to have instead, by field */ values: Record<string, unknown>; picture: Picture | null; image: Pixels | null; rows: [string, string][]; note: string; problem: string; /** a panel's buttons that can't be pressed now */ off: string[]; texts: Words[]; /** new options for a window's choices and colors, by field */ options: Record<string, Option[]> }
 
 export interface Option { value: string; label: string; /** `colors`: #rrggbb */ color?: string }
 export type Swatch = Option & { color: string };
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/;
 const UNITS = ["mm", "%", "°", "×", "s"];
+/** the end of a file's name: letters and numbers, in lowercase */
+export const EXTENSION = /^[a-z0-9]{1,10}$/;
 const PATH = /^[MmLlHhVvCcSsQqTtAaZz\d.,+\-\seE]*$/;
 const MOST_PATH = 1_000_000;
 const list = (v: unknown, what: string, most: number): unknown[] => {
@@ -93,6 +111,16 @@ const swatches = (l: Option[], what: string): Swatch[] => l.map((o) => { if (!o.
 /** A window's field with the options the plugin gave anew */
 export const withOptions = (f: Field, now?: Option[]): Field =>
   !now ? f : f.type === "choice" ? { ...f, options: now } : f.type === "colors" ? { ...f, options: now.filter((o): o is Swatch => !!o.color) } : f;
+const readPlaced = (v: unknown, f: { min: number; max: number; reach: number }): Placed => {
+  const o = object(v, "A place", ["x", "y", "z", "a", "b", "c", "size"]), n = (k: "x" | "y" | "z" | "a" | "b" | "c", most: number) => Math.min(most, Math.max(-most, num(o[k] ?? 0, `A place's ${k}`)));
+  return { x: n("x", f.reach), y: n("y", f.reach), z: n("z", f.reach), a: n("a", 360), b: n("b", 360), c: n("c", 360), size: Math.min(f.max, Math.max(f.min, num(o.size, "A place's size", 0))) };
+};
+const readPicked = (v: unknown): Picked | null => {
+  if (v === null) return null;
+  const o = object(v, "A file", ["name", "size", "key"]);
+  if (typeof o.key !== "string" || !/^[\w-]{1,60}$/.test(o.key)) throw new No("A file is one the user picked.");
+  return { name: plain(o.name, 200), size: num(o.size, "A file's size", 0, 1e12), key: o.key };
+};
 const readOff = (v: unknown) => list(v, "value", 300).map((x) => { if (typeof x !== "string" || x.length > 200) throw new No("value is a list of the options that are off."); return x; });
 
 const readWhen = (v: unknown): { when?: When[] } => {
@@ -101,12 +129,12 @@ const readWhen = (v: unknown): { when?: When[] } => {
   return { when: list(Array.isArray(v) ? v : [v], "when", 5).map((v) => { const o = object(v, "when", ["field", "is"]); return { field: plain(o.field, 40), is: list(o.is, "when: is", 300).map(String) }; }) };
 };
 /** Whether a field shows, for the values as they are */
-export const showing = (f: Field, values: Values) => (f.when ?? []).every((w) => w.is.includes(String(values[w.field])));
+export const showing = (f: Field, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)); });
 
 function field(v: unknown, buttons: boolean, brush: boolean): Field {
-  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const] : [])]);
+  const type = oneOf((v as { type?: unknown } | null)?.type, "A field's type", ["number", "slider", "check", "choice", "text", "color", "note", ...(buttons ? ["button" as const, "password" as const] : []), ...(brush ? ["brush" as const, "view" as const, "colors" as const, "file" as const, "place" as const] : [])]);
   if (type === "note") { const o = object(v, "A note", ["type", "text", "when"]); return { type, text: plain(o.text, 300), ...readWhen(o.when) }; }
-  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"] }[type];
+  const more = { number: ["min", "max", "step", "unit", "whole"], slider: ["min", "max", "step", "unit", "whole"], check: [], choice: ["options"], text: ["most"], color: [], button: ["whileRunning"], password: [], brush: ["options", "size"], view: ["min", "max"], colors: ["options"], file: ["extensions"], place: ["min", "max", "reach"] }[type];
   const o = object(v, "A field", ["type", "id", "label", "hint", "value", "when", ...more]);
   if (typeof o.id !== "string" || !FIELD.test(o.id)) throw new No("A field's id is letters and numbers, starting with a letter.");
   const base = { id: o.id, label: plain(o.label, 60) || o.id, hint: plain(o.hint, 200), ...readWhen(o.when) }, what = `${o.id}: `;
@@ -124,6 +152,16 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
     const min = num(o.min ?? 0.01, `${what}min`, 1e-6, 1), max = num(o.max ?? 100, `${what}max`, 1, 1e6);
     return { ...base, type, min, max, value: o.value === undefined ? { ...START } : readView(o.value, min, max) };
   }
+  if (type === "file") {
+    const extensions = list(o.extensions, `${what}extensions`, 20).map((x) => { if (typeof x !== "string" || !EXTENSION.test(x)) throw new No(`${what}extensions are such as "stl", without the dot.`); return x; });
+    if (!extensions.length) throw new No(`${what}extensions says which files it takes.`);
+    return { ...base, type, extensions, value: readPicked(o.value ?? null) };
+  }
+  if (type === "place") {
+    const f = { min: num(o.min ?? 1, `${what}min`, 0.01), max: num(o.max ?? 1000, `${what}max`, 0.01), reach: num(o.reach ?? 1000, `${what}reach`, 0) };
+    if (f.max <= f.min) throw new No(`${what}max must be more than min.`);
+    return { ...base, type, ...f, value: readPlaced(o.value ?? { size: f.max }, f) };
+  }
   if (type === "choice" || type === "brush" || type === "colors") {
     const options = readOptions(o.options, what);
     if (type === "colors") return { ...base, type, options: swatches(options, what), value: readOff(o.value ?? []) };
@@ -138,21 +176,33 @@ function field(v: unknown, buttons: boolean, brush: boolean): Field {
   return { ...base, type, value: (o.value as string | undefined) ?? "#000000" };
 }
 
+/** Which tab a window shows: the one the user picked, or the first with something in it while that one is empty; -1 without tabs */
+export const tabAt = (form: Form, values: Values, picked: number): number => {
+  const some = form.tabs.map((x) => form.fields.some((f) => f.type !== "note" && x.fields.includes(f.id) && showing(f, values)));
+  return some[picked] ? picked : some.indexOf(true);
+};
+/** Whether a field is on that tab, or above them all */
+export const onTab = (form: Form, f: Field, at: number): boolean => {
+  const i = f.type === "note" ? -1 : form.tabs.findIndex((x) => x.fields.includes(f.id));
+  return i < 0 || i === at;
+};
+
 /** A list of fields. `buttons`: they may have buttons among them (a panel) */
 export function readFields(v: unknown, buttons = false, brush = false): Field[] {
   const fields = list(v, "fields", 80).map((x) => field(x, buttons, brush)), ids = fields.flatMap((f) => (f.type === "note" ? [] : [f.id]));
   if (new Set(ids).size !== ids.length) throw new No("Two fields have the same id.");
   if (fields.filter((f) => f.type === "brush" || f.type === "view").length > 1) throw new No("A window can have one brush or view.");
-  for (const w of fields.flatMap((f) => f.when ?? [])) if (!fields.some((f) => (f.type === "choice" || f.type === "check") && f.id === w.field)) throw new No("when needs the id of a choice or check box beside it.");
+  if (fields.filter((f) => f.type === "place").length > 1) throw new No("A window can have one place.");
+  for (const w of fields.flatMap((f) => f.when ?? [])) if (!fields.some((f) => (f.type === "choice" || f.type === "check" || f.type === "file") && f.id === w.field)) throw new No("when needs the id of a choice, a check box or a file beside it.");
   return fields;
 }
 
 /** `last`: what the user chose the time before, for the fields the window remembers */
 export function readForm(v: unknown, last?: Values): Form {
-  const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember"]);
+  const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember", "tabs"]);
   let fields = readFields(o.fields, false, true);
   const remember = o.remember == null ? [] : list(o.remember, "remember", 40).map((id) => {
-    if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.type !== "colors" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush or view.");
+    if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.type !== "colors" && f.type !== "file" && f.type !== "place" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush, view, file or place.");
     return id as string;
   });
   const before = Object.fromEntries(Object.entries(last ?? {}).filter(([id]) => remember.includes(id)));
@@ -161,7 +211,15 @@ export function readForm(v: unknown, last?: Values): Form {
   if (!fields.length) throw new No("The window has no fields.");
   const title = plain(o.title, 60);
   if (!title) throw new No("The window has no title.");
-  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), fields, remember };
+  const tabs = o.tabs == null ? [] : list(o.tabs, "tabs", 6).map((x) => {
+    const y = object(x, "A tab", ["label", "fields"]), label = plain(y.label, 40), ids = list(y.fields, "A tab's fields", 80) as string[];
+    if (!label) throw new No("A tab needs a label.");
+    if (!ids.length || ids.some((id) => !fields.some((f) => f.type !== "note" && f.id === id))) throw new No("A tab's fields is a list of the window's fields, by id.");
+    return { label, fields: ids };
+  });
+  const tabbed = tabs.flatMap((x) => x.fields);
+  if (new Set(tabbed).size !== tabbed.length) throw new No("A field is in two tabs.");
+  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), fields, remember, tabs };
 }
 
 /** The fields' values: those in `saved` (from a project or an older version of the plugin, so any of them may be
@@ -174,6 +232,8 @@ export const valuesOf = (fields: Field[], saved?: unknown): Values => {
     if (f.type === "brush") { try { return [[f.id, readStrokes(v, f.options.map((o) => o.value))]]; } catch { return [[f.id, f.value]]; } }
     if (f.type === "view") { try { return [[f.id, readView(v, f.min, f.max)]]; } catch { return [[f.id, f.value]]; } }
     if (f.type === "colors") { try { return [[f.id, readOff(v)]]; } catch { return [[f.id, f.value]]; } }
+    if (f.type === "file") { try { return [[f.id, v === undefined ? f.value : readPicked(v)]]; } catch { return [[f.id, f.value]]; } }
+    if (f.type === "place") { try { return [[f.id, readPlaced(v, f)]]; } catch { return [[f.id, f.value]]; } }
     if (typeof v !== typeof f.value) return [[f.id, f.value]];
     if (f.type === "number" || f.type === "slider") {
       const n = Number.isFinite(v) ? Math.min(f.max, Math.max(f.min, v as number)) : f.value;
@@ -207,9 +267,22 @@ export function readToolView(v: unknown): ToolView {
 export const redrawAfter = (options: unknown): number =>
   Math.max(200, 1000 * num(object(options ?? {}, "The settings", ["after"]).after ?? 0, "after", 0, 3600));
 
+function readScene(v: unknown, bytes: Uint8Array | null): Scene {
+  const o = object(v, "scene", ["solids", "middle", "placed", "fit"]);
+  const three = (x: unknown, what: string, min?: number) => { const l = list(x, what, 3).map((n) => num(n, what, min, 10_000)); if (l.length !== 3) throw new No(`${what} must be x, y and z.`); return l as [number, number, number]; };
+  const solids = list(o.solids ?? [], "solids", 20).map((x): Solid => {
+    const s = object(x, "A solid", ["kind", "size", "at", "look"]);
+    return { kind: oneOf(s.kind, "A solid's kind", SOLIDS), size: three(s.size, "A solid's size", 0.01), at: s.at === undefined ? [0, 0, 0] : three(s.at, "A solid's at"), look: s.look === undefined ? "glass" : oneOf(s.look, "look", ["glass", "limit"]) };
+  });
+  if (bytes && bytes.length % 12) throw new No("points are x, y and z for each, in a Float32Array.");
+  const points = bytes ? new Float32Array(bytes.slice().buffer) : new Float32Array();
+  if (!points.every(Number.isFinite)) throw new No("A point isn't a number.");
+  return { solids, points, middle: o.middle === undefined ? [0, 0, 0] : three(o.middle, "middle"), placed: o.placed == null ? null : readPlaced(o.placed, { min: 0.001, max: 100_000, reach: 100_000 }), fit: o.fit == null ? null : num(o.fit, "fit", 0) };
+}
+
 export function readPreview(v: unknown, pixels: Uint8Array | null = null): Preview {
-  if (v === null) return { picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
-  const o = object(v, "The preview", ["width", "height", "shapes", "image", "rows", "note", "problem", "off", "texts", "options"]);
+  if (v === null) return { scene: null, values: {}, picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
+  const o = object(v, "The preview", ["width", "height", "shapes", "image", "rows", "note", "problem", "off", "texts", "options", "scene", "values"]);
   const off = list(o.off ?? [], "off", 40).map(String);
   const rows = list(o.rows ?? [], "rows", 50).map((r): [string, string] => { const [a, b] = list(r, "A row", 2); return [plain(String(a ?? ""), 60), plain(String(b ?? ""), 80)]; });
   let image: Pixels | null = null;
@@ -223,7 +296,9 @@ export function readPreview(v: unknown, pixels: Uint8Array | null = null): Previ
     return { text: plain(s.text, 200), x: num(s.x, "A text's x"), y: num(s.y, "A text's y"), size: num(s.size, "A text's size", 0.01), align: s.align === undefined ? "left" : oneOf(s.align, "align", ["left", "center", "right"]), bold: s.bold === true };
   });
   const options = Object.fromEntries(o.options == null ? [] : Object.entries(object(o.options, "options", Object.keys(o.options as object))).slice(0, 40).map(([id, l]) => [id, readOptions(l, `${plain(id, 40)}: `)]));
-  const said = { image, rows, note: plain(o.note, 200), problem: plain(o.problem, 200), off, texts, options };
+  const scene = o.scene == null ? null : readScene(o.scene, image ? null : pixels);
+  const values = o.values == null ? {} : object(o.values, "values", Object.keys(o.values as object));
+  const said = { scene, values, image, rows, note: plain(o.note, 200), problem: plain(o.problem, 200), off, texts, options };
   if (o.shapes === undefined) return { picture: null, ...said };
   return { picture: { width: num(o.width, "width", 0.001), height: num(o.height, "height", 0.001), shapes: readShapes(o.shapes) }, ...said };
 }

@@ -1765,6 +1765,8 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-form-body p { margin: 0; }
 .plugin-form-fields { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; }
 .plugin-form.wide .plugin-form-fields { flex: 0 0 300px; }
+.plugin-tabs button { flex: 1 1 auto; padding: 5px 6px; white-space: nowrap; }
+.plugin-tabs button:disabled { opacity: 0.45; cursor: default; }
 .plugin-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
 .plugin-fields > * { grid-column: 1 / -1; min-width: 0; }
 .plugin-fields > .half { grid-column: auto; }
@@ -1777,9 +1779,25 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 /* the picture stays in view while a long list of fields scrolls */
 .plugin-form-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 16px 16px 16px 0; position: sticky; top: 0; align-self: flex-start; }
 .plugin-form-picture { position: relative; height: min(420px, 55vh); padding: 8px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; }
-.plugin-form-picture svg { display: block; width: 100%; height: 100%; }
+.plugin-form-picture svg:where(:not(.plugin-scene-bar *)) { display: block; width: 100%; height: 100%; }
 .plugin-form.painted { width: min(1080px, calc(100vw - 40px)); }
 .plugin-form.painted .plugin-form-picture { height: min(620px, 66vh); }
+.plugin-form.solid { width: min(1240px, calc(100vw - 40px)); }
+.plugin-form.solid .plugin-form-picture { height: max(280px, min(760px, 100vh - 400px)); padding: 0; overflow: hidden; }
+.plugin-scene, .plugin-scene-view { position: relative; width: 100%; height: 100%; }
+.plugin-scene canvas { display: block; touch-action: none; }
+.plugin-scene-bar { position: absolute; left: 10px; top: 10px; display: flex; gap: 4px; }
+.plugin-scene-bar.right { left: auto; right: 10px; }
+.plugin-scene-bar .btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; }
+.plugin-form.solid .plugin-form-picture .plugin-form-busy { top: auto; bottom: 14px; }
+.plugin-file .btn { align-self: flex-start; }
+.plugin-file-name { overflow-wrap: anywhere; }
+.plugin-place { gap: 8px; }
+.plugin-place-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.plugin-place fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 4px 10px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.plugin-place legend { padding: 0 5px; margin-inline-start: -5px; font-size: 12px; font-weight: 600; color: var(--text); }
+.plugin-place .row { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 6px; }
+.plugin-place .row .btn { min-width: 0; padding-inline: 4px; white-space: normal; }
 .plugin-form-wait { display: flex; align-items: center; justify-content: center; gap: 8px; height: 100%; animation: plugin-wait 0.2s 0.4s backwards; }
 @keyframes plugin-wait { from { opacity: 0; } }
 .plugin-form-image { position: relative; width: 100%; height: 100%; }
@@ -1812,7 +1830,7 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .plugin-brush { display: flex; flex-direction: column; gap: 8px; }
 .plugin-brush .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .plugin-brush .row .btn { min-width: 0; white-space: normal; }
-.plugin-form-picture path { fill: none; stroke: var(--text); stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+.plugin-form-picture path:where(:not(.plugin-scene-bar *)) { fill: none; stroke: var(--text); stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
 .plugin-form-picture path.accent { stroke: var(--accent); }
 .plugin-form-picture path.faint { stroke: var(--muted); opacity: 0.5; }
 .plugin-form-picture path.fill { fill: var(--text); stroke: none; }

@@ -8,7 +8,7 @@ export const API = 1;
 export const FUNCTIONS = {
   design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "update", "remove", "toPages", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
-  ui: ["message", "form"],
+  ui: ["message", "form", "read", "saveFile"],
   network: ["request", "picture"],
   maps: ["find", "heights", "tiles"],
 } as const;
@@ -31,6 +31,7 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   // what to show, with its picture's pixels beside it
   const view = (method, id, p) => {
     // a picture from design.picture or network.picture can go in as it is
+    if (p?.scene) { const { points, ...scene } = p.scene; return call(method, [id, { ...p, scene }], bytesOf(points)); }
     const { width, height, pixels } = p?.image ?? {}, bytes = bytesOf(pixels);
     return bytes ? call(method, [id, { ...p, image: { width, height } }], bytes) : call(method, [id, p]);
   };
@@ -92,6 +93,24 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
     const id = seq + 1;
     if (preview) previews.set(id, preview);
     return call("ui.form", [form, !!preview]).finally(() => { previews.delete(id); });
+  };
+  // some of a file the user picked in the window
+  pilight.ui.read = (file, from, length) => call("ui.read", [file, from ?? 0, length ?? null]).then(({ pixels }) => new Uint8Array(pixels.buffer));
+  // the user says where, and part(0), part(1), … give what goes in it, until one gives nothing; null: they changed their mind
+  pilight.ui.saveFile = async (name, part) => {
+    wants(part);
+    const f = await call("ui.saveFile", [name]);
+    if (!f) return null;
+    let good = false;
+    try {
+      for (let i = 0; ; i++) {
+        const p = await part(i), bytes = typeof p === "string" ? undefined : bytesOf(p);
+        if (typeof p === "string" ? !p : !bytes?.byteLength) break;
+        await call("ui.savePart", [f.key, bytes ? null : p], bytes);
+      }
+      good = true;
+    } finally { await call("ui.saved", [f.key, good]); }
+    return f.name;
   };
   // a signed plugin asks whether this is PiLight, and only goes on with the right answer; the signing tool puts this in
   pilight.sealed = (question, go) => { wants(go); if (opened) throw new Error("Asked already."); opened = go; hostAsk(String(question)); };

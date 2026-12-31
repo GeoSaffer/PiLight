@@ -4,7 +4,7 @@ import { unzip } from "../lbvendor";
 import { language, t } from "../i18n";
 import { API } from "./boot";
 import { plain } from "./check";
-import { readFields, type Field } from "./form";
+import { EXTENSION, readFields, type Field } from "./form";
 import { cleanIcon, type PluginIcon } from "./icon";
 import { STEPS, type StepAt } from "./steps";
 import { metered } from "./wasm";
@@ -104,6 +104,8 @@ export interface Manifest {
   tools: ToolSpec[];
   steps: StepSpec[];
   boxes: BoxSpec[];
+  /** files it opens: one dropped on the design runs the command, told which file */
+  files: { extensions: string[]; command: string }[];
 }
 /** `native`: its compiled code (WebAssembly), if it has any */
 export interface Package {
@@ -196,7 +198,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
     return { maker, model, type };
   });
   const c = obj(m.contributes ?? {}, "contributes");
-  known(c, ["commands", "menus", "toolbar", "panelButtons", "panels", "layer", "tools", "steps", "boxes"], "contributes");
+  known(c, ["commands", "menus", "toolbar", "panelButtons", "panels", "layer", "tools", "steps", "boxes", "files"], "contributes");
   const iconOf = (v: unknown, of: string): PluginIcon => {
     const svg = typeof v === "string" ? icon(v) : null;
     if (svg === null) throw bad(`the icon of ${of} isn't in the package.`);
@@ -299,6 +301,14 @@ export function readManifest(text: string, icon: (path: string) => string | null
   });
   if (boxes.length > 20 || new Set(boxes.map((x) => x.id)).size !== boxes.length) throw bad("at most 20 boxes, each with its own id.");
 
+  const files = list(c.files, "files").map((v) => {
+    const o = obj(v, "a kind of file");
+    known(o, ["extensions", "command"], "files");
+    const extensions = list(o.extensions, "extensions") as string[];
+    if (!extensions.length || extensions.length > 20 || extensions.some((x) => typeof x !== "string" || !EXTENSION.test(x))) throw bad("extensions are such as \"stl\", without the dot.");
+    return { extensions, command: command(o.command) };
+  });
+
   const events: string[] = [];
   for (const v of list(m.activate, "activate")) {
     const [kind, what] = typeof v === "string" ? [v.slice(0, v.indexOf(":")), v.slice(v.indexOf(":") + 1)] : ["", ""];
@@ -309,7 +319,7 @@ export function readManifest(text: string, icon: (path: string) => string | null
       events.push(what);
     } else throw bad(`activate: ${plain(String(v), 60)} isn't command:… or event:….`);
   }
-  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps, boxes };
+  return { id: m.id, name, version: m.version, api: m.api, publisher: plain(m.publisher, 60), description: plain(m.description, 300), main: m.main, wasm: (m.wasm as string | undefined) ?? null, computers, platforms: readPlatforms(platforms), permissions, lasers: lasersOf(m.lasers), events, commands, menus, toolbar, panelButtons, panels, layer, tools, steps, boxes, files };
 }
 
 /** Read a .piplugin file. Throws with a message to show. `checked`: its compiled code too (done again when it starts). */

@@ -35,6 +35,7 @@ mod computer_id;
 // the plugin registry, or what stands in for it (build.rs)
 include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 mod net_camera;
+mod plugin_files;
 mod plugin_maps;
 mod plugin_net;
 mod secrets;
@@ -2190,6 +2191,10 @@ fn main() {
             read_text_file,
             read_file_b64,
             net_camera::camera_url_photo,
+            plugin_files::file_size,
+            plugin_files::file_part,
+            plugin_files::save_part,
+            plugin_files::save_end,
             plugin_maps::plugin_heights,
             plugin_maps::plugin_map_tiles,
             plugin_maps::plugin_places,

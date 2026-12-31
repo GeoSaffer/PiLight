@@ -75,6 +75,10 @@ export const pictureType = (name: string): string | undefined => {
 
 // ---------------------------------------------------------------- import
 
+/** Files plugins take, such as 3D models (plugins/host.ts puts it in, so this file doesn't need the sandbox) */
+let inPlugin: { open(path: string): Promise<boolean>; extensions(): string[] } | null = null;
+export const setPluginFiles = (x: typeof inPlugin) => { inPlugin = x; };
+
 export async function importFile(path: string) {
   rememberDir(path);
   const name = path.split(/[\\/]/).pop() || path;
@@ -111,6 +115,7 @@ export async function importFile(path: string) {
       return;
     }
     const mime = pictureType(name);
+    if (!mime && (await inPlugin?.open(path))) return;
     if (!mime) return toast(t("Can't import .{ext} files (supported: SVG, DXF, PDF, AI, LightBurn projects and bitmaps).", { ext: String(ext) }), "error");
     const { item, px, scale } = await pictureItem(name, await api.readB64(path), mime);
     addItems([item]);
@@ -296,11 +301,12 @@ export function placeVector(name: string, parts: { label: string; r: VectorImpor
 }
 
 export async function importDialog() {
+  const more = inPlugin?.extensions() ?? [];
   const r = await open({
     multiple: true,
     defaultPath: getLastDir(getState().projectPath),
     filters: [
-      { name: "Images", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"] },
+      { name: "Images", extensions: ["svg", "dxf", "pdf", "ai", "lbrn2", "lbrn", "png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp", ...more] },
       { name: "LightBurn Project", extensions: ["lbrn2", "lbrn"] },
     ],
   });

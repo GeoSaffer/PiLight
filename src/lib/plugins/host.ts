@@ -11,16 +11,18 @@ import { allPages, getState, joinUndo, setState, subscribeStore, switchPage, toa
 import { getPrefs } from "../prefs";
 import { dropPluginPanes, setPluginPanes, showPane, type PaneId } from "../dock";
 import { pluginMenu } from "../actions/menu";
+import { setPluginFiles } from "../actions/importing";
 import { language, t } from "../i18n";
 import { LIMITS } from "./engine";
 import { watch } from "./events";
 import { changedOf, madeOf, madeSize, partsOf, type Made } from "./made";
 import type { Doc, Item } from "../types";
-import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Preview, type ToolView, type Values } from "./form";
+import { readForm, readPreview, readToolView, redrawAfter, valuesOf, type Form, type Picked, type Preview, type ToolView, type Values } from "./form";
 import { carryOut, isWrite, laserNow, rate, type Caller } from "./gate";
 import { iconFile } from "./icon";
 import { plain } from "./check";
 import { pictures, WithPixels } from "./pictures";
+import { extensionOf, Files } from "./files";
 import { MAPS } from "./maps";
 import { readDevices, readPictureRequest, readRequest, readSecrets, type NetRequest } from "./network";
 import { newer } from "../pidev/load";
@@ -65,6 +67,10 @@ export interface OpenForm {
   /** the values the picture shows, and whether a newer one is on its way */
   shown: Values | null;
   working: boolean;
+  /** the user picks a file for one of its fields; null: they changed their mind */
+  pick(field: string): Promise<Picked | null>;
+  /** …or dropped one on the window: for the field that takes it */
+  drop(paths: string[]): Promise<{ field: string; file: Picked } | null>;
   change(v: Values): void;
   /** the values, or null: canceled */
   close(v: Values | null): void;
@@ -126,6 +132,7 @@ class Running implements Caller {
   private runs = new Map<number, { tab: string; command: { title: string }; changes: number; /** the design before and after its changes */ undo?: { first: Doc; last: Doc }; forms: number; canceled: boolean; refused?: Set<string>; tool?: Tool; step?: { quiet: boolean; done(r: StepResult): void; fail(e: Error): void } }>();
   /** its open window: the request it came with, whether a picture is on its way, and the values to ask about next */
   private form: { id: number; asked: Values | null; next: Values | null; last: Values; typed?: ReturnType<typeof setTimeout> } | null = null;
+  private files = new Files();
   private seq = 0;
   /** its open panels: whether one is being drawn, and has to be again */
   private panes = new Map<string, { asked: boolean; again: boolean }>();
@@ -229,6 +236,12 @@ class Running implements Caller {
       try {
         // answered when the user closes it; the plugin's other requests go on meanwhile
         if (method === "ui.form") { this.openForm(id, args); continue; }
+        if (method === "ui.read" || method === "ui.saveFile" || method === "ui.savePart" || method === "ui.saved") {
+          void this.file(method, JSON.parse(args) as unknown[], pixels)
+            .then((r) => (r instanceof WithPixels ? { ok: true, text: "{}", pixels: r.pixels } : { ok: true, text: JSON.stringify(r) }), (e) => ({ ok: false, text: e instanceof Error ? e.message : String(e) }))
+            .then((a) => { if (this.worker) this.send({ do: "answer", id, ...a, long: this.runs.size > 0 }); });
+          continue;
+        }
         // a slow device doesn't hold up its other requests either
         if (method.startsWith("network.") || method.startsWith("maps.")) {
           void (method.startsWith("maps.") ? this.map(method, args) : this.request(method, args))
@@ -251,6 +264,18 @@ class Running implements Caller {
     }
     this.busy = false;
   }
+
+  /** Files the user picked for it, and one it saves where they say */
+  private async file(method: string, args: unknown[], bytes: Uint8Array | null) {
+    if (method === "ui.read") return this.files.read(args);
+    if (method === "ui.savePart") return this.files.part(args, bytes);
+    if (method === "ui.saved") return this.files.end(args);
+    if (!this.runs.size) throw new Error("A file can only be saved from one of the plugin's buttons.");
+    if (state.form) throw new Error("A file can only be saved once the window is closed.");
+    return this.files.start(args);
+  }
+  /** One of its commands, for a file dropped on the design */
+  async open(c: Command, path: string) { this.command(c, JSON.stringify({ file: await this.files.take(path) })); }
 
   private async carry(method: string, args: string, pixels: Uint8Array | null): Promise<unknown> {
     if (method === "events.on") {
@@ -411,6 +436,11 @@ class Running implements Caller {
     this.form = { id, asked: null, next: null, last: valuesOf(form.fields) };
     const words = form.fields.flatMap((x) => (x.type === "text" ? [x.id] : []));
     set({ form: {
+      pick: (field) => { const x = form.fields.find((y) => y.type === "file" && y.id === field); return x?.type === "file" ? this.files.pick(x.extensions, x.label) : Promise.resolve(null); },
+      drop: async (paths) => {
+        for (const path of paths) for (const x of form.fields) if (x.type === "file" && x.extensions.includes(extensionOf(path))) return { field: x.id, file: await this.files.take(path) };
+        return null;
+      },
       plugin: this.id, by: find(this.id)?.included ? "" : this.name, form, preview: null, pictures: pictures === true, shown: null, working: false,
       change: (x) => {
         const f = this.form;
@@ -459,13 +489,18 @@ class Running implements Caller {
     const next = f.next, shown = f.asked;
     f.asked = f.next = null;
     if (next) this.ask(next);
+    // what it had the window change, unless the user has gone on meanwhile
+    if (Object.keys(preview.values).length) {
+      if (next) preview.values = {};
+      else f.last = preview.values = valuesOf(state.form!.form.fields, { ...shown, ...preview.values });
+    }
     set({ form: { ...state.form!, preview, shown, working: !!next } });
     return null;
   }
 
   private read(v: unknown, what: string, pixels: Uint8Array | null = null): Preview {
     try { return readPreview(v, pixels); } catch (e) { note(this.id, "error", `${what}: ${e instanceof Error ? e.message : String(e)}`); }
-    return { picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
+    return { scene: null, values: {}, picture: null, image: null, rows: [], note: "", problem: "", off: [], texts: [], options: {} };
   }
 
   // -------- its panels
@@ -601,6 +636,7 @@ class Running implements Caller {
   strayed(tabs: string[]) { return [...this.runs.values()].some((r) => !tabs.includes(r.tab)); }
   openPanels() { return [...this.panes.keys()]; }
   stop() {
+    this.files.stop();
     clearInterval(this.watch);
     this.worker?.terminate();
     this.worker = null;
@@ -617,6 +653,7 @@ class Running implements Caller {
   }
 }
 
+setPluginFiles({ open: openInPlugin, extensions: () => active().flatMap((p) => p.manifest.files.flatMap((f) => f.extensions)) });
 pluginMenu.run = runPluginCommand;
 
 /** the last question about a device: the next waits for it */
@@ -817,6 +854,15 @@ export function runPluginCommand(id: string) {
   if (!p || !c || !here(p, c.lasers)) return;
   if (c.needs === "selection" && !getState().selection.length) return toast(t("Select something first."));
   run(p).command(c);
+}
+
+/** A plugin's button that opens files of this kind, or null */
+const opener = (path: string) => active().flatMap((p) => p.manifest.files.flatMap((f) => { const c = commandOf(p, f.command); return f.extensions.includes(extensionOf(path)) && here(p, c.lasers) ? [{ p, c }] : []; }))[0] ?? null;
+/** A file was dropped on the design or picked for Import: a plugin that takes such files opens it. False: none does */
+export async function openInPlugin(path: string): Promise<boolean> {
+  const x = opener(path);
+  if (x) await run(x.p).open(x.c, path);
+  return !!x;
 }
 
 /** One of the plugins has an update: a dot on the Plugins… icon, in the menu and on the toolbar */

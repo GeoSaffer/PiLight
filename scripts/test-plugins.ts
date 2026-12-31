@@ -277,6 +277,7 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
   }
   await (await import("./test-inflate")).default(check);
   await (await import("./test-plugins-gate")).default(check);
+  (await import("./test-plugins-files")).default(check);
   await (await import("./test-plugins-wasm")).default(check, wasm);
   if (failed) { console.error(`${failed} of ${checks} checks failed`); process.exit(1); }
   console.log(`all ${checks} checks passed`);
