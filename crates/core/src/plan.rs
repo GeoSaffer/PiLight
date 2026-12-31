@@ -263,6 +263,28 @@ fn unplaced(doc: &Doc, machine: &Machine, images: &ImageStore, hold: usize) -> R
     Ok((Job { sections, start }, notes))
 }
 
+/// The design's Inner Engraving layer and its crystal, if it has one: it's a job of its own, with nothing beside it.
+fn inner_engraving<'a>(doc: &'a Doc, machine: &Machine) -> Result<Option<(&'a Layer, &'a ImageItem)>, String> {
+    let on = |l: &Layer| doc.items.iter().filter(|i| i.layer_id() == l.id).count();
+    let used: Vec<&Layer> = doc.layers.iter().filter(|l| l.burns() && on(l) > 0).collect();
+    let Some(layer) = used.iter().find(|l| l.mode == LayerMode::Inner) else { return Ok(None) };
+    if used.len() > 1 {
+        return Err("Inner Engraving is a job of its own. Turn off the output of the other layers, or move their objects to another page.".into());
+    }
+    if machine.rotary.enabled {
+        return Err("Inner Engraving can't use the rotary. Turn Rotary off first.".into());
+    }
+    if crate::plasma::is_plasma(machine) || crate::blade::is_blade(machine) {
+        return Err("Inner Engraving needs a laser.".into());
+    }
+    let mut items = doc.items.iter().filter(|i| i.layer_id() == layer.id);
+    match (items.next(), items.next()) {
+        (Some(Item::Image(im)), None) => Ok(Some((layer, im))),
+        (_, Some(_)) => Err(format!("Layer \"{}\" is for Inner Engraving and holds one crystal. Move everything else off it.", layer.name)),
+        _ => Err(format!("Layer \"{}\" is for Inner Engraving: only a crystal goes on it.", layer.name)),
+    }
+}
+
 /// The design's layers as sections, in order, added to `sections`. A layer that cleans between another's slices
 /// (`Layer::cleans`) is planned in that layer's turn.
 fn plan_layers(
@@ -279,6 +301,20 @@ fn plan_layers(
     let rapid_feed = plugin.rapid_feed(machine);
     let most = if plugin.pages_jobs(machine) { MAX_PAGED_MOVES } else { MAX_MOVES };
     let area = WorkArea::of(machine);
+
+    if let Some((layer, im)) = inner_engraving(doc, machine)? {
+        let c = images.crystals.get(&im.image_id).ok_or_else(|| format!("Layer \"{}\" is for Inner Engraving, and its image isn't of a crystal. Make one with the Inner Engraving plugin.", layer.name))?;
+        let (sheets, cut) = crate::crystal::plan(c, im, layer, machine)?;
+        let moves = sheets.iter().map(|(_, m)| m.len()).sum::<usize>();
+        if moves > most {
+            return Err(format!("This job has more than {} million moves. Use fewer passes.", most / 1_000_000));
+        }
+        sections.extend(sheets.into_iter().map(|(depth, moves)| Section { layer: layer.clone(), moves, depth, repeat: 1 }));
+        if cut {
+            notes.push(CUT_OFF.into());
+        }
+        return Ok(());
+    }
 
     for layer in doc.layers.iter().filter(|l| l.burns() && l.cleans.is_empty()) {
         // Overscan in % of the speed (LightBurn's way; new layers) → mm: of the speed the laser runs the layer at
@@ -428,7 +464,7 @@ fn plan_layers(
         let mut kept: Vec<Kept> = imgs.iter().map(|_| Kept::Nothing).collect();
         for pass in 0..passes {
             match layer.mode {
-                LayerMode::Tool => {} // never burned (filtered out above)
+                LayerMode::Tool | LayerMode::Inner => {} // never burned here (filtered out above)
                 LayerMode::Line => cut |= plan_lines(b, &paths, &units, layer, &area),
                 LayerMode::Fill | LayerMode::Image => {
                     let active_layer;

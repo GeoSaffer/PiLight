@@ -1911,3 +1911,6 @@ li.done .calibrate-num { background: color-mix(in srgb, #3c3 60%, var(--line)); 
 .opt-job-row { margin-top: 2px; }
 .opt-job-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
 .optimize-dialog { width: 320px; }
+/* a page with a crystal: the work area in 3D, over the flat one */
+.crystal-view { position: absolute; inset: 0; }
+.crystal-view .plugin-scene-view { position: absolute; inset: 0; }

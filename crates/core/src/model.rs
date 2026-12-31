@@ -131,6 +131,8 @@ pub enum LayerMode {
     Image,
     /// shown on the design (guides, jigs, notes), never burned; Frame traces it (`frameOutput` in src/lib/actions/laser.ts)
     Tool,
+    /// dots inside a piece of crystal, in a job of its own (`crate::crystal`)
+    Inner,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -213,6 +215,8 @@ pub struct Layer {
     // ---- galvo / fiber / MOPA ----
     pub frequency_khz: f64,
     pub pulse_ns: f64,
+    /// Inner Engraving: how long the laser fires for each dot, µs
+    pub dot_time: f64,
     /// which source burns this layer on lasers with two (xTool F2 Ultra: "" or "mopa" = MOPA, "diode"; BSL cards with
     /// a source output: "ir" = infrared, else blue)
     pub laser_source: String,
@@ -349,6 +353,7 @@ impl Default for Layer {
             enabled: true,
             frequency_khz: 30.0,
             pulse_ns: 200.0,
+            dot_time: 200.0,
             laser_source: String::new(),
             wobble: false,
             wobble_size: 0.3,

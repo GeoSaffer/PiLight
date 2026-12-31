@@ -9,7 +9,34 @@ pub struct GrayImage {
     pub data: Vec<f32>,
 }
 
-pub type ImageStore = HashMap<String, GrayImage>;
+/// The design's images by their ids, and the dots of those that are of a crystal (`crate::crystal`).
+#[derive(Default)]
+pub struct ImageStore {
+    gray: HashMap<String, GrayImage>,
+    pub crystals: HashMap<String, crate::crystal::Crystal>,
+}
+
+impl ImageStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+impl std::ops::Deref for ImageStore {
+    type Target = HashMap<String, GrayImage>;
+    fn deref(&self) -> &Self::Target {
+        &self.gray
+    }
+}
+impl std::ops::DerefMut for ImageStore {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.gray
+    }
+}
+impl<const N: usize> From<[(String, GrayImage); N]> for ImageStore {
+    fn from(a: [(String, GrayImage); N]) -> Self {
+        ImageStore { gray: a.into(), ..Default::default() }
+    }
+}
 
 /// A picture file's width and height, from its start alone.
 pub fn picture_size(b: &[u8]) -> Option<(u32, u32)> {

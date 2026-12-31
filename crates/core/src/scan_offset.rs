@@ -64,7 +64,7 @@ fn for_layer(l: &Layer, m: &Machine) -> (f64, f64) {
     let rows = match l.mode {
         LayerMode::Fill => !l.offset_fill,
         LayerMode::Image => true,
-        LayerMode::Line | LayerMode::Tool => false,
+        LayerMode::Line | LayerMode::Tool | LayerMode::Inner => false,
     };
     if !rows {
         return (0.0, 0.0);

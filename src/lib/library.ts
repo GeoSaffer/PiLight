@@ -124,8 +124,8 @@ export function differences(l: Layer, e: MaterialEntry, m?: Machine | null): (ke
 }
 
 /** The library's types: the layer types people burn with. */
-export type LibraryType = Exclude<ModeChoice, "tool">;
-export const LIBRARY_TYPES: [LibraryType, string, string][] = MODE_CHOICES.filter((c): c is [LibraryType, string, string] => c[0] !== "tool");
+export type LibraryType = Exclude<ModeChoice, "tool" | "inner">;
+export const LIBRARY_TYPES: [LibraryType, string, string][] = MODE_CHOICES.filter((c): c is [LibraryType, string, string] => c[0] !== "tool" && c[0] !== "inner");
 export const libraryType = (e: Pick<MaterialEntry, "cut" | "settings">): LibraryType =>
   modeChoice({ mode: e.settings.mode, cut: e.cut }) as LibraryType;
 /** What picking a type changes on an entry. */

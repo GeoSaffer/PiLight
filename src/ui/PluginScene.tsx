@@ -6,17 +6,28 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { t } from "../lib/i18n";
+import { contrast, cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import { pixelRatio } from "../lib/uiScale";
 import { Icon } from "./MenuIcon";
 import type { Placed, Scene, Solid } from "../lib/plugins/form";
 
-/** Points of light in glass only show against the dark, so the view is dark in every theme, as the simulator's are */
-const BACK = 0x0d1117, GLASS = 0x7fc4ff, LIMIT = 0xffb35c, LINES = 0x2a3442, POINT = 0xf2f8ff;
-const AXES = [0xff5d5d, 0x5ddb7a, 0x5d9bff];
+/** The theme's colors for a 3D view (the user, 2026-12-31): what's around the flat work area is behind it. On a dark one the
+ *  dots shine, as in glass; on a light one they're ink, as light wouldn't show. */
+export function colorsNow() {
+  const hex = (k: string) => cssHex(themeColor(k)), back = hex("canvas-bg"), bed = hex("bed");
+  const dark = (c: string) => (contrast("#ffffff", c) ?? 1) >= (contrast("#111111", c) ?? 1), night = dark(back);
+  const n = (c: string | THREE.Color) => new THREE.Color(c).getHex(), ink = n(night ? "#f2f8ff" : "#0d1a24");
+  const toward = (k: number) => new THREE.Color(back).lerp(new THREE.Color(ink), k).getHex();
+  // a theme can have a light work area in dark surroundings: dots that show on one wouldn't on the other
+  const same = dark(bed) === night;
+  return { night, back: n(back), bed: same ? n(bed) : null, ink, text: n(hex("on-canvas-muted")), edge: toward(night ? 0.3 : 0.45), fine: same ? n(hex("grid")) : toward(0.04), bold: same ? n(hex("grid-major")) : toward(0.1), lines: toward(night ? 0.04 : 0.12),
+    glass: night ? 0x7fc4ff : 0x1f6fae, limit: night ? 0xffb35c : 0xb85c00, axes: night ? [0xff5d5d, 0x5ddb7a, 0x5d9bff] : [0xc62828, 0x1b7f36, 0x1f5fc4] };
+}
+export type Colors = ReturnType<typeof colorsNow>;
 export type Hand = "position" | "rotate" | "scale";
 const HANDS: [Hand, () => string, "translate" | "rotate" | "scale"][] = [["position", () => t("Position"), "translate"], ["rotate", () => t("Rotate"), "rotate"], ["scale", () => t("Scale"), "scale"]];
 /** where the view is from; y goes to the back */
-const SIDES: [string, () => string, [number, number, number]][] = [["corner", () => t("Corner"), [-0.5, -1, 0.42]], ["front", () => t("Front"), [0, -1, 0]], ["right", () => t("Right"), [1, 0, 0]], ["top", () => t("Top"), [0, -0.0001, 1]]];
+export const SIDES: [string, () => string, [number, number, number]][] = [["corner", () => t("Corner"), [-0.5, -1, 0.42]], ["front", () => t("Front"), [0, -1, 0]], ["right", () => t("Right"), [1, 0, 0]], ["top", () => t("Top"), [0, -0.0001, 1]]];
 
 /** From the model's own middle and size 1 to where it stands */
 export function matrixOf(p: Placed, middle: [number, number, number]): THREE.Matrix4 {
@@ -27,7 +38,7 @@ export function matrixOf(p: Placed, middle: [number, number, number]): THREE.Mat
 /** How far the points have to go from where they were made to where they belong now */
 export const since = (made: Placed, now: Placed, middle: [number, number, number]) => matrixOf(now, middle).multiply(matrixOf(made, middle).invert());
 
-const line = (pts: number[], color: number, opacity: number, dashed = false) => {
+export const line = (pts: number[], color: number, opacity: number, dashed = false) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
   const l = new THREE.LineSegments(g, dashed ? new THREE.LineDashedMaterial({ fog: false, color, opacity, transparent: true, dashSize: 1.2, gapSize: 1.2 }) : new THREE.LineBasicMaterial({ fog: false, color, opacity, transparent: true }));
@@ -36,7 +47,7 @@ const line = (pts: number[], color: number, opacity: number, dashed = false) => 
 };
 const ring = (at: (a: number) => [number, number, number]) => { const out: number[] = []; for (let i = 0; i < 72; i++) out.push(...at((i * Math.PI) / 36), ...at(((i + 1) * Math.PI) / 36)); return out; };
 
-function solid(s: Solid): THREE.Group {
+export function solid(s: Solid, C: Colors): THREE.Group {
   const g = new THREE.Group(), [w, d, h] = s.size, glass = s.look === "glass", r = w / 2, { cos, sin } = Math;
   let geo: THREE.BufferGeometry, edges: number[];
   if (s.kind === "sphere") {
@@ -52,44 +63,112 @@ function solid(s: Solid): THREE.Group {
     e.dispose();
   }
   if (glass) {
-    const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ fog: false, color: GLASS, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false }));
+    const faces = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ fog: false, color: C.glass, transparent: true, opacity: C.night ? 0.05 : 0.07, side: THREE.DoubleSide, depthWrite: false }));
     g.add(faces);
   } else geo.dispose();
-  g.add(line(edges, glass ? GLASS : LIMIT, glass ? 0.75 : 0.45, !glass));
+  g.add(line(edges, glass ? C.glass : C.limit, glass ? 0.75 : 0.45, !glass));
   g.position.set(s.at[0], s.at[1], s.at[2] + (s.kind === "sphere" ? r : h / 2));
   return g;
 }
 
-/** What it stands on, with X, Y and Z beside the front left corner of the first solid */
-function floor(size: number, first?: Solid): THREE.Group {
-  const g = new THREE.Group(), step = size > 120 ? 20 : size > 50 ? 10 : 5, n = Math.ceil((size * 0.8) / step), far = n * step, lines: number[] = [];
-  for (let i = -n; i <= n; i++) lines.push(i * step, -far, 0, i * step, far, 0, -far, i * step, 0, far, i * step, 0);
-  g.add(line(lines, LINES, 1));
-  AXES.forEach((color, i) => {
-    const way = new THREE.Vector3().setComponent(i, 1), corner = (k: 0 | 1) => (first ? first.at[k] - first.size[k] / 2 : -size * 0.2) - size * 0.05, from = new THREE.Vector3(corner(0), corner(1), 0), long = size * 0.2;
+/** The rotate handles as the pointer goes round them. TransformControls turns by how far it's pulled to one side, which fits a
+ *  ring seen from its edge; one seen from above went the wrong way for half of it. Call it before listening to `hands`. */
+export function roundly(hands: TransformControls, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
+  const ray = new THREE.Raycaster(), flat = new THREE.Plane(), hit = new THREE.Vector3(), axis = new THREE.Vector3(), start = new THREE.Quaternion(), first = new THREE.Vector3();
+  let on = false, x = 0, y = 0;
+  const point = (e: PointerEvent) => { x = e.clientX; y = e.clientY; };
+  /** from the middle of the ring to the pointer */
+  const arm = (to: THREE.Vector3) => {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera);
+    return ray.ray.intersectPlane(flat, hit) ? to.copy(hit).sub(hands.object!.position) : null;
+  };
+  window.addEventListener("pointerdown", point, true);
+  window.addEventListener("pointermove", point, true);
+  hands.addEventListener("dragging-changed", (e) => {
+    const o = hands.object, i = "XYZ".indexOf(hands.axis ?? "-");
+    on = false;
+    if (e.value !== true || hands.mode !== "rotate" || !o || i < 0) return;
+    axis.set(0, 0, 0).setComponent(i, 1);
+    if (Math.abs(new THREE.Vector3().subVectors(camera.position, o.position).normalize().dot(axis)) < 0.3) return; // from its edge
+    flat.setFromNormalAndCoplanarPoint(axis, o.position);
+    start.copy(o.quaternion);
+    on = !!arm(first) && first.lengthSq() > 0;
+  });
+  hands.addEventListener("objectChange", () => {
+    const now = new THREE.Vector3();
+    if (!on || !arm(now)) return;
+    let turn = Math.atan2(axis.dot(new THREE.Vector3().crossVectors(first, now)), first.dot(now));
+    if (hands.rotationSnap) turn = Math.round(turn / hands.rotationSnap) * hands.rotationSnap;
+    hands.object!.quaternion.setFromAxisAngle(axis, turn).multiply(start);
+  });
+  return () => { window.removeEventListener("pointerdown", point, true); window.removeEventListener("pointermove", point, true); };
+}
+const ball = new THREE.Sphere();
+/** Many dots on one spot would add up to plain white and hide the shape: each gives as much light as leaves the model readable
+ *  at this zoom, and those at the back less than those in front. `mixed` ones, in no order, are fewer from far away. `matrix`: where they stand; `high`: the canvas, in pixels */
+export function dim(points: THREE.Points, matrix: THREE.Matrix4, camera: THREE.PerspectiveCamera, high: number, fog: THREE.Fog, mixed = false) {
+  const m = points.material as THREE.PointsMaterial, g = points.geometry;
+  ball.copy(g.boundingSphere!).applyMatrix4(matrix);
+  const far = Math.max(1, camera.position.distanceTo(ball.center)), r = Math.max(0.5, ball.radius * 0.8);
+  const px = (r / far / Math.tan((camera.fov * Math.PI) / 360)) * (high / 2);
+  const n = g.getAttribute("position").count, light = (0.75 * px * px) / (n * m.size * m.size);
+  if (mixed) g.setDrawRange(0, Math.ceil(n * Math.min(1, light / 0.05)));
+  m.opacity = Math.min(0.9, Math.max(mixed ? 0.05 : 0.012, light));
+  fog.near = far - r * 0.9;
+  fog.far = far + r * 1.25;
+}
+export function dots(at: Float32Array, C: Colors): THREE.Points {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(at, 3));
+  g.computeBoundingSphere();
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: C.ink, size: pixelRatio(), sizeAttenuation: false, transparent: true, depthWrite: false, blending: C.night ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  p.frustumCulled = false;
+  return p;
+}
+/** A letter or number that always faces the view, `high` mm */
+export function sign(text: string, color: number, high: number, at: [number, number, number]): THREE.Sprite {
+  const c = document.createElement("canvas"), wide = text.length > 1 ? 2.5 : 1;
+  c.width = 64 * wide;
+  c.height = 64;
+  const x = c.getContext("2d")!;
+  x.font = "600 48px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+  x.fillText(text, 32 * wide, 34);
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, map: new THREE.CanvasTexture(c), depthTest: false }));
+  label.position.set(...at);
+  label.scale.set(high * wide, high, 1);
+  return label;
+}
+/** X, Y and Z as arrows from a point, `long` mm */
+export function axes(corner: [number, number], long: number, letter: number, C: Colors): THREE.Group {
+  const g = new THREE.Group();
+  C.axes.forEach((color, i) => {
+    const way = new THREE.Vector3().setComponent(i, 1), from = new THREE.Vector3(corner[0], corner[1], 0);
     const arrow = new THREE.ArrowHelper(way, from, long, color, long * 0.16, long * 0.09);
     (arrow.line.material as THREE.LineBasicMaterial).fog = (arrow.cone.material as THREE.MeshBasicMaterial).fog = false;
     g.add(arrow);
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const x = c.getContext("2d")!;
-    x.font = "600 48px system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = `#${color.toString(16)}`;
-    x.fillText("XYZ"[i], 32, 34);
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, map: new THREE.CanvasTexture(c), depthTest: false }));
-    label.position.copy(from).addScaledVector(way, long * 1.13);
-    label.scale.setScalar(size * 0.06);
-    g.add(label);
+    g.add(sign("XYZ"[i], color, letter, from.clone().addScaledVector(way, long * 1.13).toArray()));
   });
   return g;
 }
-const clear = (g: THREE.Object3D) => g.traverse((o) => {
+
+/** What it stands on, with X, Y and Z beside the front left corner of the first solid */
+function floor(size: number, C: Colors, first?: Solid): THREE.Group {
+  const g = new THREE.Group(), step = size > 120 ? 20 : size > 50 ? 10 : 5, n = Math.ceil((size * 0.8) / step), far = n * step, lines: number[] = [];
+  for (let i = -n; i <= n; i++) lines.push(i * step, -far, 0, i * step, far, 0, -far, i * step, 0, far, i * step, 0);
+  g.add(line(lines, C.lines, 1));
+  const corner = (k: 0 | 1) => (first ? first.at[k] - first.size[k] / 2 : -size * 0.2) - size * 0.05;
+  g.add(axes([corner(0), corner(1)], size * 0.2, size * 0.06, C));
+  return g;
+}
+export const clear = (g: THREE.Object3D) => g.traverse((o) => {
   if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments || o instanceof THREE.Line || o instanceof THREE.Points) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   if (o instanceof THREE.Sprite) { o.material.map?.dispose(); o.material.dispose(); }
 });
 
 /** `place`: the field's value and how to change it, if the window has one */
 export default function PluginScene({ scene, place }: { scene: Scene | null; place: { now: Placed; min: number; max: number; reach: number; change: (p: Placed) => void } | null }) {
-  const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; stand(): void; hand(h: Hand): void; from(way: [number, number, number]): void } | null>(null);
+  const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; themed(): void; stand(): void; hand(h: Hand): void; from(way: [number, number, number]): void } | null>(null);
   const [failed, setFailed] = useState(false), [hand, setHand] = useState<Hand>("position");
   const latest = useRef({ scene, place });
   latest.current = { scene, place };
@@ -103,7 +182,7 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
     renderer.domElement.dataset.view = "3d";
     el.appendChild(renderer.domElement);
     const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.5, 5000);
-    world.background = new THREE.Color(BACK);
+    let C = colorsNow(), was: Scene | null = null;
     camera.up.set(0, 0, 1);
     const orbit = new OrbitControls(camera, renderer.domElement), hands = new TransformControls(camera, renderer.domElement);
     // what the handles hold on to: the points follow it
@@ -113,20 +192,11 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
     hands.attach(held);
     hands.setSize(0.8);
     let drawing = 0, stage: THREE.Group | null = null, stageOf = "", size = 0, points: THREE.Points | null = null, dragged = false, from = 1;
-    const draw = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; dim(); renderer.render(world, camera); }); };
-    // Many dots on one spot would add up to plain white and hide the shape: each gives as much light as leaves the model
-    // readable at this zoom, and those at the back less than those in front.
-    const fog = new THREE.Fog(0, 1, 2), ball = new THREE.Sphere();
-    const dim = () => {
-      if (!points) return;
-      const m = points.material as THREE.PointsMaterial, g = points.geometry;
-      ball.copy(g.boundingSphere!).applyMatrix4(points.matrix);
-      const far = Math.max(1, camera.position.distanceTo(ball.center)), r = Math.max(0.5, ball.radius * 0.8);
-      const px = (r / far / Math.tan((camera.fov * Math.PI) / 360)) * (renderer.domElement.height / 2);
-      m.opacity = Math.min(0.9, Math.max(0.012, (0.75 * px * px) / (g.getAttribute("position").count * m.size * m.size)));
-      fog.near = far - r * 0.9;
-      fog.far = far + r * 1.25;
-    };
+    const draw = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; if (points) dim(points, points.matrix, camera, renderer.domElement.height, fog); renderer.render(world, camera); }); };
+    const fog = new THREE.Fog(0, 1, 2);
+    const paint = () => { world.background = new THREE.Color(C.back); fog.color.set(C.night ? 0 : C.back); };
+    paint();
+    const still = roundly(hands, camera, renderer.domElement);
     orbit.addEventListener("change", draw);
     hands.addEventListener("change", draw);
     hands.addEventListener("dragging-changed", (e) => { dragged = e.value === true; orbit.enabled = !dragged; from = latest.current.place?.now.size ?? 1; if (!dragged) view.current?.stand(); });
@@ -171,14 +241,16 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
         }
         draw();
       },
+      themed: () => { C = colorsNow(); paint(); stageOf = ""; view.current?.show(was); },
       show: (s) => {
+        was = s;
         const key = JSON.stringify(s?.solids ?? []);
         if (key !== stageOf) {
           stageOf = key;
           if (stage) { world.remove(stage); clear(stage); }
           stage = new THREE.Group();
           const now = Math.max(20, ...(s?.solids ?? []).map((x) => Math.hypot(...x.size)));
-          stage.add(floor(now, s?.solids[0]), ...(s?.solids ?? []).map(solid));
+          stage.add(floor(now, C, s?.solids[0]), ...(s?.solids ?? []).map((x) => solid(x, C)));
           world.add(stage);
           const first = !size;
           if (size) {
@@ -196,12 +268,8 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
         }
         if (points) { world.remove(points); clear(points); points = null; }
         if (s?.points.length) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute("position", new THREE.BufferAttribute(s.points, 3));
-          points = new THREE.Points(g, new THREE.PointsMaterial({ color: POINT, size: pixelRatio(), sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-          g.computeBoundingSphere();
+          points = dots(s.points, C);
           points.matrixAutoUpdate = false;
-          points.frustumCulled = false;
           world.fog = fog;
           world.add(points);
         }
@@ -217,6 +285,7 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
       cancelAnimationFrame(drawing);
       window.removeEventListener("keydown", shift);
       window.removeEventListener("keyup", shift);
+      still();
       hands.dispose();
       orbit.dispose();
       clear(world);
@@ -224,6 +293,8 @@ export default function PluginScene({ scene, place }: { scene: Scene | null; pla
       renderer.domElement.remove();
     };
   }, []);
+  const themeSeq = useThemeSeq();
+  useEffect(() => view.current?.themed(), [themeSeq]);
   useEffect(() => view.current?.show(scene), [scene]);
   useEffect(() => view.current?.stand(), [place?.now]);
   useEffect(() => view.current?.hand(hand), [hand]);

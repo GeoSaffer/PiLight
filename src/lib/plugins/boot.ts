@@ -6,7 +6,7 @@ export const API = 1;
 
 /** the functions a plugin can call, as `pilight.<group>.<name>` */
 export const FUNCTIONS = {
-  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "update", "remove", "toPages", "select", "group", "combine", "offset", "addLayer"],
+  design: ["info", "list", "get", "add", "redraw", "reshape", "picture", "subject", "setPicture", "addPicture", "setCrystal", "update", "remove", "toPages", "select", "group", "combine", "offset", "addLayer"],
   laser: ["current", "list", "useWith"],
   ui: ["message", "form", "read", "saveFile"],
   network: ["request", "picture"],
@@ -84,6 +84,10 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   pilight.design.addPicture = (p, place) => {
     const { pixels, ...rest } = p ?? {}, bytes = bytesOf(pixels);
     return bytes ? call("design.addPicture", [rest, place], bytes) : Promise.reject(new TypeError("Give the image's pixels as a Uint8Array."));
+  };
+  pilight.design.setCrystal = (c) => {
+    const { dots, ...rest } = c ?? {}, bytes = dots instanceof Uint16Array ? bytesOf(dots) : null;
+    return bytes ? call("design.setCrystal", [rest], bytes) : Promise.reject(new TypeError("Give the crystal's dots as a Uint16Array."));
   };
   pilight.maps.heights = (area, p) => call("maps.heights", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, heights: new Float32Array(pixels.buffer) }));
   pilight.maps.tiles = (area, p) => call("maps.tiles", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, bytes: new Uint8Array(pixels.buffer) }));

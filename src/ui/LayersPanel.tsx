@@ -1,3 +1,4 @@
+import { crystalOn, INNER } from "../lib/crystal";
 import { plasmaOf } from "../lib/plasma";
 import { PlasmaLayerFields } from "./PlasmaFields";
 import { BladeLayerFields } from "./BladeFields";
@@ -422,7 +423,7 @@ export function LayersPanel() {
           className="icon-btn"
           title={t("Add a sub-layer to the selected layer: another pass over its objects with its own settings, run after it")}
           aria-label={t("Add sub-layer")}
-          disabled={!parentId}
+          disabled={!parentId || layer?.mode === "inner"}
           onClick={() => parentId && addSubLayer(parentId)}
           style={{ display: "inline-flex", alignItems: "center", padding: "3px 6px" }}
         >
@@ -516,7 +517,7 @@ export function LayersPanel() {
             <div className="layer-main">
               <div className="layer-name">{l.name}</div>
               <div className="layer-sub">
-                {blade && l.mode === "line" ? t("cut · {speed} · blade {offset} mm · {n} obj", { speed: fmtSpeed(l.speed, su), offset: bladeOf(l).offset, n: counts.get(l.id) ?? 0 }) : plasma && l.mode === "line" ? t("cut · {speed} · kerf {kerf} mm · {n} obj", { speed: fmtSpeed(l.speed, plasmaSu), kerf: plasmaOf(l, machine).kerf, n: counts.get(l.id) ?? 0 }) : l.mode === "tool" ? t("tool · framed, not engraved · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 })}
+                {blade && l.mode === "line" ? t("cut · {speed} · blade {offset} mm · {n} obj", { speed: fmtSpeed(l.speed, su), offset: bladeOf(l).offset, n: counts.get(l.id) ?? 0 }) : plasma && l.mode === "line" ? t("cut · {speed} · kerf {kerf} mm · {n} obj", { speed: fmtSpeed(l.speed, plasmaSu), kerf: plasmaOf(l, machine).kerf, n: counts.get(l.id) ?? 0 }) : l.mode === "inner" ? t("{mode} · {power} · {time} µs a dot", { mode: modeName(l).toLowerCase(), power: `${l.powerMax}%`, time: l.dotTime ?? INNER.dotTime }) : l.mode === "tool" ? t("tool · framed, not engraved · {n} obj", { n: counts.get(l.id) ?? 0 }) : t("{mode} · {speed} · {power}{passes} · {n} obj", { mode: modeName(l).toLowerCase(), speed: fmtSpeed(l.speed, su), power: !has("power") ? `${l.frequencyKhz} kHz` : `${l.powerMax}%`, passes: l.passes > 1 ? ` · ×${l.passes}` : "", n: counts.get(l.id) ?? 0 })}
               </div>
             </div>
             <RowMaterial layer={l} />
@@ -574,7 +575,7 @@ export function LayersPanel() {
               {isSub ? <span className="swatch" style={{ background: layer.color }} title={t("A sub-layer uses its layer's color")} /> : <LayerColorPicker layer={layer} layers={layers} onPick={(color) => up({ color })} />}
               <input className="name-input" value={layer.name} placeholder={t("Layer Name")} onChange={(e) => up({ name: e.target.value })} />
             </div>
-            {!isSub && layer.mode !== "tool" && (
+            {!isSub && layer.mode !== "tool" && layer.mode !== "inner" && (
                 <div className="row">
                   <button
                     type="button"
@@ -671,7 +672,7 @@ export function LayersPanel() {
           <Select<ModeChoice>
             label={t("Mode")}
             value={shownMode}
-            options={MODE_CHOICES.filter(([v]) => !plasma || v === "cut" || v === "tool" || v === shownMode).map(([v]) => [v, modeText(v)] as [ModeChoice, string])}
+            options={MODE_CHOICES.filter(([v]) => (v === "inner") === (shownMode === "inner")).filter(([v]) => !plasma || v === "cut" || v === "tool" || v === shownMode).map(([v]) => [v, modeText(v)] as [ModeChoice, string])}
             hint={modeHint(shownMode)}
             onChange={(c) => {
               // keep pictures on Image layers and everything else off them
@@ -700,6 +701,8 @@ export function LayersPanel() {
               {layer.mode !== "line" ? <div className="warning">{blade ? t("A blade cutter only cuts lines. Set this layer to Cut, or turn its output off.") : t("A plasma cutter only cuts lines. Set this layer to Cut, or turn its output off.")}</div> : blade ? <BladeLayerFields layer={layer} up={up} /> : <PlasmaLayerFields layer={layer} up={up} />}
               <MaterialPicker layerId={layer.id} />
             </>
+          ) : layer.mode === "inner" ? (
+            <InnerSettings layer={layer} up={up} rng={rng} frequency={frequencyField()} pulse={has("qPulse")} />
           ) : layer.mode !== "tool" ? (
           <>
           <div className="grid2">
@@ -1245,5 +1248,22 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
         </button>
       </div>
     </div>
+  );
+}
+
+/** Inner Engraving: what each dot gets. Where the dots are is the plugin's. */
+function InnerSettings({ layer, up, rng, frequency, pulse }: { layer: Layer; up: (p: Partial<Layer>) => void; rng: ReturnType<typeof layerFieldsFor>["range"]; frequency: React.ReactNode; pulse: boolean }) {
+  const c = useStore((s) => crystalOn(s.doc))?.crystal, n = (v: number) => v.toLocaleString();
+  return (
+    <>
+      <div className="grid2">
+        <Num label={t("Power")} unit="%" value={layer.powerMax} min={rng("power").min ?? 0} max={rng("power").max ?? 100} step={rng("power").step ?? 1} onChange={(powerMax) => up({ powerMax })} hint={t("Too much cracks the crystal. Try a small model in a spare one first")} />
+        <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={Math.max(1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 10} onChange={(speed) => up({ speed })} hint={t("How fast the laser goes from one dot to the next")} />
+        <Num label={t("Dot time")} unit="µs" value={layer.dotTime ?? INNER.dotTime} min={10} max={5000} step={10} onChange={(dotTime) => up({ dotTime })} hint={t("How long the laser fires for each dot. Longer makes brighter dots; too long makes the crystal milky or cracks it")} />
+        {frequency}
+        {pulse && <Num label={t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} />}
+      </div>
+      {c && <div className="muted-text">{t("{w} × {d} × {h} mm, {dots} dots in {layers} layers, engraved from the bottom up", { w: c.width, d: c.depth, h: c.height, dots: n(c.dots), layers: n(c.layers) })}</div>}
+    </>
   );
 }

@@ -6,7 +6,7 @@
 import type { Dither, Layer, Machine } from "./types";
 import { t } from "./i18n";
 
-export type ModeChoice = "cut" | "line" | "fill" | "image" | "tool";
+export type ModeChoice = "cut" | "line" | "fill" | "image" | "tool" | "inner";
 
 export const MODE_CHOICES: [ModeChoice, string, string][] = [
   ["cut", "Cut", "Goes through the material. Kerf offset makes up for the width the beam burns away, so parts come out the size you drew"],
@@ -14,6 +14,7 @@ export const MODE_CHOICES: [ModeChoice, string, string][] = [
   ["fill", "Fill", "Engrave the inside of closed shapes"],
   ["image", "Image", "Engrave an image"],
   ["tool", "Tool", "Shown on the design (guides, jigs, notes) but never engraved"],
+  ["inner", "Inner Engraving", "Dots inside a piece of crystal, from the bottom up. It's a job of its own"],
 ];
 
 type ModeFields = Pick<Layer, "mode" | "cut">;
@@ -29,7 +30,7 @@ export const modeLabel = (l: ModeFields) => MODE_CHOICES.find(([c]) => c === mod
 
 /** A type's name and what it does, in the interface language (for showing only). */
 export const modeText = (c: ModeChoice): string =>
-  ({ cut: t("Cut||layer type"), line: t("Line||layer type"), fill: t("Fill||layer type"), image: t("Image"), tool: t("Tool") })[c];
+  ({ cut: t("Cut||layer type"), line: t("Line||layer type"), fill: t("Fill||layer type"), image: t("Image"), tool: t("Tool"), inner: t("Inner Engraving") })[c];
 export const modeHint = (c: ModeChoice): string =>
   ({
     cut: t("Goes through the material. Kerf offset makes up for the width the beam burns away, so parts come out the size you drew"),
@@ -37,6 +38,7 @@ export const modeHint = (c: ModeChoice): string =>
     fill: t("Engrave the inside of closed shapes"),
     image: t("Engrave an image"),
     tool: t("Shown on the design (guides, jigs, notes) but never engraved"),
+    inner: t("Dots inside a piece of crystal, from the bottom up. It's a job of its own"),
   })[c];
 /** `modeLabel` in the interface language. */
 export const modeName = (l: ModeFields) => modeText(modeChoice(l));

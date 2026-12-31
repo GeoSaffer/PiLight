@@ -22,6 +22,7 @@ import { driverOf, driverOptions } from "../lib/pidev/drivers";
 import { chooseCor } from "../lib/jczFiles";
 import { getState, setState, toast, useStore } from "../lib/store";
 import { hasRearZero } from "../lib/coords";
+import { INNER_AREA } from "../lib/workArea";
 import { catalog, isCustom, newMachineId, resetMachine, saveMachine } from "../lib/machineSettings";
 import { userChanges, withMakerValue } from "../lib/pidev/deviceUpdates";
 import { editDeviceOf, saveToDevice } from "./LaserDeviceEditor";
@@ -322,6 +323,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
           <div className="grid2">
             <Num label={t("Width")} unit="mm" value={m.bedW} min={1} step={10} onChange={(bedW) => up({ bedW, bedChosen: true })} />
             <Num label={t("Height")} unit="mm" value={m.bedH} min={1} step={10} onChange={(bedH) => up({ bedH, bedChosen: true })} />
+            {m.kind === "uv" && <Num label={t("Inner Engraving area")} unit="mm" value={m.innerArea || INNER_AREA} min={10} step={5} onChange={(v) => up({ innerArea: v === INNER_AREA ? undefined : v })} hint={t("How far the lens for engraving inside crystal reaches each way. A page with a crystal is this big.")} />}
           </div>
           <div className="field">
             <span className="field-label">{t("Origin (where X0 Y0 is)")}</span>
@@ -408,7 +410,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
 }
 
 const UNITS: Record<string, [number, string]> = {
-  bedW: [1, "mm"], bedH: [1, "mm"], maxHeight: [1, "mm"], spot: [1, "mm"], maxRate: [1 / 60, "mm/s"], accel: [1, "mm/s²"],
+  innerArea: [1, "mm"], bedW: [1, "mm"], bedH: [1, "mm"], maxHeight: [1, "mm"], spot: [1, "mm"], maxRate: [1 / 60, "mm/s"], accel: [1, "mm/s²"],
   "galvo.fieldSize": [1, "mm"], "galvo.frameSpeed": [1, "mm/s"], "galvo.jumpSpeed": [1, "mm/s"], "galvo.maxSpeed": [1, "mm/s"],
   "galvo.minFreqKhz": [1, "kHz"], "galvo.maxFreqKhz": [1, "kHz"],
 };

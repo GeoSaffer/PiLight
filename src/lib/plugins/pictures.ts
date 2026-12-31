@@ -60,6 +60,12 @@ export const pictures = {
     if (!r || r.width !== c.width || r.height !== c.height) return null;
     return { width: r.width, height: r.height, mask: Uint8Array.from(atob(r.mask), (x) => x.charCodeAt(0)).buffer };
   },
+  /** A crystal's image with its dots in it (crates/core/src/crystal.rs); gives its id and how many layers of dots there are */
+  async crystal(bytes: Uint8Array, c: { shape: string; width: number; depth: number; height: number; index: number }): Promise<{ imageId: string; layers: number }> {
+    const r = await invoke<{ id: string; url: string; layers: number }>("crystal_image", bytes, { headers: { shape: c.shape, size: [c.width, c.depth, c.height, c.index].join(",") } }).catch((e) => { throw new No(String(e)); });
+    await cacheImage(r.id, r.url);
+    return { imageId: r.id, layers: r.layers };
+  },
   /** Make the new picture and load it, cut out of `it` (or `from`, if that's given); gives its id. The old one stays, for Undo. */
   async write(it: ImageItem | null, p: NewPicture, from?: string): Promise<string> {
     let done: HTMLCanvasElement;

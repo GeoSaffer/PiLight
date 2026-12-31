@@ -39,7 +39,7 @@ export type Field =
   | (Base & { type: "password" })
   /** panels only: pressing it runs the plugin's `press`; while the laser works only with `whileRunning` */
   | { type: "button"; id: string; label: string; hint: string; whileRunning: boolean; when?: When[] };
-export interface Form { title: string; text: string; ok: string; fields: Field[]; /** ids of the fields PiLight remembers for the next time */ remember: string[]; /** the fields behind each tab, by id. Those in none of them are above the tabs */ tabs: Tab[] }
+export interface Form { title: string; text: string; ok: string; /** a second button, for something else to do with the same values */ also: string; fields: Field[]; /** ids of the fields PiLight remembers for the next time */ remember: string[]; /** the fields behind each tab, by id. Those in none of them are above the tabs */ tabs: Tab[] }
 export interface Tab { label: string; fields: string[] }
 
 /** How a picture's lines look: PiLight picks the colors, so they fit the theme */
@@ -199,7 +199,7 @@ export function readFields(v: unknown, buttons = false, brush = false): Field[] 
 
 /** `last`: what the user chose the time before, for the fields the window remembers */
 export function readForm(v: unknown, last?: Values): Form {
-  const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember", "tabs"]);
+  const o = object(v, "The window", ["title", "text", "ok", "fields", "values", "remember", "tabs", "also"]);
   let fields = readFields(o.fields, false, true);
   const remember = o.remember == null ? [] : list(o.remember, "remember", 40).map((id) => {
     if (!fields.some((f) => f.type !== "note" && f.type !== "brush" && f.type !== "view" && f.type !== "colors" && f.type !== "file" && f.type !== "place" && f.id === id)) throw new No("remember is a list of the window's fields, by id, and not a brush, view, file or place.");
@@ -219,7 +219,9 @@ export function readForm(v: unknown, last?: Values): Form {
   });
   const tabbed = tabs.flatMap((x) => x.fields);
   if (new Set(tabbed).size !== tabbed.length) throw new No("A field is in two tabs.");
-  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), fields, remember, tabs };
+  const also = plain(o.also, 24);
+  if (also && fields.some((f) => f.type !== "note" && f.id === "also")) throw new No("A window with a second button can't have a field called also.");
+  return { title, text: plain(o.text, 500), ok: plain(o.ok, 24), also, fields, remember, tabs };
 }
 
 /** The fields' values: those in `saved` (from a project or an older version of the plugin, so any of them may be

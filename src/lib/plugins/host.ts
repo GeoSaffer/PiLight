@@ -2,6 +2,7 @@
 // passing its requests to the gate (gate.ts), telling it what happens (events.ts), and ending it if it misbehaves.
 // Unsigned ones run in any build (the user, 2026-12-25), after a warning when they're installed; signed ones only in
 // official builds (registry_stub.rs says how).
+import { isCrystal } from "../crystal";
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
@@ -73,7 +74,8 @@ export interface OpenForm {
   drop(paths: string[]): Promise<{ field: string; file: Picked } | null>;
   change(v: Values): void;
   /** the values, or null: canceled */
-  close(v: Values | null): void;
+  /** `also`: with the window's second button */
+  close(v: Values | null, also?: boolean): void;
 }
 interface State {
   plugins: Plugin[];
@@ -453,7 +455,7 @@ class Running implements Caller {
         f.typed = typing ? setTimeout(() => { f.typed = undefined; if (this.form === f) this.ask(f.last); }, 400) : undefined;
         if (!typing) this.ask(x);
       },
-      close: (x) => {
+      close: (x, also) => {
         if (this.form?.id !== id) return;
         this.form = null;
         set({ form: null });
@@ -462,7 +464,7 @@ class Running implements Caller {
           const p = find(this.id);
           if (p) { patch(this.id, { values: { ...p.values, [CHOSEN]: { ...p.values[CHOSEN], ...Object.fromEntries(form.remember.map((f) => [f, x[f]])) } } }); void save(); }
         }
-        this.send({ do: "answer", id, ok: true, text: JSON.stringify(x), long: true });
+        this.send({ do: "answer", id, ok: true, text: JSON.stringify(x && also ? { ...x, also: true } : x), long: true });
         // canceled in the middle of a long calculation: it's started afresh, so it can be used again at once
         const upTo = this.sent;
         if (!x) setTimeout(() => { if (this.worker && this.dealt < upTo) afresh(this.id, this); }, 1000);
@@ -834,6 +836,7 @@ export const buttonsFor = (s: State, bar: string): Button[] =>
  *  open what Edit in … opens is left out. */
 export function rightClickItems(s: State, sel: Item[], nodes = false): Button[] {
   const now: When[] = nodes ? ["nodes"] : sel.length ? [...new Set(sel.map((i): When => (i.kind === "image" ? "pictures" : "shapes")))] : ["nothing"];
+  if (sel.some(isCrystal)) return []; // its image isn't one to change
   const wanted = new Set(runs(s).flatMap((p) => p.manifest.menus.filter((m) => m.menu === "workspace" && (m.when ? m.when.some((w) => now.includes(w)) : !nodes)).map((m) => commandId(p, m.command))));
   const e = sel.length === 1 && sel[0].kind === "image" ? editorOf(s, sel[0]) : null, editing = e && commandId(e.p, e.command.id);
   return buttonsFor(s, "workspace").filter((b) => wanted.has(b.id) && b.id !== editing);

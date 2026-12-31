@@ -134,7 +134,7 @@ export async function showCanvasMenu(hit: Item | null, at?: Pt, pasteAt?: Pt) {
   }
   const sel = selectedItems();
   const vectors = sel.filter((i) => i.kind === "vector");
-  const images = sel.filter((i) => i.kind === "image");
+  const images = sel.filter((i) => i.kind === "image" && !i.crystal); // (a crystal's image only shows where its dots are)
   const grouped = sel.some((i) => unitOf(i));
   const inside = !!getState().inGroup;
   const exit: Entry = { text: t("Exit Group"), action: run("arrange.exitGroup"), ...key("arrange.exitGroup"), ...ic("arrange.exitGroup") };

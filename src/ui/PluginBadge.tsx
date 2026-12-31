@@ -25,7 +25,7 @@ export function PluginBadge({ view }: { view: { scale: number; ox: number; oy: n
   }
   if (![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return null;
   // a picture has its own pencil there: this one goes below it, with the plugin's picture
-  const picture = it.kind === "image";
+  const picture = it.kind === "image" && !it.crystal;
   return (
     <button
       className="text-badge shape-badge"

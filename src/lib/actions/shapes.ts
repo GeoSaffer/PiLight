@@ -1,4 +1,5 @@
 // Shape clean-up: break apart, combine, convert to path or to a picture, image masks, join / dedupe, nesting.
+import { takesShapes } from "../crystal";
 import { heldBack } from "../settle";
 import { cameFrom, setByParam } from "../sketch";
 import { t } from "../i18n";
@@ -314,7 +315,7 @@ const uncropped = ({ maskBy: _b, ...rest }: ImageItem): ImageItem => rest;
 function uncut(ids: string[], then: (shape: VectorItem) => VectorItem) {
   const { doc } = getState(), of = new Set(ids), used = new Set(doc.items.map((i) => i.id)), layers = new Set(doc.layers.map((l) => l.id));
   // a layer that's gone: the first one shapes can go on
-  const other = (doc.layers.find((l) => l.mode !== "image") ?? doc.layers[0])?.id, back: string[] = [];
+  const other = (doc.layers.find(takesShapes) ?? doc.layers[0])?.id, back: string[] = [];
   const items = doc.items.flatMap((it): Item[] => {
     if (!of.has(it.id)) return [it];
     if (it.kind !== "image") return [isMask(it) ? notMask(it) : it];

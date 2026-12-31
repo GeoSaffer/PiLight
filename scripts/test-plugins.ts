@@ -35,6 +35,7 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
   {
     const b = await box(`pilight.commands.on("go", async () => { const p = await pilight.design.picture("i", { size: 2 }); console.log(p.width, p.pixels instanceof Uint8ClampedArray, [...p.pixels].join());
       await pilight.design.setPicture("i", { width: 2, height: 1, opacity: p.pixels.subarray(1, 3) }); await pilight.design.setPicture("i", { width: 1, height: 1, pixels: p.pixels }); });
+      pilight.commands.on("dots", () => pilight.design.setCrystal({ shape: "block", dots: new Uint16Array([1, 256, 65535, 9]).subarray(0, 3) }));
       pilight.commands.on("bad", () => pilight.design.setPicture("i", { width: 1, height: 1, opacity: [1] }));
       pilight.commands.on("many", () => { for (let i = 0; i < 9; i++) pilight.design.setPicture("i", { width: 1, height: 1, opacity: new Uint8Array(1) }).catch((e) => console.log(e.message)); });
       pilight.commands.on("big", () => pilight.design.setPicture("i", { width: 1, height: 1, opacity: new Uint8Array(17 << 20) }));
@@ -48,6 +49,9 @@ const fails = (f: () => void) => { try { f(); return null; } catch (e) { return 
     b.e.answer(b.calls[2].id, true, "{}", true);
     b.e.command(2, "bad"); b.e.command(3, "big");
     check(/Uint8Array/.test(b.done[1]?.[1] ?? "") && /too big/.test(b.done[2]?.[1] ?? "") && b.calls.length === 3, `anything else, or too much, is refused (${b.done.slice(1)})`);
+    b.e.command(6, "dots");
+    check(b.calls[3]?.method === "design.setCrystal" && !("dots" in b.calls[3].args[0]) && [...(b.calls[3].pixels ?? [])].join() === "1,0,0,1,255,255", "a crystal's dots go out as bytes, only its own part");
+    b.calls.pop();
     b.e.command(5, "win");
     b.e.preview(b.calls[3].id, "{}");
     check(b.calls[4]?.args[1].image.width === 1 && !b.calls[4].args[1].image.pixels && b.calls[4].pixels?.[3] === 4, "a window's picture goes out as bytes");

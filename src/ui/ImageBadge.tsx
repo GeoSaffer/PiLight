@@ -10,7 +10,7 @@ type View = { scale: number; ox: number; oy: number };
 export function ImageBadge({ view }: { view: View }) {
   const tool = useStore((s) => s.tool);
   const it = useStore((s) => (s.selection.length === 1 ? s.doc.items.find((i) => i.id === s.selection[0]) : undefined));
-  if (tool !== "select" || it?.kind !== "image") return null;
+  if (tool !== "select" || it?.kind !== "image" || it.crystal) return null;
   const b = itemBox(it);
   if (![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return null;
   // just outside the top-right corner, clear of the corner handle (where text and shapes have theirs)

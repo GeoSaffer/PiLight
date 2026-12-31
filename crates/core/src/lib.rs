@@ -5,6 +5,7 @@ pub mod barcode;
 pub mod centerline;
 pub mod cleanup;
 pub mod cluster;
+pub mod crystal;
 pub mod dither;
 pub mod erase;
 pub mod fit;
@@ -156,8 +157,15 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     scan_offset::apply(&mut job, machine);
     // Every job goes through the controller's output driver. Drivers that are
     // not written yet fall back to GRBL so the job can still be simulated.
-    let listed = if plugin.pages_jobs(machine) && total > MAX_LISTING { LISTED } else { total };
+    let inner = job.sections.iter().any(|s| s.layer.mode == model::LayerMode::Inner);
+    let listed = if !inner && plugin.pages_jobs(machine) && total > MAX_LISTING { LISTED } else { total };
+    if inner {
+        warnings.push(crystal::NOT_YET.into());
+        stats.time_s += job.sections.len().saturating_sub(1) as f64 * galvo_z::STEP_S;
+    }
     let mut gcode = match plugin.emit(&job, machine) {
+        // no code to send or save, only what it would do
+        _ if inner => format!("; {} dots in {} layers. {}\n", total / 2, job.sections.len(), crystal::NOT_YET),
         Ok(output::Payload::Text(t)) => {
             stats.arcs = t.lines().filter(|l| ["G2X", "G3X", "G2 X", "G3 X"].iter().any(|a| l.starts_with(a))).count();
             t
@@ -208,13 +216,13 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
         off_bed = Some(off_bed.map_or(w.clone(), |o| format!("{w} {o}")));
     }
     warnings.extend(off_bed.clone());
-    if machine.controller == machine::Controller::Bsl && galvo_z::applies(&job, machine) {
+    if !inner && machine.controller == machine::Controller::Bsl && galvo_z::applies(&job, machine) {
         match galvo_z::stretches(&job) {
             Ok(s) => stats.time_s += (s.len().max(1) - 1) as f64 * galvo_z::STEP_S,
             Err(e) => warnings.push(e),
         }
     }
-    if xtool_gs::steps_z(&job, machine) {
+    if !inner && xtool_gs::steps_z(&job, machine) {
         match xtool_gs::z_moves(&job, None) {
             Ok(n) => stats.time_s += n as f64 * galvo_z::STEP_S,
             Err(e) => warnings.push(e),
@@ -250,6 +258,11 @@ pub fn generate(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<Out
     let layer_ids = job.sections.iter().map(|s| s.layer.id.clone()).collect();
     let hull = geom::convex_hull(hull.0);
     let preview_of = if total > MAX_PREVIEW { total } else { 0 };
+    // the focus moves between a crystal's many layers: the preview's times have a share of that each
+    if let Some(end) = preview.last().map(|p| p[6]).filter(|t| inner && *t > 0.0) {
+        let k = stats.time_s as f32 / end;
+        preview.iter_mut().for_each(|p| p[6] *= k);
+    }
     Ok(Output { gcode, binary, stats, preview, preview_of, listed_only: listed < total, layer_ids, warnings, off_bed, hull, moved })
 }
 

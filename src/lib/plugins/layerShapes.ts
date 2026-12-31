@@ -20,7 +20,7 @@ export function pluginSettings(l: Pick<Layer, "plugins">): LayerSetting[] {
 
 /** What plugins know this type of layer as; null: they can't have settings on it (pictures and tool layers) */
 export const layerType = (l: Pick<Layer, "mode" | "cut">): LayerType | null =>
-  l.mode === "image" || l.mode === "tool" ? null : l.mode === "fill" ? "engrave" : modeChoice(l) === "cut" ? "cut" : "line";
+  l.mode === "image" || l.mode === "tool" || l.mode === "inner" ? null : l.mode === "fill" ? "engrave" : modeChoice(l) === "cut" ? "cut" : "line";
 
 export const missing = (name: string, layer: string) =>
   t("“{layer}” needs the plugin {name}, which isn't installed or is off. Turn it on in the Plugins window, or switch its setting off in the layer.", { layer, name });

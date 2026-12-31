@@ -6,6 +6,7 @@
 // the whole job, faint) is drawn once; a "done" canvas gets segments added as
 // time moves forward (redrawn from the start only when scrubbing back); the
 // visible canvas composites both and adds the head marker.
+import { innerJob } from "../lib/crystal";
 import { pixelRatio } from "../lib/uiScale";
 import { wheelAction } from "../lib/wheel";
 import { t as tr } from "../lib/i18n";
@@ -56,6 +57,7 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
   const [view, setView] = useState<{ s: number; ox: number; oy: number } | null>(null);
   const live = useRef<{ s: number; ox: number; oy: number } | null>(null);
   const settle = useRef(0);
+  const dots = useMemo(() => innerJob(doc), [doc]);
   const colors = useMemo(() => out.layerIds.map((id) => findLayer(doc.layers, id)?.color ?? "#fff"), [out, doc.layers]);
 
   // new job → show it finished, the whole bed
@@ -171,6 +173,15 @@ export function JobPreview({ out, machine, doc }: { out: Output; machine: Machin
 
   /** Draw segments [from, to) onto ctx: burns in layer colors, travel dashed. */
   const drawRange = (ctx: CanvasRenderingContext2D, from: number, to: number, faint: boolean) => {
+    if (dots) {
+      // a crystal's dots, seen from above: each is far smaller than a pixel, and the ways between them would hide them
+      const { s, ox, oy } = geo.current;
+      ctx.globalAlpha = faint ? 0.08 : 0.5;
+      ctx.fillStyle = colors[0] ?? "#fff";
+      for (let i = from; i < to; i++) if (segs[i][4] > 0) ctx.fillRect(ox + segs[i][0] * s - 0.5, oy + segs[i][1] * s - 0.5, 1, 1);
+      ctx.globalAlpha = 1;
+      return;
+    }
     ctx.lineWidth = 1;
     if (showTravel || faint) {
       ctx.strokeStyle = faint ? "rgba(54,209,255,0.10)" : "rgba(54,209,255,0.45)";

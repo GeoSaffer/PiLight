@@ -1,4 +1,5 @@
 // The laser: planning the output, connecting, jobs, framing, pause / stop, focus, material height and test grids.
+import { innerJob } from "../crystal";
 import { usesFireControl } from "../plasma";
 import { isCutter, isBlade } from "../blade";
 import { rotarySteps } from "../rotarySteps";
@@ -134,9 +135,13 @@ export async function generateNow(auto = false) {
   }
 }
 
+/** No laser gets a crystal's job yet: each kind moves its focus its own way (lib/crystal.ts) */
+const innerRefused = () => t("PiLight can plan and show an Inner Engraving job, but can't send it to a laser yet.");
+
 export async function exportMachineFile() {
   if (nestShowing() || noneSelected()) return;
   const s = getState();
+  if (innerJob(s.doc)) return toast(innerRefused(), "error");
   const out = await generateNow();
   if (!out) return;
   const ext = s.drivers.find((d) => d.controller === s.machine?.controller && d.ready)?.ext ?? "gcode";
@@ -511,6 +516,10 @@ async function prepareJobRun(before: number): Promise<{ doc: import("../types").
   }
   if (rotaryRefused(s)) {
     toast(ROTARY_REFUSED, "error");
+    return null;
+  }
+  if (!simulating(s) && innerJob(s.doc)) {
+    toast(innerRefused(), "error");
     return null;
   }
   if (startMode(s.machine) === "current" && !s.status?.hasPos) {

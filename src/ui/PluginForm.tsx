@@ -43,7 +43,7 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
   dropped.current = (paths) => void f.drop(paths).then((x) => x ? set(x.field, x.file) : toast(t("This window takes {kinds} files.", { kinds: files.flatMap((y) => y.extensions).map((y) => y.toUpperCase()).join(", ") }), "error")).catch((e) => toast(e instanceof Error ? e.message : String(e), "error"));
   useEffect(() => (files.length ? takeDrops((paths) => dropped.current(paths)) : undefined), []);
   const placed = form.fields.find((x) => x.type === "place"), solid = !!placed || !!preview?.scene;
-  const problem = preview?.problem, viewed = form.fields.find((x) => x.type === "view"), painted = form.fields.find((x) => x.type === "brush");
+  const problem = preview?.problem, stuck = !!problem || (f.working && Object.keys(preview?.options ?? {}).length > 0), viewed = form.fields.find((x) => x.type === "view"), painted = form.fields.find((x) => x.type === "brush");
   const isNodeOptimizer = f.plugin === "com.pilight.node-optimizer";
   const [picked, setPicked] = useState(0), at = tabAt(form, v, picked);
   const [brush, setBrush] = useState({ kind: painted?.options[0].value ?? "", size: painted?.size ?? 0 });
@@ -89,9 +89,10 @@ function Window({ f, icon }: { f: OpenForm; icon: Parameters<typeof PluginIcon>[
           )}
         </div>
         <footer>
+          {form.also && <button className="btn" disabled={stuck} onClick={() => f.close(v, true)}>{form.also}</button>}
           <span className="spacer" />
           <button className="btn" onClick={() => f.close(null)}>{t("Cancel")}</button>
-          <button className="btn primary" disabled={!!problem || (f.working && Object.keys(preview?.options ?? {}).length > 0)} onClick={() => f.close(v)}>{form.ok || t("OK")}</button>
+          <button className="btn primary" disabled={stuck} onClick={() => f.close(v)}>{form.ok || t("OK")}</button>
         </footer>
       </div>
     </div>

@@ -54,7 +54,7 @@ const typeFor = (type: LibraryType, m: Laser): LibraryType => (type === "line" &
  *  another thickness still fits, after the others. `first`: this one before all others, if it fits. */
 export function choicesFor(l: Asks, mat: JobMaterial, entries: MaterialEntry[], m: Laser, first?: string): MaterialEntry[] {
   const choice = modeChoice(l);
-  if (choice === "tool") return [];
+  if (choice === "tool" || choice === "inner") return [];
   const type = typeFor(choice, m);
   const rank = (e: MaterialEntry) => [
     e.id === first ? 0 : 1,
@@ -100,7 +100,7 @@ export function materialOnAll(layers: Layer[], mat: JobMaterial, entries: Materi
   let set = 0;
   const missing: string[] = [];
   const one = <T extends Asks & { name: string }>(l: T, name: string): T => {
-    if (l.mode === "tool") return l;
+    if (l.mode === "tool" || l.mode === "inner") return l;
     const e = bestFor(l, mat, entries, m, first);
     if (!e) { missing.push(name); return l; }
     set++;
@@ -124,7 +124,7 @@ export function materialState(l: Layer, mat: JobMaterial, entries: MaterialEntry
  *  the old type), the material's setting for the new type too. */
 export function typePatch(l: Layer, type: Parameters<typeof modePatch>[0], mat: JobMaterial | undefined, entries: MaterialEntry[], m: Laser): Partial<Layer> {
   const patch = modePatch(type);
-  if (!mat || type === "tool" || l.mode === "tool") return patch;
+  if (!mat || type === "tool" || type === "inner" || l.mode === "tool") return patch;
   const { choices, has, changed } = materialState(l, mat, entries, m);
   if (choices.length && (!has || changed)) return patch;
   const e = bestFor({ ...l, ...patch }, mat, entries, m);

@@ -7,7 +7,8 @@ export type CurveNode = { x: number; y: number; in?: Pt; out?: Pt; smooth?: bool
 /** `pts` is the flattened polyline; `nodes`, when present, is the true curve. */
 export type Path = { pts: Pt[]; closed: boolean; nodes?: CurveNode[] };
 
-export type LayerMode = "line" | "fill" | "image" | "tool";
+/** `inner`: dots inside a piece of crystal (lib/crystal.ts) */
+export type LayerMode = "line" | "fill" | "image" | "tool" | "inner";
 export type Dither = "threshold" | "floyd" | "atkinson" | "jarvis" | "stucki" | "ordered" | "grayscale" | "halftone" | "slices";
 
 export interface Layer {
@@ -49,6 +50,8 @@ export interface Layer {
   enabled: boolean;
   frequencyKhz: number;
   pulseNs: number;
+  /** Inner Engraving: how long the laser fires for each dot, µs */
+  dotTime?: number;
   /** which source burns the layer on lasers with two (xTool F2 Ultra, F1, F1 Ultra): "" / "mopa" = MOPA (fiber, infrared), "diode";
    *  BSL cards with a source output: "ir" = infrared, else blue; a Ruida with two tubes: "2", "both", else the first */
   laserSource?: string;
@@ -314,6 +317,10 @@ export interface ImageItem {
   rotation?: number;
   /** how far it leans before it's turned: mm along its width for each mm down its height (none: a rectangle) */
   skew?: number;
+  /** it's a piece of crystal with dots inside, seen from above (lib/crystal.ts) */
+  crystal?: import("./crystal").Crystal;
+  /** the size of the work area it was placed on: on another laser it keeps its place under the lens (lib/workArea) */
+  crystalBed?: [number, number];
   /** changed by a plugin that can change it again (lib/plugins/made.ts) */
   made?: import("./plugins/made").Changed;
   /** as on a shape */
@@ -493,6 +500,8 @@ export interface Machine {
   kind: LaserKind;
   motion: "gantry" | "galvo";
   controller: Controller;
+  /** how far its lens for engraving inside crystal reaches each way, mm (0 or none: lib/workArea INNER_AREA) */
+  innerArea?: number;
   bedW: number;
   bedH: number;
   origin: "frontLeft" | "rearLeft" | "rearRight" | "center";

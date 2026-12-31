@@ -18,6 +18,23 @@ struct Part {
 enum Source {
     List(Arc<Vec<Mv>>),
     Scan(Arc<PictureScan>),
+    Dots(Arc<Dots>),
+}
+
+/// Dots one after another (`crate::crystal`): to each with the laser off, then a line too short to see.
+pub(crate) struct Dots {
+    pub at: Vec<[f32; 2]>,
+    pub power: f64,
+    /// mm/min, for the time a dot takes
+    pub feed: f64,
+    pub rapid_feed: f64,
+}
+
+impl Dots {
+    fn get(&self, i: usize) -> Option<Mv> {
+        let [x, y] = self.at.get(i / 2)?.map(f64::from);
+        Some(if i.is_multiple_of(2) { Mv { x, y, power: 0.0, feed: self.rapid_feed, rapid: true } } else { Mv { x: x + crate::crystal::DOT, y, power: self.power, feed: self.feed, rapid: false } })
+    }
 }
 
 /// How a part's moves are placed after planning, in the order it was asked for.
@@ -141,6 +158,15 @@ impl Moves {
         }
     }
 
+    /// Add dots.
+    pub(crate) fn push_dots(&mut self, dots: Arc<Dots>) {
+        let len = dots.at.len() * 2;
+        if len > 0 {
+            self.sum.join(&Sum { len, first: dots.get(0), last: dots.get(len - 1), max_power: dots.power });
+            self.parts.push(Part { source: Source::Dots(dots), places: vec![] });
+        }
+    }
+
     fn place(&mut self, p: Place) {
         self.parts.iter_mut().for_each(|part| part.places.push(p));
         self.sum.first = self.sum.first.map(|mv| p.of(mv));
@@ -181,6 +207,7 @@ enum Now<'a> {
     Done,
     List(std::slice::Iter<'a, Mv>),
     Scan(Box<ScanRun<'a>>, usize),
+    Dots(&'a Dots, usize),
 }
 
 pub struct Iter<'a> {
@@ -212,6 +239,10 @@ impl Iterator for Made<'_> {
             let mv = match &mut self.now {
                 Now::Done => None,
                 Now::List(l) => l.next().copied(),
+                Now::Dots(d, at) => {
+                    *at += 1;
+                    d.get(*at - 1)
+                }
                 Now::Scan(run, at) => {
                     if *at >= run.moves().len() {
                         *at = 0;
@@ -234,6 +265,7 @@ impl Iterator for Made<'_> {
             self.places = &part.places;
             self.now = match &part.source {
                 Source::List(l) => Now::List(l.iter()),
+                Source::Dots(d) => Now::Dots(d, 0),
                 Source::Scan(s) => Now::Scan(Box::new(s.run()), 0),
             };
         }

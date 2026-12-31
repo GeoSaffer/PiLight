@@ -1,8 +1,9 @@
 // Arranging and design tools: clipboard, align, flip, rotate, trace, groups, weld / offset, arrays, shapes.
+import { suits } from "../crystal";
 import { heldBack } from "../settle";
 import { cameFrom } from "../sketch";
 import { t as tr } from "../i18n";
-import { workArea } from "../workArea";
+import { pageArea, workArea } from "../workArea";
 import { fmtLen } from "../units";
 import { api } from "../api";
 import { t } from "../i18n";
@@ -49,7 +50,7 @@ let clipLayers: Layer[] = [];
 
 /** Put the selected objects on another layer. */
 /** Pictures belong on Image layers; shapes and text on any other kind. */
-export const fitsLayer = (it: Item, l: Layer) => (it.kind === "image") === (l.mode === "image");
+export const fitsLayer = (it: Item, l: Layer) => suits(it, l.mode);
 
 /** Move the selected objects that suit the layer onto it (others stay put). */
 export function moveSelectionToLayer(layerId: string) {
@@ -202,8 +203,9 @@ export function moveSelectionTo(fx: number | null, fy: number | null) {
   const m = getState().machine;
   const b = unionBox(items);
   if (!b || !m) return;
-  const dx = fx === null ? 0 : fx * workArea(m).w - (b.minX + fx * (b.maxX - b.minX));
-  const dy = fy === null ? 0 : fy * workArea(m).h - (b.minY + fy * (b.maxY - b.minY));
+  const a = pageArea(m, getState().doc);
+  const dx = fx === null ? 0 : a.x + fx * a.w - (b.minX + fx * (b.maxX - b.minX));
+  const dy = fy === null ? 0 : a.y + fy * a.h - (b.minY + fy * (b.maxY - b.minY));
   updateItems(items.map((i) => i.id), (it) => translate(it, dx, dy));
 }
 
@@ -238,7 +240,7 @@ export function rotateSelection(deg: number) {
 /** `simple`: smooth, with few nodes; else as exact as the picture tells. */
 export async function traceSelection(simple = true, centerline = false) {
   const st = getState();
-  const imgs = selectedItems().filter((i): i is ImageItem => i.kind === "image");
+  const imgs = selectedItems().filter((i): i is ImageItem => i.kind === "image" && !i.crystal);
   if (!imgs.length) return toast(tr("Select a bitmap image to trace."), "error");
   const raws: Path[][] = [];
   for (const im of imgs) {

@@ -2,11 +2,11 @@
 // the screen). People see coordinates the laser way: 0,0 at the lower-left
 // corner, y going up; or, if they chose that for a laser with its zero at the
 // rear, from that corner, as its own panel shows them (`ownZero`, PiLight#256).
-// `upX` and `upY` convert either way (each is its own inverse).
+// `upX` and `upY` give what's shown, `inX` and `inY` go back.
 import { DEFAULT_ANCHOR, type Anchor } from "./anchor";
 import { getState } from "./store";
 import type { Machine } from "./types";
-import { workArea } from "./workArea";
+import { pageArea } from "./workArea";
 
 type Placed = Pick<Machine, "origin" | "ownZero" | "rotary"> | null | undefined;
 const rear = (m: Placed) => m?.origin === "rearLeft" || m?.origin === "rearRight";
@@ -22,10 +22,13 @@ export const fromRight = (m: Placed) => fromRear(m) && m!.origin === "rearRight"
 /** The anchor a new item starts with: its corner nearest 0, 0, so that X 0 and Y 0 put it in that corner of the work area. */
 export const newAnchor = (m: Placed): Anchor => (fromRear(m) ? [fromRight(m) ? 1 : 0, 0] : DEFAULT_ANCHOR);
 
-/** the design's work area (on a rotary, once round the object: lib/workArea) */
-const area = () => { const m = getState().machine; return m ? workArea(m) : { w: 0, h: 0 }; };
-export const upX = (x: number) => (fromRight(getState().machine) ? area().w - x : x);
-export const upY = (y: number) => (fromRear(getState().machine) ? y : area().h - y);
+/** the page's part of the work area (on a rotary, once round the object: lib/workArea) */
+const area = () => { const { machine: m, doc } = getState(); return m ? pageArea(m, doc) : { x: 0, y: 0, w: 0, h: 0 }; };
+export const upX = (x: number) => { const a = area(); return fromRight(getState().machine) ? a.x + a.w - x : x - a.x; };
+export const upY = (y: number) => { const a = area(); return fromRear(getState().machine) ? y - a.y : a.y + a.h - y; };
+/** back from what's shown */
+export const inX = (x: number) => { const a = area(); return fromRight(getState().machine) ? a.x + a.w - x : x + a.x; };
+export const inY = (y: number) => { const a = area(); return fromRear(getState().machine) ? y + a.y : a.y + a.h - y; };
 /** the same for positions on the bed itself (the laser head's) */
 export const bedUpX = (x: number) => { const m = getState().machine; return fromRight(m) ? m!.bedW - x : x; };
 export const bedUpY = (y: number) => { const m = getState().machine; return fromRear(m) ? y : (m?.bedH ?? 0) - y; };

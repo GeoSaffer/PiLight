@@ -1,4 +1,5 @@
 // Copy a layer's settings and paste them on another (PiLight#186): right-click a layer in the Layers pane.
+import { suits } from "./crystal";
 import type { Doc, Layer, SubLayer } from "./types";
 import { findLayer, isSubKey, splitKey } from "./subLayers";
 
@@ -21,8 +22,8 @@ export function copySettings(layers: Layer[], key: string) {
  *  settings of the other kind. A sub-layer burns what suits its type: it takes any. */
 export function canPaste(doc: Doc, key: string): boolean {
   if (!copied || !findLayer(doc.layers, key)) return false;
-  const image = copied.settings.mode === "image";
-  return isSubKey(key) || doc.items.every((it) => it.layerId !== key || (it.kind === "image") === image);
+  const mode = copied.settings.mode ?? "line";
+  return isSubKey(key) || doc.items.every((it) => it.layerId !== key || suits(it, mode));
 }
 
 /** The page with the copied settings on a layer or sub-layer. A setting the copied layer doesn't have goes, too. */

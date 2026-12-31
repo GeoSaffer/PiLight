@@ -1,12 +1,13 @@
+import { takesShapes } from "../lib/crystal";
 import { pixelRatio } from "../lib/uiScale";
 import { CROSS_CURSOR, SCISSORS_CURSOR, SIDE_CURSORS } from "./cursors";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { onPanelsPage, panelsWin } from "../lib/panelsWindow";
 import { fmtLen, fmtLenU, fmtSizeU, rulerSteps, snapPitch, type Units } from "../lib/units";
 import { isMac, LB_ALT_ARROWS, accelFromEvent, commandForKey } from "../lib/shortcuts";
 import { fromRear, fromRight, upX, upY } from "../lib/coords";
 import { onOutline, stretch, tabLayer, tabsOf, withTabs } from "../lib/holdTabs";
-import { rotaryArea, workArea } from "../lib/workArea";
+import { rotaryArea, pageArea, workArea } from "../lib/workArea";
 import { anchorOf, anchorPoint, DEFAULT_ANCHOR, keepsShape, loadSizeLock, resizeBy, sideWay, skewBy } from "../lib/anchor";
 import { getPrefs, nudgeDistance, usePrefs } from "../lib/prefs";
 
@@ -45,6 +46,7 @@ import { addTangentCircle, canMeasureHeight, markClicked, measureMaterial, stopT
 import { drawnBitmap, drawnFill, drawnPath, drawnTogether, effectiveFillOpacity, fillCss, fillsTogether, hasClosed, movedFrom, pointCount, setFillHidden, type Drawn, type DrawnBitmap } from "../lib/drawPath";
 import { imageLook, pruneLooks, seeThrough } from "../lib/imageLook";
 import { groupedIds, isIn, levelOf, objectsOf, pathTo, unitOf } from "../lib/groups";
+import { crystalOn } from "../lib/crystal";
 import { addText, handleMenu, runCommand, cutPiece, deleteNodeAt, deleteNodes, deleteSelection, enterGroup, exitGroup, selectedGroup, setUnits, fromNodes, imageCache, insertNodeAt, nodeKey, nudgeNodes, parseKey, setPastePointer, withGroups, zoomBus } from "../lib/actions";
 import { api } from "../lib/api";
 import { bendSegment, closestOnSegment, flattenNodes, insertAt, moveHandle, nodesOf, symmetricNodes } from "../lib/bezier";
@@ -62,6 +64,9 @@ import { cancelTool, dragTool, dropTool, getToolView, grabTool, onToolView, tool
 import * as cam from "../lib/cameraRuntime";
 import { PagesBar } from "./Toolbars";
 import type { BBox, CurveNode, Doc, Item, Layer, Machine, Pt, ShapeSpec, ShapeType, VectorItem } from "../lib/types";
+
+const NO_ITEMS = { items: [] };
+const CrystalView = lazy(() => import("./CrystalView"));
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number }
@@ -191,6 +196,9 @@ export function DesignCanvas() {
   const boolPreview = useStore((s) => s.boolPreview);
   // the nest panel's live result: its parts are drawn and picked where they'd go, until OK puts them in the design
   const packed = useStore((s) => packedPreview(s));
+  // a page with a crystal shows in 3D, over the flat workspace, unless the user wants that one or needs it to draw or pick a spot
+  const hasCrystal = useStore((s) => !!crystalOn(s.doc)), flatView = useStore((s) => s.flatView);
+  const solid = hasCrystal && !flatView && (tool === "select" || tool === "pan") && !picking && !looking && !markPicking;
   const piece = useStore((s) => packedPiece(s));
   const sheets = useStore((s) => packedSheets(s));
   const waiting = useStore((s) => (packedPreview(s) ? s.nestPreview?.waiting : undefined));
@@ -262,7 +270,9 @@ export function DesignCanvas() {
   }, [sel[0], tool]);
 
   // the bed, or on a rotary the object's surface (lib/workArea)
-  const { w: bedW, h: bedH } = workArea(machine);
+  // or, with a crystal, the part of it its lens reaches, which starts at bedX, bedY
+  const crystalDoc = useStore((s) => (crystalOn(s.doc) ? s.doc : NO_ITEMS));
+  const { x: bedX, y: bedY, w: bedW, h: bedH } = pageArea(machine, crystalDoc);
   const onRotary = rotaryArea(machine);
   const PAD = 46;
   // room under the work area when it's fitted: its ruler, above the bar with the pages and the position
@@ -270,8 +280,8 @@ export function DesignCanvas() {
 
   // allW, allH: the work area, with the pages nesting would add drawn beside it
   const all = { allW: Math.max(bedW, sheets?.w ?? 0), allH: Math.max(bedH, sheets?.h ?? 0) };
-  const geo = useRef({ w: 0, h: 0, bedW, bedH, ...all });
-  geo.current = { w: size.w, h: size.h, bedW, bedH, ...all };
+  const geo = useRef({ w: 0, h: 0, bedX, bedY, bedW, bedH, ...all });
+  geo.current = { w: size.w, h: size.h, bedX, bedY, bedW, bedH, ...all };
   const fitScale = () => {
     const g = geo.current;
     return Math.max(0.05, Math.min((g.w - PAD * 2) / g.bedW, (g.h - PAD - FOOT) / g.bedH));
@@ -297,7 +307,7 @@ export function DesignCanvas() {
     userZoomed.current = false;
     const s = fitScale();
     const g = geo.current;
-    setView(() => ({ scale: s, ox: (g.w - g.bedW * s) / 2, oy: (g.h + PAD - FOOT - g.bedH * s) / 2 }));
+    setView(() => ({ scale: s, ox: (g.w - g.bedW * s) / 2 - g.bedX * s, oy: (g.h + PAD - FOOT - g.bedH * s) / 2 - g.bedY * s }));
   };
 
   useEffect(() => {
@@ -310,12 +320,12 @@ export function DesignCanvas() {
   useEffect(() => {
     if (!size.w || !size.h) return;
     // another work area, and the view is nowhere near it (panned off, or it's much smaller): show it
-    const b = `${bedW}x${bedH}`, other = bedSeen.current !== b;
+    const b = `${bedX},${bedY},${bedW}x${bedH}`, other = bedSeen.current !== b;
     bedSeen.current = b;
-    const gone = view.ox > size.w || view.oy > size.h || view.ox + bedW * view.scale < 0 || view.oy + bedH * view.scale < 0;
+    const gone = view.ox > size.w || view.oy > size.h || view.ox + (bedX + bedW) * view.scale < 0 || view.oy + (bedY + bedH) * view.scale < 0;
     if (!userZoomed.current || (other && gone)) fit();
     else setView((v) => v);
-  }, [bedW, bedH, size.w, size.h]);
+  }, [bedX, bedY, bedW, bedH, size.w, size.h]);
 
   // The pages nesting would add: zoom out to show them all as they're filled, unless the user zooms or pans meanwhile,
   // and back to how it was when they're gone (the user, 2026-12-18).
@@ -361,7 +371,7 @@ export function DesignCanvas() {
     const b = unionBox(st.doc.items.filter((i) => shown(i, st.doc)));
     if (!b) return;
     const g = geo.current;
-    const x0 = Math.min(0, b.minX), y0 = Math.min(0, b.minY), x1 = Math.max(g.bedW, b.maxX), y1 = Math.max(g.bedH, b.maxY);
+    const x0 = Math.min(g.bedX, b.minX), y0 = Math.min(g.bedY, b.minY), x1 = Math.max(g.bedX + g.bedW, b.maxX), y1 = Math.max(g.bedY + g.bedH, b.maxY);
     const inSight = (o: number, k: number, a: number, z: number, panel: number) => o + a * k >= 0 && o + z * k <= panel;
     const v = unspread.current?.view ?? view; // the pages shown while nesting are about to go: the view goes back to this
     if (inSight(v.ox, v.scale, b.minX, b.maxX, g.w) && inSight(v.oy, v.scale, b.minY, b.maxY, g.h)) return;
@@ -373,6 +383,7 @@ export function DesignCanvas() {
 
   useEffect(() => {
     const f = (c: "in" | "out" | "fit" | "sel" | "parked") => {
+      if (solid) return; // CrystalView.tsx
       if (c === "parked") return showParked();
       if (c === "fit") return fit();
       if (c === "sel") return zoomToSel();
@@ -436,15 +447,17 @@ export function DesignCanvas() {
     ctx.fillRect(0, 0, size.w, size.h);
 
     // bed
-    const s = view.scale;
+    const s = view.scale, left = view.ox + bedX * s, top = view.oy + bedY * s;
     ctx.fillStyle = col("--bed");
-    ctx.fillRect(view.ox, view.oy, bedW * s, bedH * s);
+    ctx.fillRect(left, top, bedW * s, bedH * s);
     // camera view of the material, under the grid and the design
     if (camShow && !onRotary && cam.overlay && machine && cam.currentCalib()) {
       ctx.save();
       ctx.globalAlpha = camOpacity;
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(cam.overlay, view.ox, view.oy, bedW * s, bedH * s);
+      const whole = workArea(machine);
+      ctx.beginPath(); ctx.rect(left, top, bedW * s, bedH * s); ctx.clip();
+      ctx.drawImage(cam.overlay, view.ox, view.oy, whole.w * s, whole.h * s);
       ctx.restore();
     }
     // grid and rulers on round numbers of the display unit
@@ -457,7 +470,7 @@ export function DesignCanvas() {
     const finePx = fine * s;
     // counted from the 0,0 corner: the lower left, or a rear one if the laser counts from there
     const right = fromRight(machine), back = fromRear(machine);
-    const gx = (mm: number) => view.ox + (right ? bedW - mm : mm) * s, gy = (mm: number) => view.oy + (back ? mm : bedH - mm) * s;
+    const gx = (mm: number) => left + (right ? bedW - mm : mm) * s, gy = (mm: number) => top + (back ? mm : bedH - mm) * s;
     const seen = (from: number, to: number, bed: number, flip: boolean) => { // the lines of the fine grid on screen
       const [a, b] = flip ? [bed - to, bed - from] : [from, to];
       return [Math.max(0, Math.floor(a / fine)), Math.min(Math.floor(bed / fine), Math.ceil(b / fine))];
@@ -469,17 +482,17 @@ export function DesignCanvas() {
       ctx.lineWidth = 1;
       ctx.beginPath();
       const W = size.w, H = size.h;
-      const [x0, x1] = seen(-view.ox / s, (W - view.ox) / s, bedW, right);
+      const [x0, x1] = seen(-left / s, (W - left) / s, bedW, right);
       for (let i = x0; i <= x1; i++) {
         if (Math.abs((i * fine) / minor - Math.round((i * fine) / minor)) < 1e-6) continue; // a grid line is drawn there
         const x = Math.round(gx(i * fine)) + 0.5;
-        ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + bedH * s);
+        ctx.moveTo(x, top); ctx.lineTo(x, top + bedH * s);
       }
-      const [y0, y1] = seen(-view.oy / s, (H - view.oy) / s, bedH, !back);
+      const [y0, y1] = seen(-top / s, (H - top) / s, bedH, !back);
       for (let i = y0; i <= y1; i++) {
         if (Math.abs((i * fine) / minor - Math.round((i * fine) / minor)) < 1e-6) continue;
         const y = Math.round(gy(i * fine)) + 0.5;
-        ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + bedW * s, y);
+        ctx.moveTo(left, y); ctx.lineTo(left + bedW * s, y);
       }
       ctx.stroke();
       ctx.restore();
@@ -490,11 +503,11 @@ export function DesignCanvas() {
       ctx.lineWidth = 1;
       if (mm <= bedW) {
         const x = Math.round(gx(mm)) + 0.5;
-        ctx.beginPath(); ctx.moveTo(x, view.oy); ctx.lineTo(x, view.oy + bedH * s); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + bedH * s); ctx.stroke();
       }
       if (mm <= bedH) {
         const y = Math.round(gy(mm)) + 0.5;
-        ctx.beginPath(); ctx.moveTo(view.ox, y); ctx.lineTo(view.ox + bedW * s, y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + bedW * s, y); ctx.stroke();
       }
     }
     // rulers
@@ -503,10 +516,10 @@ export function DesignCanvas() {
     const step = Math.max(rs.label, units === "in" ? 25.4 : 50);
     const lab = (mm: number) => String(Math.round(mm * rs.scale * 1000) / 1000) + (units === "in" && mm === 0 ? '"' : "");
     // X along the bottom edge, Y up the left one (its 0 is X's too when both start at the lower left)
-    for (let i = 0, mm = 0; mm <= bedW + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), gx(mm) + 2, view.oy + bedH * s + 13);
-    for (let i = back ? 0 : 1, mm = i * step; mm <= bedH + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), view.ox - 26, gy(mm) + 3);
+    for (let i = 0, mm = 0; mm <= bedW + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), gx(mm) + 2, top + bedH * s + 13);
+    for (let i = back ? 0 : 1, mm = i * step; mm <= bedH + 1e-6; i++, mm = i * step) ctx.fillText(lab(mm), left - 26, gy(mm) + 3);
     ctx.strokeStyle = col("--grid-major");
-    ctx.strokeRect(view.ox + 0.5, view.oy + 0.5, bedW * s, bedH * s);
+    ctx.strokeRect(left + 0.5, top + 0.5, bedW * s, bedH * s);
 
     // the pages nesting would add
     if (sheets) {
@@ -536,7 +549,8 @@ export function DesignCanvas() {
 
     // origin marker (the bed's: not on a rotary's surface)
     if (machine && !onRotary) {
-      const o = machine.origin === "frontLeft" ? { x: 0, y: bedH } : machine.origin === "center" ? { x: bedW / 2, y: bedH / 2 } : machine.origin === "rearRight" ? { x: bedW, y: 0 } : { x: 0, y: 0 };
+      const { w, h } = workArea(machine);
+      const o = machine.origin === "frontLeft" ? { x: 0, y: h } : machine.origin === "center" ? { x: w / 2, y: h / 2 } : machine.origin === "rearRight" ? { x: w, y: 0 } : { x: 0, y: 0 };
       const p = toPx(o);
       ctx.fillStyle = col("--accent-2");
       ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
@@ -701,7 +715,7 @@ export function DesignCanvas() {
         ctx.scale(it.flipX ? -1 : 1, it.flipY ? -1 : 1);
         // as imported (the default), or as it will engrave if Preferences ▸ Workspace ▸ "Show images
         // with adjustments" is on (the plain picture until that's ready)
-        const effects = getPrefs().showImageAdjustments;
+        const effects = getPrefs().showImageAdjustments && !it.crystal;
         const look = effects ? imageLook(it, l) : null;
         if (look) {
           // dots stay crisp once each covers more than a screen pixel
@@ -1416,8 +1430,8 @@ export function DesignCanvas() {
       const cp = toPx(cursor);
       const rx = Math.round(cp.x) + 0.5;
       const ry = Math.round(cp.y) + 0.5;
-      const bedLeft = view.ox, bedRight = view.ox + bedW * s;
-      const bedTop = view.oy, bedBottom = view.oy + bedH * s;
+      const bedLeft = view.ox + bedX * s, bedRight = bedLeft + bedW * s;
+      const bedTop = view.oy + bedY * s, bedBottom = bedTop + bedH * s;
       ctx.save();
       ctx.strokeStyle = ctx.fillStyle = col("--accent");
       ctx.lineWidth = 1.5;
@@ -1467,7 +1481,7 @@ export function DesignCanvas() {
 
   // ------------------------------------------------------------ events
   /** the material-height target, design mm (middle of the bed until moved) */
-  const targetPt = (): Pt => heightTarget ?? { x: bedW / 2, y: bedH / 2 };
+  const targetPt = (): Pt => heightTarget ?? { x: bedX + bedW / 2, y: bedY + bedH / 2 };
   /** The corners of the selected shape with room on screen for a handle (one shape; a group is one object). */
   const roundable = (): Corner[] => {
     if (tool !== "select" || packed || sel.length !== 1 || getState().textEditId) return [];
@@ -1513,8 +1527,8 @@ export function DesignCanvas() {
     return Math.round(v / pitch) * pitch;
   };
   const snapTargets = (exclude: Set<string>) => {
-    const area = (w: number): SnapLines["x"] => [{ at: 0, what: "area" }, { at: w / 2, what: "area" }, { at: w, what: "area" }];
-    const xs = area(bedW), ys = area(bedH);
+    const area = (o: number, w: number): SnapLines["x"] => [{ at: o, what: "area" }, { at: o + w / 2, what: "area" }, { at: o + w, what: "area" }];
+    const xs = area(bedX, bedW), ys = area(bedY, bedH);
     // the page's guidelines (one being dragged doesn't stick to the others)
     if (drag.current?.kind !== "guide") for (const g of guidesOf(getState().doc)) (g.axis === "x" ? xs : ys).push({ at: g.at, what: "guide" });
     if (getState().snapObjects)
@@ -1577,7 +1591,7 @@ export function DesignCanvas() {
   const guideAt = (p: Pt): { axis: "x" | "y"; i: number | null } | null => {
     if (tool !== "select" || packed || getState().tangentPick || looking || markPicking || (ownFocus && picking)) return null;
     const i = guideNear(doc, p, 4 / view.scale);
-    const ruler = i == null ? rulerAt(toPx(p), toPx({ x: 0, y: 0 }), toPx({ x: bedW, y: bedH })) : null;
+    const ruler = i == null ? rulerAt(toPx(p), toPx({ x: bedX, y: bedY }), toPx({ x: bedX + bedW, y: bedY + bedH })) : null;
     if (i == null && !ruler) return null;
     if (handleAt(toPx(p)) >= 0 || pickAt(p)) return null;
     const sb = sel.length ? unionBox(doc.items.filter((it) => picked.has(it.id))) : null;
@@ -1770,14 +1784,14 @@ export function DesignCanvas() {
     // head camera: a click sends the head there for a close-up
     if (looking) {
       setState((s) => ({ headCam: { ...s.headCam, picking: false } }));
-      cam.headCamLookAt({ x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) }).catch((err: unknown) => toastMsg(String(err), "error"));
+      cam.headCamLookAt({ x: Math.max(bedX, Math.min(bedX + bedW, p.x)), y: Math.max(bedY, Math.min(bedY + bedH, p.y)) }).catch((err: unknown) => toastMsg(String(err), "error"));
       return;
     }
     // Print & Cut: a click on a printed mark in the photo
     if (markPicking) return markClicked(p);
     // measuring: a click measures where the target is (under the mouse), then the target goes away
     if (ownFocus && picking) {
-      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) }, heightPicking: false });
+      setState({ heightTarget: { x: Math.max(bedX, Math.min(bedX + bedW, p.x)), y: Math.max(bedY, Math.min(bedY + bedH, p.y)) }, heightPicking: false });
       measureMaterial();
       return;
     }
@@ -1978,7 +1992,7 @@ export function DesignCanvas() {
     }
     setCursor(p);
     if (ownFocus && getState().heightPicking) {
-      setState({ heightTarget: { x: Math.max(0, Math.min(bedW, p.x)), y: Math.max(0, Math.min(bedH, p.y)) } });
+      setState({ heightTarget: { x: Math.max(bedX, Math.min(bedX + bedW, p.x)), y: Math.max(bedY, Math.min(bedY + bedH, p.y)) } });
     }
     if (!d && tool === "size") hoverSize(p, 7 / view.scale);
     if (!d) return;
@@ -1993,7 +2007,7 @@ export function DesignCanvas() {
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return; // a click, not a drag
       d.moved = true;
       // off the work area it goes away
-      const max = d.axis === "x" ? bedW : bedH, on = p[d.axis] >= 0 && p[d.axis] <= max;
+      const min = d.axis === "x" ? bedX : bedY, max = min + (d.axis === "x" ? bedW : bedH), on = p[d.axis] >= min && p[d.axis] <= max;
       d.at = on ? Math.max(0, Math.min(max, snapPt(p, e.altKey)[d.axis])) : null;
       guides.current = guides.current.filter((g) => g.axis === d.axis);
       force((n) => n + 1);
@@ -2220,7 +2234,7 @@ export function DesignCanvas() {
   /** The line ends a freehand stroke can merge with: on the layer it goes to. */
   const inkEnds = () => {
     const now = getState().doc;
-    if (!now.layers.some((l) => l.mode !== "image")) return []; // (its layer isn't made until there's a stroke)
+    if (!now.layers.some(takesShapes)) return []; // (its layer isn't made until there's a stroke)
     const layerId = layerFor("line");
     return freeEnds(now.items.filter((i) => pickable(i, now)), layerId);
   };
@@ -2495,15 +2509,17 @@ export function DesignCanvas() {
       <SizeBar />
       <ParamsPopup />
       <TextInPlace view={view} />
-      {!packed && <TextBadge view={view} />}
-      {!packed && <PathBadge view={view} />}
-      {!packed && <ShapeBadge view={view} />}
-      {!packed && <ImageBadge view={view} />}
-      {!packed && <MaskBadge view={view} />}
+      {!packed && !solid && <TextBadge view={view} />}
+      {!packed && !solid && <PathBadge view={view} />}
+      {!packed && !solid && <ShapeBadge view={view} />}
+      {!packed && !solid && <ImageBadge view={view} />}
+      {!packed && !solid && <MaskBadge view={view} />}
       {!packed && !(drag.current && drag.current.kind !== "pan") && <MaskBar view={view} size={size} />}
-      {!packed && <PluginBadge view={view} />}
+      {!packed && !solid && <PluginBadge view={view} />}
+      {solid && <Suspense fallback={null}><CrystalView /></Suspense>}
       <div className="canvas-foot">
       <PagesBar />
+      {hasCrystal && <button className="canvas-units" title={t("Switch between the 3D view and the flat one")} onClick={() => setState({ flatView: !flatView })}>{solid ? "3D" : "2D"}</button>}
       <button className="canvas-units" title={t("Switch mm / inches")} onClick={() => setUnits(units === "mm" ? "in" : "mm")}>{units}</button>
       <div className="canvas-hud">
         <bdi dir="ltr">{at ? (units === "in" ? t("X {v}  Y {v2} in", { v: String((upX(at.x) / 25.4).toFixed(3)), v2: String((upY(at.y) / 25.4).toFixed(3)) }) : t("X {v}  Y {v2} mm", { v: String(upX(at.x).toFixed(1)), v2: String(upY(at.y).toFixed(1)) })) : "—"}</bdi>

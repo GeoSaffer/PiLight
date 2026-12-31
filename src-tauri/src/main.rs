@@ -123,12 +123,59 @@ struct ImageInfo {
     h: usize,
 }
 
+#[derive(serde::Serialize)]
+struct CrystalInfo {
+    id: String,
+    url: String,
+    layers: usize,
+}
+
+/// A plugin's crystal (`pilight_core::crystal`): its dots as an image that has them in it, kept as one of the design's.
+#[tauri::command(async)]
+fn crystal_image(state: State<AppState>, request: tauri::ipc::Request<'_>) -> R<CrystalInfo> {
+    use pilight_core::crystal;
+    let text = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let tauri::ipc::InvokeBody::Raw(dots) = request.body() else { return Err("no dots".into()) };
+    let shape = match text("shape") {
+        "sphere" => crystal::Shape::Sphere,
+        "cylinder" => crystal::Shape::Cylinder,
+        _ => crystal::Shape::Block,
+    };
+    let size: Vec<f64> = text("size").split(',').filter_map(|v| v.parse().ok()).collect();
+    let [w, d, h, index] = size[..] else { return Err("no size".into()) };
+    let png = crystal::image(dots, [w, d, h], index, shape)?;
+    let url = format!("data:image/png;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &png));
+    let c = crystal::read(&png).ok_or("no dots")??;
+    let img = raster::decode_gray(&png)?;
+    let id = format!("img{}", state.next_id.fetch_add(1, Ordering::Relaxed));
+    let layers = c.sheets.len();
+    let mut images = state.images.lock().unwrap();
+    images.crystals.insert(id.clone(), c);
+    images.insert(id.clone(), img);
+    Ok(CrystalInfo { id, url, layers })
+}
+
+/// Some of a crystal's dots to look at in 3D: x, y and z of each from the middle of its bottom, y to the back, mm, in 32 bits.
+#[tauri::command(async)]
+fn crystal_points(state: State<AppState>, id: String, most: usize) -> R<tauri::ipc::Response> {
+    let images = state.images.lock().unwrap();
+    let c = images.crystals.get(&id).ok_or("That image isn't of a crystal.")?;
+    Ok(tauri::ipc::Response::new(pilight_core::crystal::some(c, most)))
+}
+
 #[tauri::command]
 fn import_image(state: State<AppState>, data: String, id: Option<String>) -> R<ImageInfo> {
-    let img = raster::decode_gray(&b64(&data)?)?;
+    let bytes = b64(&data)?;
+    let img = raster::decode_gray(&bytes)?;
+    let crystal = pilight_core::crystal::read(&bytes).transpose()?;
     let id = id.unwrap_or_else(|| format!("img{}", state.next_id.fetch_add(1, Ordering::Relaxed)));
     let info = ImageInfo { id: id.clone(), w: img.w, h: img.h };
-    state.images.lock().unwrap().insert(id, img);
+    let mut images = state.images.lock().unwrap();
+    match crystal {
+        Some(c) => images.crystals.insert(id.clone(), c),
+        None => images.crystals.remove(&id),
+    };
+    images.insert(id, img);
     Ok(info)
 }
 
@@ -536,6 +583,7 @@ async fn simulated_gcode(state: State<'_, AppState>, doc: Doc, machine: Machine)
 /// Save Machine Code for a laser whose jobs are binary: the job as the laser's plug-in writes it (a Ruida's `.rd`).
 #[tauri::command]
 async fn save_machine_file(state: State<'_, AppState>, path: String, doc: Doc, machine: Machine) -> R<()> {
+    not_inner(&doc)?;
     let images = state.images.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let store = images.lock().unwrap();
@@ -550,6 +598,12 @@ async fn save_machine_file(state: State<'_, AppState>, path: String, doc: Doc, m
     .map_err(|e| e.to_string())?
 }
 
+/// No laser gets a job with a crystal yet (`crystal::NOT_YET`).
+fn not_inner(doc: &Doc) -> R<()> {
+    let inner = doc.layers.iter().any(|l| l.burns() && l.mode == pilight_core::model::LayerMode::Inner && doc.items.iter().any(|i| i.layer_id() == l.id));
+    if inner { Err(pilight_core::crystal::NOT_YET.into()) } else { Ok(()) }
+}
+
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
 /// X1/M2/… session, which pairs (button press) and uploads it.
 #[tauri::command]
@@ -557,6 +611,7 @@ async fn send_xtool_v2_job(app: tauri::AppHandle, state: State<'_, AppState>, se
     if let Some(why) = pilight_core::plugin::plugin_for(&machine).no_rotary(&machine) {
         return Err(why);
     }
+    not_inner(&doc)?;
     let images = state.images.clone();
     // fill and image layers faster than the X1 scans run at its top speed, as in xTool Studio
     // lasers on P-series rules (P3) have their own raster rules, applied by the planner (`xtool_p3`)
@@ -659,6 +714,7 @@ async fn ruida_store_job(state: State<'_, AppState>, session: u64, doc: Doc, mac
     if let Some(why) = pilight_core::plugin::plugin_for(&machine).no_rotary(&machine) {
         return Err(why);
     }
+    not_inner(&doc)?;
     let images = state.images.clone();
     let (job, machine) = tauri::async_runtime::spawn_blocking(move || -> R<_> {
         let store = images.lock().unwrap();
@@ -2135,6 +2191,8 @@ fn main() {
             machine_presets,
             output_drivers,
             import_image,
+            crystal_image,
+            crystal_points,
             trace_image,
             trace_png,
             boolean_op,

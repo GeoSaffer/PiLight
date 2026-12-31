@@ -2,15 +2,18 @@
 // permission and every value in it. What isn't in `CALLS` doesn't exist for a plugin: nothing here connects to, moves,
 // frames, starts or stops a laser, reads or writes a file, or changes a layer's speed or power, and none may be added
 // without its own rules (the plugin spec, "Security"). Requests to devices on the network are network.ts's and host.ts's.
+import { INNER, isCrystal, takesShapes } from "../crystal";
 import { designOp, itemSummary, makeShape, makeText, placeDelta, svgPathData, layerForNew } from "../mcp";
-import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, newId, pageNames, ownImageLayer, pickable, setState, tabHeld, toast, type AppState } from "../store";
+import { addItems, allPages, commit, commitTakingOff, commitWithPages, getState, holdTab, isNodeTool, makeLayer, newId, pageNames, ownImageLayer, pickable, setState, switchPage, tabHeld, toast, type AppState } from "../store";
 import { nodesOf, segment, UI_TOL, withNodes } from "../bezier";
 import { imageCorners, itemBox, mapItem, scaleAbout, shapePaths, translate, unionBox } from "../geom";
 import { pushGroup } from "../groups";
 import { nearWhite } from "../importColors";
-import { layerWithColor, normColor } from "../layerColors";
+import { t } from "../i18n";
+import { freeLayerColor, layerWithColor, normColor } from "../layerColors";
 import { libInfo } from "../shapeLibrary";
 import { parsePathNodes } from "../svg";
+import { layerFieldsFor } from "../pidev/layerFields";
 import { workArea } from "../workArea";
 import { modeChoice } from "../layerMode";
 import { changedOf, frameOf, intoPlace, madeOf, MOST_VALUES, type Made, type MadeBox } from "./made";
@@ -48,6 +51,12 @@ function picture(id: unknown, change: boolean): ImageItem {
   if (it.kind !== "image") throw new No(`${it.name} isn't an image.`);
   return it;
 }
+/** One to give new pixels: not a crystal's, which has its dots in it */
+function plainPicture(id: unknown): ImageItem {
+  const it = picture(id, true);
+  if (isCrystal(it)) throw new No(`${it.name} is a crystal: use setCrystal.`);
+  return it;
+}
 /** Makes what the picture's crop leaves out see-through (even-odd, as it's engraved) */
 function crop(px: Uint8ClampedArray, w: number, h: number, it: ImageItem) {
   const [a, b, , d] = imageCorners(it), ux = b.x - a.x, uy = b.y - a.y, vx = d.x - a.x, vy = d.y - a.y, k = ux * vy - uy * vx;
@@ -70,7 +79,7 @@ function layer(v: unknown, mode: "line" | "fill"): string {
   const id = layerForNew(v, mode);
   const l = getState().doc.layers.find((x) => x.id === id);
   if (l?.locked || l?.hidden) throw new No(`The layer ${l.name} is hidden or locked.`);
-  if (l?.mode === "image") throw new No(`The layer ${l.name} is for images.`);
+  if (l && !takesShapes(l)) throw new No(`The layer ${l.name} is for ${l.mode === "inner" ? "Inner Engraving" : "images"}.`);
   return id;
 }
 
@@ -100,6 +109,8 @@ export function drawPath(d: unknown): Path[] {
 }
 
 const MOST_TEXT = 6 << 20;
+/** dots in a crystal (crates/core/src/crystal.rs) */
+const MOST_DOTS = 2_500_000;
 /** A shape's outlines as path data in mm, with its curves as they are (`svgPathData` gives short lines) */
 export function curveData(paths: Path[]): string {
   const f = (v: number) => String(+v.toFixed(5)), at = (p: { x: number; y: number }) => `${f(p.x)} ${f(p.y)}`, all: string[] = [];
@@ -202,7 +213,7 @@ async function make(who: Caller, v: unknown): Promise<VectorItem> {
   throw new No("type must be path, rect, ellipse, polygon, star or text.");
 }
 
-const layerOut = (l: Layer) => ({ id: l.id, name: l.name, color: l.color, type: { cut: "cut", line: "line", fill: "engrave", image: "image", tool: "tool" }[modeChoice(l) as string] ?? "line", hidden: !!l.hidden, locked: !!l.locked });
+const layerOut = (l: Layer) => ({ id: l.id, name: l.name, color: l.color, type: { cut: "cut", line: "line", fill: "engrave", image: "image", tool: "tool", inner: "inner" }[modeChoice(l) as string] ?? "line", hidden: !!l.hidden, locked: !!l.locked });
 const out = (it: Item) => { const { layer_id, ...o } = itemSummary(it); return { ...o, layer: layer_id, ...((it.kind === "vector" ? madeOf(it) : changedOf(it)) ? { editable: true } : {}) }; };
 /** Only what a plugin may know of a laser: no address, serial number or token. */
 /** `state`: what the laser itself last said it's doing, as an assistant's get_laser_status has it */
@@ -335,14 +346,14 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.setPicture": {
     needs: "design.write", writes: true,
     f: async (who, [id, v], bytes) => {
-      const o = object(v, "The image", ["width", "height", "cut", "edit"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
+      const o = object(v, "The image", ["width", "height", "cut", "edit"]), was = plainPicture(id), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
       if (bytes?.length !== width * height * (cut ? 1 : 4)) throw new No(cut ? "opacity must have one byte for each pixel." : "pixels must have four bytes for each pixel.");
       // one that can be changed again keeps the picture it began with, and is cut out of that each time
       const edit = o.edit == null ? null : edited(who, o.edit), from = edit ? mine(who, was)?.from ?? was.imageId : was.imageId;
       const { tabId, pageId } = getState(), imageId = await pictures.write(was, { width, height, bytes, cut }, from);
       if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
       // the user may have moved it meanwhile, or taken it out
-      const { made: _, ...now } = picture(id, true), it: ImageItem = { ...now, imageId, ...(edit ? { made: { ...edit, from } } : {}) }, { doc } = getState();
+      const { made: _, ...now } = plainPicture(id), it: ImageItem = { ...now, imageId, ...(edit ? { made: { ...edit, from } } : {}) }, { doc } = getState();
       commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }); // one step for Undo
       return out(it);
     },
@@ -364,6 +375,42 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       const [dx, dy] = placeDelta(itemBox(it), to), there = translate(it, dx, dy);
       addItems([there]);
       return out(there);
+    },
+  },
+  "design.setCrystal": {
+    needs: "design.write", writes: true,
+    f: async (who, [v], bytes) => {
+      const o = object(v, "The crystal", ["id", "shape", "width", "depth", "height", "index", "name", "edit"]), mm = (k: string) => num(o[k], k, 1, 1000);
+      const shape = oneOf(o.shape, "shape", ["block", "cylinder", "sphere"] as const), size = { width: mm("width"), depth: mm("depth"), height: mm("height"), index: num(o.index, "index", 1, 3) };
+      if (!bytes?.length || bytes.length % 6 || bytes.length > MOST_DOTS * 6) throw new No(`dots must have six bytes for each dot, and be 1 to ${MOST_DOTS} dots.`);
+      const made = o.edit == null ? null : edited(who, o.edit), called = o.name === undefined ? "Crystal" : name(o.name);
+      const old = () => { const it = picture(o.id, true); if (!isCrystal(it)) throw new No("That object isn't a crystal."); return it; };
+      if (o.id !== undefined) old();
+      const { tabId, pageId } = getState(), { imageId, layers } = await pictures.crystal(bytes, { shape, ...size });
+      if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
+      const crystal = { shape, ...size, dots: bytes.length / 6, layers }, { doc, machine } = getState();
+      const now = { imageId, crystal, w: size.width, h: size.depth, ...(made ? { made: { ...made, from: imageId } } : {}) };
+      // changed: it stays where it is, by its middle
+      if (o.id !== undefined) {
+        const was = old(), it: ImageItem = { ...was, ...now, ...(o.name === undefined ? {} : { name: called }), x: was.x + (was.w - now.w) / 2, y: was.y + (was.h - now.h) / 2 };
+        commit({ ...doc, items: doc.items.map((i) => (i.id === it.id ? it : i)) }, { selection: [it.id] });
+        return out(it);
+      }
+      // a new one goes in the middle, on this page if there's nothing on it but Tool layers, else on one of its own
+      const tools = doc.layers.filter((l) => l.mode === "tool" && doc.items.some((i) => i.layerId === l.id)), free = doc.items.every((i) => tools.some((l) => l.id === i.layerId));
+      const { range } = layerFieldsFor(machine), upTo = (v: number, k: "frequency" | "qPulse") => Math.min(v, range(k).max ?? v); // not every UV laser goes as high
+      const own = makeLayer(0, { ...INNER, frequencyKhz: upTo(INNER.frequencyKhz, "frequency"), pulseNs: upTo(INNER.pulseNs, "qPulse"), name: t("Inner Engraving"), color: freeLayerColor(free ? tools : []) });
+      const { w: bedW, h: bedH } = machine ? workArea(machine) : { w: 100, h: 100 };
+      const it: ImageItem = { kind: "image", id: newId(), layerId: own.id, name: called, crystalBed: [bedW, bedH], x: (bedW - now.w) / 2, y: (bedH - now.h) / 2, brightness: 0, contrast: 0, gamma: 1, invert: false, ...now };
+      const page = { ...doc, layers: free ? [own, ...tools] : [own], items: free ? [...doc.items, it] : [it] };
+      if (free) commit(page, { selection: [it.id], activeLayerId: own.id });
+      else {
+        const [called2] = pageNames([called]);
+        commitWithPages(doc, [{ name: called2, doc: { ...page, material: undefined } }]);
+        const there = allPages().find((p) => p.doc.items.some((i) => i.id === it.id));
+        if (there) { switchPage(there.id); setState({ selection: [it.id], activeLayerId: own.id }); }
+      }
+      return out(it);
     },
   },
   "design.update": {

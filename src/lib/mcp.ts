@@ -4,6 +4,7 @@
 // Every change is a normal edit: on the canvas straight away, and undoable.
 // Assistants never start the laser: there's no tool for it, and Rust refuses anything that
 // could fire the beam while a tool runs (moving the head only if the user allows it).
+import { takesShapes } from "./crystal";
 import { settled } from "./settle";
 import { fillsTogether } from "./drawPath";
 import { withoutShownPaths } from "./pathText";
@@ -139,7 +140,7 @@ function noOwnLook(a: Args) {
 export function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
   const l = findLayer(id);
-  if (l.mode === "image") throw new Error(`Layer ${l.name} is for images; pick a line or engrave layer.`);
+  if (!takesShapes(l)) throw new Error(`Layer ${l.name} is for ${l.mode === "inner" ? "Inner Engraving" : "images"}; pick a line or engrave layer.`);
   return l.id;
 }
 
@@ -648,7 +649,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (a.run_last !== undefined) throw new Error("run_last is for sub-layers; a layer runs where it is in the list.");
     if (a.clean_every !== undefined || a.clean_whole !== undefined) throw new Error("clean_every and clean_whole are for engrave sub-layers of a 3D slices layer.");
     const patch = layerPatch(a);
-    if (patch.mode && (patch.mode === "image") !== (l.mode === "image") && getState().doc.items.some((i) => i.layerId === l.id)) {
+    if (patch.mode && (patch.mode === "image" || l.mode === "inner") !== (l.mode === "image") && getState().doc.items.some((i) => i.layerId === l.id)) {
       throw new Error("A layer with objects on it can't switch between images and outlines.");
     }
     updateLayer(l.id, patch);

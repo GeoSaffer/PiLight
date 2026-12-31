@@ -533,6 +533,70 @@ export default async function (check: Check) {
       check(await why(() => add(two, {}, px(), none)) && items() === m, "or without the permission");
       S.setState({ doc: was, selection: [] });
     }
+    // a crystal: a job of its own
+    {
+      const C = await import("../src/lib/crystal"), id = "com.x.c", mine = { id, name: "C", can: () => true, has: (c: string) => c === "open" } as never;
+      let made = 0;
+      Object.assign(Pi.pictures, { crystal: async () => ({ imageId: `cr${++made}`, layers: 7 }) });
+      const dots = () => new Uint8Array(6 * 5), glass = { shape: "block", width: 50, depth: 40, height: 80, index: 1.54 }, crystals = () => doc().items.filter(C.isCrystal);
+      const set = (v: object, b: Uint8Array | null = dots()) => go(mine, "design.setCrystal", [v], b) as Promise<any>;
+      const machineWas = S.getState().machine;
+      S.setState({ machine: { ...machineWas, bedW: 100, bedH: 100 } as never });
+      const at = S.getState().pageId, pages = S.allPages().length;
+      const a = await set({ ...glass, name: "Knot", edit: { command: "open", values: { n: 1 } } });
+      check(S.allPages().length === pages + 1 && S.getState().pageId !== at && doc().items.length === 1 && doc().layers.length === 1 && doc().layers[0].mode === "inner", "a crystal gets a page of its own beside other objects");
+      const it = crystals()[0], m = S.getState().machine;
+      check(it.w === 50 && it.h === 40 && it.crystal.dots === 5 && it.crystal.layers === 7 && a.editable === true && Math.abs(it.x + 25 - (m?.bedW ?? 100) / 2) < 1e-9, "as big as its base, in the middle, and it can be edited");
+      const l = doc().layers[0];
+      check(l.dotTime === 200 && l.pulseNs === 180 && l.powerMax === 35 && l.speed === 1200 && l.frequencyKhz === 100 && !l.subs?.length, "with its own settings");
+      // another laser: it stays under the lens, in the middle of a bed of any size, and so does what's beside it
+      {
+        const c = () => crystals()[0], mid = () => [c().x + 25, c().y + 20], was = S.getState().machine!, doc0 = doc();
+        const laser = (w: number, h: number) => S.setState({ machine: { ...was, bedW: w, bedH: h } });
+        S.setState({ doc: { ...doc0, items: doc0.items.map((i) => ({ ...i, x: (i as { x: number }).x + 3 }) as never) } });
+        laser(1000, 600);
+        check(Math.abs(mid()[0] - 503) < 1e-9 && Math.abs(mid()[1] - 300) < 1e-9, "a crystal follows the lens to a laser with another bed", mid());
+        laser(200, 200);
+        check(Math.abs(mid()[0] - 103) < 1e-9 && Math.abs(mid()[1] - 100) < 1e-9, "and to the next", mid());
+        const same = doc();
+        S.setState({ machine: { ...S.getState().machine! } });
+        check(doc() === same, "nothing changes on one as big");
+        // from before it said where it was placed
+        S.setState({ doc: { ...same, items: same.items.map((i) => ({ ...i, crystalBed: undefined, x: 700, y: 500 }) as never) } });
+        check(mid().join() === "100,100", "one off the work area goes to the middle", mid());
+        S.setState({ machine: was });
+        S.setState({ doc: doc0 });
+      }
+      // it moves, but keeps its size, and nothing joins it
+      const as = (o: object) => S.commit({ ...doc(), items: doc().items.map((i) => ({ ...i, ...o }) as never) });
+      as({ x: 5, y: 6, rotation: 10 });
+      check(crystals()[0].x === 5, "it can be moved and turned");
+      as({ x: 0, w: 100, h: 80 });
+      check(crystals()[0].w === 50 && crystals()[0].h === 40 && crystals()[0].x === 25, "scaling leaves its size, about its middle");
+      for (const [o, what] of [[{ imageId: "z" }, "another image"], [{ skew: 0.2 }, "a skew"], [{ invert: true }, "an adjustment"], [{ mask: [{ pts: [], closed: true }] }, "a crop"]] as const) { as(o); check(!(Object.keys(o)[0] === "imageId" ? crystals()[0].imageId === "z" : JSON.stringify((crystals()[0] as any)[Object.keys(o)[0]]) === JSON.stringify(Object.values(o)[0])), `it refuses ${what}`); }
+      const tool = { ...l, id: "tl", name: "Tool", mode: "tool" as const, color: "#123456" }, line = { ...l, id: "ln", name: "Line", mode: "line" as const, color: "#654321" };
+      S.commit({ ...doc(), layers: [...doc().layers, line], items: [...doc().items, sq("extra", "ln")] as never });
+      check(doc().items.length === 1, "nothing that's engraved joins it");
+      S.commit({ ...doc(), layers: [...doc().layers, tool], items: [...doc().items, sq("jig", "tl")] as never });
+      check(doc().items.length === 2, "but a jig on a Tool layer does");
+      check(C.suits(crystals()[0], "inner") && !C.suits(crystals()[0], "image") && !C.suits({ kind: "vector" } as never, "inner") && !C.suits({ kind: "image" } as never, "inner"), "only a crystal goes on its layer");
+      check(C.innerJob(doc()) && !C.innerJob({ ...doc(), layers: doc().layers.map((x) => ({ ...x, enabled: false })) }), "a job with it is known, unless its output is off");
+      // changed again, where it is
+      const x0 = crystals()[0].x + 25, y0 = crystals()[0].y + 20;
+      await set({ ...glass, id: it.id, shape: "cylinder", width: 30, depth: 30, edit: { command: "open", values: { n: 2 } } });
+      const n = crystals()[0] as any;
+      check(crystals().length === 1 && n.id === it.id && n.name === "Knot" && n.w === 30 && n.crystal.shape === "cylinder" && n.made.values.n === 2 && n.x + 15 === x0 && n.y + 15 === y0, "changing it leaves it where it is");
+      check(await why(() => go(mine, "design.setPicture", [it.id, { width: 1, height: 1 }], new Uint8Array(4))), "its image isn't one to change");
+      for (const [v, b, what] of [[{ ...glass, index: 0.5 }, dots(), "an index below 1"], [{ ...glass, shape: "cone" }, dots(), "another shape"], [glass, new Uint8Array(5), "half a dot"], [glass, new Uint8Array(0), "no dots"], [glass, null, "no bytes"], [{ ...glass, id: "jig" }, dots(), "an object that isn't one"]] as [object, Uint8Array | null, string][])
+        check(await why(() => set(v, b)), `it refuses ${what}`);
+      check(await why(() => go(none, "design.setCrystal", [glass], dots())), "or without the permission");
+      // an empty page is used as it is
+      S.commit({ ...doc(), items: [] });
+      const p = S.allPages().length;
+      await set(glass);
+      check(S.allPages().length === p && crystals().length === 1 && doc().layers.length === 1, "on an empty page it needs no other");
+      S.switchPage(at);
+    }
     Object.assign(Pi.pictures, real);
 
     const brush = { type: "brush", id: "b", options: ["keep", { value: "away", label: "Away" }] }, stroke = { kind: "away", size: 10, points: [1, 2, 3, 4] };
@@ -542,6 +606,7 @@ export default async function (check: Check) {
     for (const [v, what] of [[[brush, { ...brush, id: "c" }], "two brushes"], [[{ ...brush, options: [] }], "one without kinds"], [[{ ...brush, size: 9999 }], "one too wide"], [[{ ...brush, value: [{ ...stroke, points: [1] }] }], "half a point"]] as [unknown, string][]) check(await why(() => win(v)), `a window refuses ${what}`);
     check(await why(() => F.readFields([brush])) && await why(() => F.readFields([brush], true)), "a brush is only for windows");
     check(F.withStroke([], stroke).length === 1 && F.withStroke(Array(500).fill(stroke), stroke).length === 500, "there are only so many strokes");
+    check(F.readForm({ title: "x", fields: [{ type: "check", id: "a", label: "A" }], also: "Save…" }).also === "Save…" && (await why(() => F.readForm({ title: "x", fields: [{ type: "check", id: "also", label: "A" }], also: "Save…" }))), "a window can have a second button");
     const im = F.readPreview({ image: { width: 1, height: 2 }, note: "x" }, new Uint8Array(8));
     check(im.image?.pixels.length === 8 && im.picture === null, "a window's picture of pixels is read");
     check(await why(() => F.readPreview({ image: { width: 1, height: 2 } }, new Uint8Array(4))) && await why(() => F.readPreview({ image: { width: 1, height: 1 } })), "not with other sizes, or without pixels");

@@ -215,6 +215,7 @@ pub fn emit_gcode(job: &Job, m: &Machine, dialect: &Dialect, arc_count: &mut usi
             LayerMode::Fill => "fill",
             LayerMode::Image => "image",
             LayerMode::Tool => "tool",
+            LayerMode::Inner => "inner engraving",
         };
         let _ = writeln!(
             out,

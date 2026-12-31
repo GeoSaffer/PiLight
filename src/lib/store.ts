@@ -1,3 +1,4 @@
+import { keepCrystal, takesShapes } from "./crystal";
 import type { FrameMode } from "./frame";
 import type { SimFrame } from "./simFrame";
 import type { SimTurn } from "./rotarySim";
@@ -11,6 +12,7 @@ import { settingsOf } from "./library";
 import { withMaterial } from "./jobMaterial";
 import { getPrefs } from "./prefs";
 import { newAnchor } from "./coords";
+import { onLaser } from "./workArea";
 import { isIn, levelOf, pathTo, putIn } from "./groups";
 import { loadDefaultOptimize } from "./optimize";
 import { followed } from "./sketch";
@@ -178,6 +180,8 @@ export interface AppState {
   artLibraryOpen: boolean;
   /** image open in the Adjust Image dialog (null = closed) */
   imageAdjustId: string | null;
+  /** a page with a crystal shows flat, as the others do, instead of in 3D (ui/CrystalView.tsx) */
+  flatView: boolean;
   /** text, shape or barcode open in the Edit… dialog (null = closed) */
   editItemId: string | null;
   /** text being typed into on the design (null = none) */
@@ -433,6 +437,7 @@ let state: AppState = {
   series: { kind: "idle" },
   artLibraryOpen: false,
   imageAdjustId: null,
+  flatView: false,
   editItemId: null,
   textEditId: null,
   laserTest: null,
@@ -492,6 +497,8 @@ export function setState(p: Partial<AppState> | ((s: AppState) => Partial<AppSta
   const patch = typeof p === "function" ? p(state) : p;
   const before = state;
   state = { ...state, ...patch };
+  // a crystal stays under the lens when the laser changes, or the project was made for another
+  if ((patch.doc || patch.machine) && state.machine) state.doc = onLaser(state.doc, state.machine);
   // editing inside a group ends when something outside it is selected, or the group is gone: back to the group round it
   if (state.inGroup && (patch.doc || patch.selection || patch.inGroup)) {
     const path = pathTo(state.doc.items, state.inGroup);
@@ -599,6 +606,9 @@ export function commit(doc: Doc, extra: Partial<AppState> = {}): boolean {
   const before = state.doc, rules = doc === ruled ? null : followed(before.items, doc.items);
   if (rules?.refused !== undefined) { toast(keepsSizes(rules.refused), "error"); return false; }
   if (rules) doc = { ...doc, items: rules.items };
+  const kept = keepCrystal(before, doc);
+  if (typeof kept === "string") { toast(kept === "alone" ? t("A crystal is a job of its own, so nothing else goes on its page but what's on Tool layers. Put it on another page.") : t("The dots inside a crystal can't follow that change. Use its plugin to change it."), "error"); return false; }
+  doc = kept;
   doc = masked(before, doc);
   doc = withUniqueColors(doc); // no two layers on a page share a color
   // what's made while editing inside a group goes into it
@@ -1207,8 +1217,8 @@ export function layerFor(mode: "line" | "fill" | "image"): string {
     setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
     return nl.id;
   }
-  if (active && active.mode !== "image") return active.id;
-  const l = state.doc.layers.find((x) => x.mode !== "image");
+  if (active && takesShapes(active)) return active.id;
+  const l = state.doc.layers.find(takesShapes);
   if (l) return l.id;
   const nl = ofMaterial(makeLayer(state.doc.layers.length, { color: freeLayerColor(state.doc.layers) }));
   setState({ doc: { ...state.doc, layers: [...state.doc.layers, nl] } });
