@@ -145,7 +145,7 @@ export function DelayTest({ m, set }: { m: Machine; set: (p: Partial<GalvoSettin
     },
     {
       done: all,
-      title: t("Click the cleanest square in each row of the picture (µs; the laser's own value is in bold)"),
+      title: t("Click the cleanest square in each row of the image (µs; the laser's own value is in bold)"),
       body: (
         <div className="delay-rows">
           {rows.map((r) => (

@@ -17,7 +17,7 @@ A plugin is locked to the computer you install it on. To use it on another compu
 
 These are in the registry now, and all of them are free:
 
-- **Jigsaw Maker** cuts any shape or picture into a jigsaw puzzle, with pieces that lock together and special pieces in shapes of
+- **Jigsaw Maker** cuts any shape or image into a jigsaw puzzle, with pieces that lock together and special pieces in shapes of
   your own.
 - **Voronoi Panel** fills any shape with cells, natural like those of a leaf or in a regular pattern, with even walls and a solid
   border.
@@ -25,7 +25,7 @@ These are in the registry now, and all of them are free:
   on sheets of their own, or a flat map. It needs PiLight 1.4.0 or newer, and the internet while you make the map.
 - **More Boxes** adds boxes to the Box Maker: with a hinged lid, a drawer in a sleeve, a small-parts tray, any number of sides, a
   heart, and a bin and a tool holder for the wall. Try the hinge, the drawer and the bent walls on scrap first.
-- **Color Split** turns a picture with a few flat colors, such as a logo, into clean shapes, with each color on a layer of its own. It
+- **Color Split** turns an image with a few flat colors, such as a logo, into clean shapes, with each color on a layer of its own. It
   needs PiLight 1.4.0 or newer.
 - **Norton White Tile Image** prepares photos for white tiles painted with titanium dioxide paint, and has a test card that measures how
   dark your own laser and paint come out. It needs PiLight 1.4.0 or newer.

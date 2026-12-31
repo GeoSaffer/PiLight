@@ -192,7 +192,7 @@ pub(crate) fn parts(job: &Job, m: &Machine, laser: &str) -> Result<Vec<Part>, St
             return Err(format!("Layer '{}' moves the focus (Z offset or step). PiLight can't move the Z of a {laser} yet: set them to 0.", sec.layer.name));
         }
         if sec.layer.mode == LayerMode::Image && sec.layer.dither == Dither::Grayscale {
-            return Err(format!("Layer '{}' is a grayscale picture, which changes the power as it goes. PiLight can't do that on a {laser} yet: pick a dither instead.", sec.layer.name));
+            return Err(format!("Layer '{}' is a grayscale image, which changes the power as it goes. PiLight can't do that on a {laser} yet: pick a dither instead.", sec.layer.name));
         }
         let air = sec.layer.air_assist;
         let l = &sec.layer;

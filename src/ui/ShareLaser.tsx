@@ -109,7 +109,7 @@ export function ShareLaserDialog({ m, close }: { m: Machine; close: () => void }
               {m.galvo?.cor ? (t("Its lens corrections and any field calibration you made are included, so the next person's laser comes ready to burn.") + " ") : ""}{t("Not sent: your computer's connection details or the laser's name. Only the manufacturer, model and type appear in public.")}</div>
             <div className="row">
               <button className="btn" disabled={!ready} onClick={saveFile} title={t("Save it as a laser device file (.pidev) to share yourself")}>{t("Save as File…")}</button>
-              <button className="btn" disabled={!ready} onClick={editAsDevice} title={t("Open it in the Laser Device Editor: add versions, pictures, materials, then save or share the file")}>{t("Edit as a Device…")}</button>
+              <button className="btn" disabled={!ready} onClick={editAsDevice} title={t("Open it in the Laser Device Editor: add versions, images, materials, then save or share the file")}>{t("Edit as a Device…")}</button>
               <span className="spacer" />
               <button className="btn" onClick={close}>{t("Cancel")}</button>
               <button className="btn primary" disabled={!ready || busy} onClick={send}>{busy ? <><span className="spinner" />{t("Sending…")}</> : t("Send to PiLight")}</button>

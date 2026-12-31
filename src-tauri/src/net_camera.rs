@@ -65,7 +65,7 @@ pub(crate) fn read_picture(res: ureq::Response, max: usize, time: Duration) -> R
             return Ok(out);
         }
         if out.len() > max || t0.elapsed() > time {
-            return Err("That address doesn't send a single picture.".into());
+            return Err("That address doesn't send a single image.".into());
         }
     }
 }
@@ -75,7 +75,7 @@ pub(crate) fn read_picture(res: ureq::Response, max: usize, time: Duration) -> R
 pub async fn camera_url_photo(url: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let b = fetch(url.trim())?;
-        let mime = picture_type(&b).ok_or("That address didn't send a picture (JPEG or PNG).")?;
+        let mime = picture_type(&b).ok_or("That address didn't send an image (JPEG or PNG).")?;
         Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
     })
     .await

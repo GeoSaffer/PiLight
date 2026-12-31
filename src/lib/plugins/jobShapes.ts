@@ -51,7 +51,7 @@ shaping.run = async <D extends Pick<Doc, "layers" | "items">>(d: D, layers: Laye
       if (!layerHere(p)) throw new Error(t("“{layer}” uses the plugin {name}, which isn't for this laser. Switch its setting off in the layer.", { layer: l.name, name: p.manifest.name }));
       try {
         // the planner traces these later, from the picture itself
-        if (items.some((i) => outlines[i.id])) throw new Error(t("It can't work on a picture's outline."));
+        if (items.some((i) => outlines[i.id])) throw new Error(t("It can't work on an image's outline."));
         items = await shaped(p, l, s.values, items, auto);
       } catch (e) {
         throw new Error(t("{name} couldn't work out “{layer}”: {error}", { name: p.manifest.name, layer: l.name, error: e instanceof Error ? e.message : String(e) }));

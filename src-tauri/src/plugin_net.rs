@@ -169,13 +169,13 @@ fn send(r: &Request, host: &str, port: u16, at: Vec<SocketAddr>) -> Result<Answe
 fn picture(r: &Request, host: &str, port: u16, at: Vec<SocketAddr>) -> Result<String, String> {
     let (who, res) = (named(host, port), ask(r, host, port, at)?);
     if res.status() != 200 {
-        return Err(format!("{who} answered {} instead of a picture.", res.status()));
+        return Err(format!("{who} answered {} instead of an image.", res.status()));
     }
     let b = read_picture(res, MAX_PICTURE, Duration::from_millis(r.timeout)).map_err(|e| format!("{who}: {e}"))?;
-    let kind = picture_type(&b).ok_or_else(|| format!("{who} didn't send a picture (JPEG or PNG)."))?;
-    let (w, h) = pilight_core::raster::picture_size(&b).ok_or_else(|| format!("The picture from {who} can't be read."))?;
+    let kind = picture_type(&b).ok_or_else(|| format!("{who} didn't send an image (JPEG or PNG)."))?;
+    let (w, h) = pilight_core::raster::picture_size(&b).ok_or_else(|| format!("The image from {who} can't be read."))?;
     if w as u64 * h as u64 > MAX_PIXELS {
-        return Err(format!("The picture from {who} is too big: {w} x {h}."));
+        return Err(format!("The image from {who} is too big: {w} x {h}."));
     }
     Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
 }
@@ -323,7 +323,7 @@ mod tests {
         // a stream's first one
         let stream = [b"--f\r\nContent-Type: image/jpeg\r\n\r\n" as &[u8], jpg, b"\r\n--f\r\n"].concat();
         assert!(ask(with("Content-Type: multipart/x-mixed-replace; boundary=f", &stream)).unwrap() == want);
-        assert!(ask(with("Content-Type: text/html\r\nContent-Length: 6", b"<html>")).unwrap_err().contains("didn't send a picture"));
+        assert!(ask(with("Content-Type: text/html\r\nContent-Length: 6", b"<html>")).unwrap_err().contains("didn't send an image"));
         assert!(ask(with("Content-Length: 6", &jpg[..6])).unwrap_err().contains("can't be read"));
         assert!(ask(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n".to_vec()).unwrap_err().contains("answered 503"));
         // a tiny file that says it's a huge picture

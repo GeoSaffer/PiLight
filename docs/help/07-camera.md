@@ -16,7 +16,7 @@ PiLight works with three kinds of camera:
 - **A camera you add.** A USB camera (webcam) fixed above the bed, looking down. You can also use a photo of the bed
   taken from directly above, for example with a phone. Either way, you line it up with the laser once by burning a
   few squares (see [Lining up a USB camera or a photo](#lining-up-a-usb-camera-or-a-photo)).
-- **A network camera.** A camera with a web address that gives its picture. Some lasers share their built-in camera
+- **A network camera.** A camera with a web address that gives its image. Some lasers share their built-in camera
   this way over Wi-Fi, such as the Monport Mega series. You line it up like a USB camera.
 
 ## Setting up a camera
@@ -73,14 +73,14 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
 
 1. **Camera**: choose your camera from the list (**↻** looks for cameras again), or **Use a photo of the bed…** to
    pick a photo taken from straight above. For a camera on the network, choose **Network camera…**, type the web
-   address of its picture and press **Take a picture**. Press **Next**.
+   address of its image and press **Take a photo**. Press **Next**.
 2. **Engrave squares**: lay a letter sheet (8.5 × 11 in) of black scratch paper landscape, close to the middle of the
    bed, and focus the laser on it. Change the speed and power if they don't suit your laser, then press
    **Run**. PiLight engraves nine small squares; your own design isn't touched. When they're done, press
-   **Squares are engraved — take picture**.
-3. **Find squares**: PiLight finds the squares in the picture by itself. If it can't, click the centre of each
+   **Squares are engraved — take photo**.
+3. **Find squares**: PiLight finds the squares in the image by itself. If it can't, click the centre of each
    square in order, as the window asks (the pointer is a magnifier: put its cross on the middle). **Undo last** takes back a click and
-   **Retake** takes a new picture. Then press **Check alignment**.
+   **Retake** takes a new image. Then press **Check alignment**.
 4. **Check**: the window shows how accurate the fit is (excellent, good or poor). Leave
    **Correct lens distortion automatically** on unless you know better, then press
    **Save alignment**.
@@ -88,14 +88,14 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
 > **Note:** The camera must not move after you line it up. Line it up again if you bump it or change the lid
 > height.
 
-> **Note:** If a USB camera's picture misses part of the bed, choose a 4:3 **Picture size** in **Align camera**, such as
+> **Note:** If a USB camera's image misses part of the bed, choose a 4:3 **Image size** in **Align camera**, such as
 > 2592 × 1944. Many cameras see more of the bed with it. Line the camera up again after changing the size.
 
 > **Note:** If a USB camera stops or won't start, close other programs that use it, plug it straight into the
-> computer, or choose a smaller **Picture size** in **Align camera**. Line the camera up again after changing the size.
+> computer, or choose a smaller **Image size** in **Align camera**. Line the camera up again after changing the size.
 
 > **Note:** If a network camera gets a new address, open **Align camera** again, type the new one, press
-> **Take a picture**, then **Same camera, new address: keep the alignment**. There's nothing to engrave again.
+> **Take a photo**, then **Same camera, new address: keep the alignment**. There's nothing to engrave again.
 
 > **Note:** A camera over the bed is lined up with where the laser burns, so it can't measure the laser's own
 > offset and scale. If your laser burns designs at the wrong size, use the **Scale** tab in
@@ -181,7 +181,7 @@ an earlier step to go back to it.
    **Start from** to **Absolute** if it was on something else, so the cut goes where the marks were found.
 5. **Cut line**: PiLight draws the line to cut along, round all the artwork or just what's selected. **Offset** is how
    far outside the artwork's edge to cut: 0 cuts right on the edge, and less than 0 cuts inside it. The line shows on the
-   design before you add it. Around a picture it follows what the picture shows, leaving out white and see-through
+   design before you add it. Around an image it follows what the image shows, leaving out white and see-through
    edges. Turn on **Cut holes too** to cut out the middle of an O as well. Press **Add Cut Line**, and it goes on a
    temporary layer of its own.
 6. **Cut settings**: set the cut layer's speed, power and passes, or pick one of your favorite materials, then press

@@ -73,8 +73,8 @@ export function AssistantHelp() {
           <section>
             <h3>{t("What it can do")}</h3>
             <ul>
-              <li>{t("See the design, its layers and their settings, your material library, the laser's status, and a picture of the design to check its own work.")}</li>
-              <li>{t("Add artwork, pictures, shapes and text; move, size, turn, group, weld, offset, array and nest them; delete them.")}</li>
+              <li>{t("See the design, its layers and their settings, your material library, the laser's status, and an image of the design to check its own work.")}</li>
+              <li>{t("Add artwork, images, shapes and text; move, size, turn, group, weld, offset, array and nest them; delete them.")}</li>
               <li>{t("Add layers and change their settings, or apply a material from your library.")}</li>
               <li>{t("Prepare the job: running time, size and any warnings. Save the project.")}</li>
               <li>{t("If you allow it: home the laser, jog the head, frame the job and turn the rotary, all with the laser off.")}</li>
@@ -94,7 +94,7 @@ export function AssistantHelp() {
               <li>{t("PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.")}</li>
               <li>{t("The assistant works in millimeters, whatever units you see.")}</li>
               <li>{t("Each change is one step of Undo (⌘Z / Ctrl+Z), just like your own.")}</li>
-              <li>{t("The connection stays on this computer and needs a secret key that only your assistant's settings know. What the assistant reads from PiLight (your design, layers, materials and pictures of the design) goes to the assistant's service, like anything you share in a chat with it.")}</li>
+              <li>{t("The connection stays on this computer and needs a secret key that only your assistant's settings know. What the assistant reads from PiLight (your design, layers, materials and images of the design) goes to the assistant's service, like anything you share in a chat with it.")}</li>
             </ul>
           </section>
         </div>

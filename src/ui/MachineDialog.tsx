@@ -364,7 +364,7 @@ function MotionPage({ m, up }: DeviceTabProps) {
               <Num label={t("Frame speed")} unit="mm/s" speedUnit={su} value={frameSpeedOf(m)} min={1} max={frameSpeedMax(m)} step={10} onChange={(frameSpeed) => up({ frameSpeed })} hint={t("How fast the head traces the frame. Slower makes it easier to line up with the material")} />
             )}
             {!isCutter(m) && (
-              <Select<NonNullable<Machine["exhaust"]>> label={t("Smoke extraction")} value={m.exhaust ?? ""} onChange={(exhaust) => up({ exhaust })} options={[["", t("Not set")], ["rear", t("At the rear")], ["front", t("At the front")], ["left", t("On the left")], ["right", t("On the right")]]} hint={t("Where the fan or hose draws the smoke off. Filling and pictures then go toward it, line by line, so the smoke isn't drawn over what's already engraved")} />
+              <Select<NonNullable<Machine["exhaust"]>> label={t("Smoke extraction")} value={m.exhaust ?? ""} onChange={(exhaust) => up({ exhaust })} options={[["", t("Not set")], ["rear", t("At the rear")], ["front", t("At the front")], ["left", t("On the left")], ["right", t("On the right")]]} hint={t("Where the fan or hose draws the smoke off. Filling and images then go toward it, line by line, so the smoke isn't drawn over what's already engraved")} />
             )}
           </div>
         </section>
@@ -577,7 +577,7 @@ function ControllerSection({ m, up }: DeviceTabProps) {
         <>
           {!isPlasma(m) && <Toggle label={t("Dynamic power (M4)")} value={m.dynamicPower} onChange={(dynamicPower) => up({ dynamicPower })} hint={t("Power follows speed through corners — best for engraving. Off = constant power (M3)")} />}
           <Toggle label={t("Arcs as G2/G3")} value={m.arcFitting} onChange={(arcFitting) => up({ arcFitting })} hint={t("Smaller files and smoother curves on controllers that handle arcs well")} />
-          {!isCutter(m) && !m.family && <Toggle label={t("G-code clustering")} value={m.clusters !== false} onChange={(clusters) => up({ clusters })} hint={t("Sends up to 16 pixels of a picture in one line, so the laser can engrave it faster. Only used when the laser says it can do this")} />}
+          {!isCutter(m) && !m.family && <Toggle label={t("G-code clustering")} value={m.clusters !== false} onChange={(clusters) => up({ clusters })} hint={t("Sends up to 16 pixels of an image in one line, so the laser can engrave it faster. Only used when the laser says it can do this")} />}
           <div className="row">
             <button className="btn small" disabled={!connected || sim || reading} onClick={readController} title={t("Send $$ and fill in the work area, max power, speed and acceleration")}>
               {reading ? t("Reading…") : t("Read from controller ($$)")}

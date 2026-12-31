@@ -497,7 +497,7 @@ export function LayersPanel() {
             onContextMenu={(e) => { e.preventDefault(); showLayerMenu(l.id, () => selectLayer(l)).catch(() => {}); }}
             className={`layer-row ${dropAt === i ? "drop-above" : ""} ${dropAt === layers.length && i === layers.length - 1 ? "drop-below" : ""} ${l.id === layer?.id ? "active" : ""} ${l.enabled ? "" : "off"} ${selLayers.has(l.id) ? "has-sel" : ""} ${pickedShapes.length && !picked.some((it) => fits(it, l)) ? "no-fit" : ""}`}
             title={
-              (pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only pictures can go on an Image layer")
+              (pickedShapes.length && !picked.some((it) => fits(it, l)) ? t("Only images can go on an Image layer")
               : pickedShapes.some((it) => fits(it, l)) ? t("Move the selected objects to “{name}”", { name: l.name })
               : t("Show “{name}” settings", { name: l.name })) + "\n" + t("Shift-click: select everything on it")
             }
@@ -599,7 +599,7 @@ export function LayersPanel() {
                           if (items.some((it) => it.layerId === layer.id && !fitsLayer(it, next))) {
                             return toast(next.mode === "image"
                               ? t("This layer has shapes or text on it, so it can't become an Image layer.")
-                              : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
+                              : t("This layer has images on it, so it has to stay an Image layer."), "error");
                           }
                           up(patch);
                           toast(t("Applied default settings for “{name}” ({color})", { name: layer.name, color: layer.color }));
@@ -678,7 +678,7 @@ export function LayersPanel() {
               const next = { ...layer, ...modePatch(c) };
               // a sub-layer burns what suits its type of its layer's objects (src/lib/subLayers.ts): any type will do
               if (!isSub && items.some((it) => it.layerId === layer.id && !fitsLayer(it, next)))
-                return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has pictures on it, so it has to stay an Image layer."), "error");
+                return toast(next.mode === "image" ? t("This layer has shapes or text on it, so it can't become an Image layer.") : t("This layer has images on it, so it has to stay an Image layer."), "error");
               const st = getState();
               up(typePatch(layer, c, st.doc.material, st.library.entries, st.machine));
             }}
@@ -819,8 +819,8 @@ export function LayersPanel() {
             )}
             {!!cleaner?.cleanEvery && !activeLast && (
               <div className="grid-right">
-                <Toggle label={t("Clean the whole picture")} value={!!cleaner.cleanWhole} onChange={(cleanWhole) => updateLayer(layer.id, { cleanWhole })}
-                  hint={t("Go over the whole picture each time. Off: only where the slices since the last cleaning burned, so finished high parts aren't dulled")} />
+                <Toggle label={t("Clean the whole image")} value={!!cleaner.cleanWhole} onChange={(cleanWhole) => updateLayer(layer.id, { cleanWhole })}
+                  hint={t("Go over the whole image each time. Off: only where the slices since the last cleaning burned, so finished high parts aren't dulled")} />
               </div>
             )}
             {layer.mode === "image" && (layer.dither === "grayscale" ? (

@@ -120,9 +120,9 @@ Assistant** shows the full path to the program.
 ## What the assistant can do
 
 - **Look:** see the design, its objects, its layers and their settings, the fonts on your computer, your material
-  library, the laser's status, and a picture of the design so it can check its own work.
+  library, the laser's status, and an image of the design so it can check its own work.
 - **Draw:** add artwork, shapes (rectangle, ellipse, polygon, star) and text, and change the words or font of a text.
-- **Add pictures:** put a picture file from your computer on the design. If your assistant can edit pictures, ask it to
+- **Add images:** put an image file from your computer on the design. If your assistant can edit images, ask it to
   remove a background or make a depth map, then add the result.
 - **Arrange:** move, resize, rotate, rename, group and ungroup objects; weld, subtract, intersect and exclude shapes;
   grow or shrink outlines (offset); make a grid of copies; nest parts; delete objects.
@@ -175,11 +175,11 @@ ventilation.
   pages that try to reach it.
 - The connection needs a secret key. PiLight makes it and keeps it in its own settings folder, and the assistant's
   connection reads it from there. You don't need to copy or type it, and you should never share it.
-- What the assistant reads from PiLight (your design, layers, material settings and pictures of the design) goes to
+- What the assistant reads from PiLight (your design, layers, material settings and images of the design) goes to
   the assistant's service, like anything else you share in a chat with it.
-- An assistant can add any picture file you can open on this computer, if it knows where the file is, and can then see it
-  as part of the design. The picture shows on the canvas.
-- With Ask PiLight, your requests, what it reads of your design and the pictures it takes of it go to the service you
+- An assistant can add any image file you can open on this computer, if it knows where the file is, and can then see it
+  as part of the design. The image shows on the canvas.
+- With Ask PiLight, your requests, what it reads of your design and the images it takes of it go to the service you
   connected, and nowhere else. PiLight's makers never see them. Your key is kept in your computer's password store.
 - To stop other assistants, turn off **Let AI assistants work in PiLight** and click **OK**. PiLight says "Assistants
   are switched off."

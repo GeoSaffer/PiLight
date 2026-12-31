@@ -32,12 +32,12 @@ export function MaskBar({ view, size }: { view: View; size: { w: number; h: numb
     <div className="mask-bar" style={{ left, top, width: wide }} onPointerDown={stop} onWheel={stop}>
       <input
         type="range" min={0} max={100} step={1} value={Math.round(shadeOf(masks[0]) * 100)} aria-label={t("Mask shade")}
-        title={t("White shows the picture as it is, black hides it, and gray fades it")}
+        title={t("White shows the image as it is, black hides it, and gray fades it")}
         // one drag is one Undo step
         onPointerDown={() => { release(); held.current = holdHistory(); }} onPointerUp={release} onLostPointerCapture={release} onBlur={release}
         onChange={(e) => { const maskShade = +e.target.value / 100; updateItems(masks.map((m) => m.id), (it) => ({ ...it, maskShade }) as Item); }}
       />
-      <button className="btn small primary" disabled={!canApplyMask()} title={canApplyMask() ? undefined : t("Drag the mask onto a picture first.")} onClick={() => void applyMask()}>{t("Apply Mask")}</button>
+      <button className="btn small primary" disabled={!canApplyMask()} title={canApplyMask() ? undefined : t("Drag the mask onto an image first.")} onClick={() => void applyMask()}>{t("Apply Mask")}</button>
     </div>
   );
 }

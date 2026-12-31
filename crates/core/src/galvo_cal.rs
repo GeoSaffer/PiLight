@@ -1157,7 +1157,7 @@ fn read_burn(comps: &[Comp], label: &[u32], w: usize, size: (f64, f64), printed:
     Ok((corners, dots, missing))
 }
 
-const NO_SHEET: &str = "PiLight couldn't find the printed sheet's black targets in this photo. Get the whole sheet in the picture, flat, in even light without shadows or glare.";
+const NO_SHEET: &str = "PiLight couldn't find the printed sheet's black targets in this photo. Get the whole sheet in the image, flat, in even light without shadows or glare.";
 
 /// The four points spanning the largest quadrilateral (by its area), as indices.
 fn biggest_quad(p: &[(f64, f64)]) -> Option<[usize; 4]> {

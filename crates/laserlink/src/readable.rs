@@ -78,7 +78,7 @@ pub fn readable(jsonl: &str) -> String {
                 continue;
             }
             if data.len() > 64 {
-                push(step, &mut last, t, conn, arrow, "a piece of a file or picture");
+                push(step, &mut last, t, conn, arrow, "a piece of a file or image");
                 continue;
             }
         }

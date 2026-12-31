@@ -192,13 +192,13 @@ On the ComMarker COX and other BSL cards:
 
 ## 3D slices (relief engraving)
 
-Galvo lasers can carve a picture into the material as a relief: dark areas deep, light areas shallow. PiLight does
+Galvo lasers can carve an image into the material as a relief: dark areas deep, light areas shallow. PiLight does
 this with the **3D slices (relief)** image mode, offered on galvo lasers.
 
-1. Import a grayscale depth picture (often called a depth map or height map): black for the deepest parts, white for
+1. Import a grayscale depth image (often called a depth map or height map): black for the deepest parts, white for
    the surface.
 2. Put it on an image layer and set **Image mode** to **3D slices (relief)**.
-3. Set **Passes** to the number of slices, up to 256. Each pass burns at full power, but only where the picture is
+3. Set **Passes** to the number of slices, up to 256. Each pass burns at full power, but only where the image is
    darker than that slice's level, so black gets every pass and white none. More slices give smoother steps but take
    longer.
 4. Set **Speed**, **Power**, **Frequency** and the line interval as for deep engraving on your material.

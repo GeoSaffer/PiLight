@@ -72,8 +72,8 @@ from.
   drawn; press **Frame** to see where it lands.
 
 With **Current position** or **User origin**, a green square on the design marks the point that lands on the head or
-the origin, so you can see what the nine-point grid is set to. For a picture with white edges it's the point on the
-whole picture, while the job goes by the part that burns.
+the origin, so you can see what the nine-point grid is set to. For an image with white edges it's the point on the
+whole image, while the job goes by the part that burns.
 
 With **Current position** or **User origin**, the head goes back to where it was before the job or frame when it's done,
 so you can frame, start and repeat without moving it again. With **Absolute** it goes to the laser's
@@ -134,8 +134,8 @@ go to origin, air on or off, and so on.
 - **Show as a toolbar**, at the bottom of the list, puts your macros in the toolbar area at the top of the window.
 
 On the **Macros** toolbar each macro is a button: click it to send it, drag it to change the order, and right-click it
-for the same menu as in the list. **+** makes a new one. Under **Picture on the Macros toolbar** in the macro's editor,
-pick one of the pictures or **Name** to show its name. The ready-made ones have a picture already. The buttons are dimmed
+for the same menu as in the list. **+** makes a new one. Under **Image on the Macros toolbar** in the macro's editor,
+pick one of the images or **Name** to show its name. The ready-made ones have an image already. The buttons are dimmed
 until the laser is connected and while a job runs. The toolbar moves and hides like the
 [other toolbars](02-interface.md#the-toolbars).
 
@@ -276,9 +276,9 @@ and names the layer to change, for example:
 
 On that layer, try one or more of these:
 
-- Fewer **passes** (or, for 3D slices pictures, fewer slices).
+- Fewer **passes** (or, for 3D slices images, fewer slices).
 - A wider **line interval** (the gap between engraved lines), which also means a lower DPI.
-- A smaller area: make the picture or fill smaller.
+- A smaller area: make the image or fill smaller.
 
 Galvo lasers connected by USB (fiber, MOPA, CO2 and UV) and the xTool F-series take far bigger jobs, such as a relief
 with hundreds of slices: PiLight makes the moves a few rows at a time as the laser needs them. For a job like that the

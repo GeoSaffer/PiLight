@@ -169,7 +169,7 @@ In the Virtual Laser window, drag to turn the view, right-drag to move it, and s
   as a blue diode laser on brass, the window says so and the job leaves almost nothing.
 - **New Material…** makes one of your own, starting from the one on the bed: its name, its color and the color of the
   marks, its surface, its thickness, how easily it marks and whether a laser can cut it. The pencil beside the list
-  changes or deletes it. This is only for the picture: it isn't a guide to speed and power for your laser.
+  changes or deletes it. This is only for the image: it isn't a guide to speed and power for your laser.
 - **Instant preview** draws the whole job at once, without waiting for it to run. It always starts from fresh
   material, so you see the job as it will come out.
 - A long job with many passes, such as a deep engraving, runs with fewer passes here so every layer gets its turn within a

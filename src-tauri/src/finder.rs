@@ -42,7 +42,7 @@ impl Finder {
 
     /// A picture file's size, and one byte a pixel: 0 for the background, 255 for the subject
     pub fn find(&self, file: &[u8]) -> R<(usize, usize, Vec<u8>)> {
-        let (w, h, px) = pilight_core::raster::rgb_square(file, SIDE as u32).ok_or("The picture can't be read.")?;
+        let (w, h, px) = pilight_core::raster::rgb_square(file, SIDE as u32).ok_or("The image can't be read.")?;
         let mask = self.run(input(&px))?;
         Ok((w, h, stretch(&mask, w, h)))
     }

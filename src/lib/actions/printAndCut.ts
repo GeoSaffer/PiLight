@@ -254,7 +254,7 @@ export async function makeCutLine(o: CutLineOptions, ids = getState().selection)
   if (!around.length) return toast(tr("Add the artwork first, then the cut line goes round it."), "error");
   try {
     const paths = await cutPaths(around, o);
-    if (!paths.length) return toast(o.distance < 0 ? tr("Nothing fits inside at this distance. Try a smaller one.") : tr("There are no closed shapes or pictures to cut round."), "error");
+    if (!paths.length) return toast(o.distance < 0 ? tr("Nothing fits inside at this distance. Try a smaller one.") : tr("There are no closed shapes or images to cut round."), "error");
     finishEdit(s, around, () => {
       const doc = getState().doc, run = runFor(doc, getState().printCut);
       const have = cutLayer(doc);

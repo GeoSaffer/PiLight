@@ -376,7 +376,7 @@ export function parseLbrn(text: string): LbProject {
   const items: LbItem[] = [];
   const sh: Shared = { verts: new Map(), prims: new Map() };
   const skipped: Record<string, number> = {};
-  /** `what`: "barcode" / "picture{s} with no data saved" ({s} marks where the plural goes) */
+  /** `what`: "barcode" / "image{s} with no data saved" ({s} marks where the plural goes) */
   const skip = (what: string) => (skipped[what] = (skipped[what] ?? 0) + 1);
   let groups = 0;
   const mirrorX = bool(proj.attrs.MirrorX, false), mirrorY = bool(proj.attrs.MirrorY, false);
@@ -428,7 +428,7 @@ export function parseLbrn(text: string): LbProject {
       }
       case "Bitmap": {
         const data = (e.attrs.Data ?? "").replace(/\s+/g, "");
-        if (!data) return skip("picture{s} with no data saved");
+        if (!data) return skip("image{s} with no data saved");
         const w0 = num(e.attrs.W, 0), h0 = num(e.attrs.H, 0);
         const sx = Math.hypot(m[0], m[1]), down = sx ? (m[0] * m[3] - m[1] * m[2]) / sx : 0, sy = Math.abs(down);
         const lean = sx && down ? (m[0] * m[2] + m[1] * m[3]) / sx / down : 0;
@@ -437,7 +437,7 @@ export function parseLbrn(text: string): LbProject {
         const mirrored = m[0] * m[3] - m[1] * m[2] < 0;
         // turn of the picture's X axis on screen (Y down: positive = clockwise)
         const rot = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-        const file = (e.attrs.File ?? "").split(/[\\/]/).pop() || "Picture";
+        const file = (e.attrs.File ?? "").split(/[\\/]/).pop() || "Image";
         items.push({
           kind: "image", cut, name: file, data, mime: mimeOf(data),
           cx: m[4], cy: m[5], w: w0 * sx, h: h0 * sy, rotation: Math.abs(rot) < 1e-6 ? 0 : rot, skew: Math.abs(lean) < 1e-6 ? 0 : lean, flipX: false, flipY: mirrored,

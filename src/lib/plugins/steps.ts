@@ -43,7 +43,7 @@ export async function retouched(img: ImageData, mmPerPixel: number, quiet: boole
     let r: StepResult;
     try { r = await p.run({ width: img.width, height: img.height, mmPerPixel }, from.slice().buffer as ArrayBuffer, quiet); } catch (e) { throw new Error(`${p.name}: ${said(e)}`); }
     if (r.pixels) {
-      if (r.pixels.length !== img.data.length) throw new Error(`${p.name}: ${t("The picture it gave back has another size.")}`);
+      if (r.pixels.length !== img.data.length) throw new Error(`${p.name}: ${t("The image it gave back has another size.")}`);
       now = new Uint8ClampedArray(r.pixels);
       // where the photo ends stays as it was
       for (let i = 3; i < now.length; i += 4) now[i] = img.data[i];

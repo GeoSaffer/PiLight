@@ -154,7 +154,7 @@ engrave) and **Roller diameter**, and the steps settings from your rotary's manu
 Scale…**, which burns a square round the object for you to measure. Also check **Connected to** (**Y port** or **A
 axis**) matches where the rotary is plugged in.
 
-## The camera picture doesn't line up
+## The camera image doesn't line up
 
 If designs placed on the camera photo burn somewhere else, line the camera up again.
 

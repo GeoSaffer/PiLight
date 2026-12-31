@@ -356,12 +356,12 @@ It happens straight away, without waiting for **OK**.
   what it touches is drawn dashed.
 - **New text:** the **Default font**, **Default height**, **Bold** and **Italic** for text you add.
 - **Imported images:**
-  - **Resolution** in dpi sets a picture's starting size: at 254 dpi, each pixel is 0.1 mm.
-  - **Anchor new images from their center** gives each imported picture a center anchor.
-  - **Shrink large imports to fit the work area** scales pictures and drawings larger than the work area down to its size.
-  - **Convert color images to grayscale** turns color pictures gray when they come in. It's off to start with, so
+  - **Resolution** in dpi sets an image's starting size: at 254 dpi, each pixel is 0.1 mm.
+  - **Anchor new images from their center** gives each imported image a center anchor.
+  - **Shrink large imports to fit the work area** scales images and drawings larger than the work area down to its size.
+  - **Convert color images to grayscale** turns color images gray when they come in. It's off to start with, so
     they keep their colors on screen and in your project; the laser always engraves them in gray.
-  - **Show images with adjustments** shows pictures as they'll engrave, with their brightness, contrast and
+  - **Show images with adjustments** shows images as they'll engrave, with their brightness, contrast and
     dithering applied. It's off to start with, so they look as they did when you imported them. It only changes what you see: the laser always uses the settings.
 
 ### AI Assistant
@@ -408,7 +408,7 @@ To move a single laser, use [Back Up This Laser…](03-lasers.md#backing-up-a-la
 ## Saving and opening projects
 
 A PiLight project is a **.pilight** file. It holds every page of your design with its layers and settings, the
-pictures in it, and which laser it was made for. When you open it again, PiLight switches to that laser if it's on
+images in it, and which laser it was made for. When you open it again, PiLight switches to that laser if it's on
 your list.
 
 | To | Choose |
@@ -436,7 +436,7 @@ If the empty tab has a laser connected, that stays its laser, even when the proj
 
 Other ways in and out:
 
-- **File ▸ Import Image…** (**⌘I** / Ctrl+I) adds a drawing or picture to the open design: SVG, DXF, PDF, AI, PNG,
+- **File ▸ Import Image…** (**⌘I** / Ctrl+I) adds a drawing or image to the open design: SVG, DXF, PDF, AI, PNG,
   JPG and more. You can also drop files onto the window.
 - **File ▸ Export G-Code File…** (**⌘E** / Ctrl+E) saves the job as a file of machine code, for lasers you load from a
   file or card.

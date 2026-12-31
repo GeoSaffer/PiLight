@@ -139,10 +139,10 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
   }, [pkg?.files, j?.image]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
   const choosePicture = async () => {
-    const p = await openFile({ filters: [{ name: "Picture", extensions: Object.keys(PICTURE_TYPES) }] });
+    const p = await openFile({ filters: [{ name: "Image", extensions: Object.keys(PICTURE_TYPES) }] });
     if (!p || Array.isArray(p) || !pkg) return;
     const bytes = Uint8Array.from(atob(await api.readB64(p)), (c) => c.charCodeAt(0));
-    if (bytes.length > 2_000_000) return toast(tr("That picture is over 2 MB: a smaller one, please (about 600 pixels across is plenty)."), "error");
+    if (bytes.length > 2_000_000) return toast(tr("That image is over 2 MB: a smaller one, please (about 600 pixels across is plenty)."), "error");
     const name = `picture.${p.split(".").pop()!.toLowerCase()}`;
     const files = { ...pkg.files };
     if (pkg.json.image) delete files[pkg.json.image];
@@ -272,7 +272,7 @@ export function LaserDeviceEditor({ start, preset, onAdd, onClose, stepBack }: {
               <Text label={tr("Support page (optional)")} value={j.supportUrl ?? ""} onChange={(v) => set("supportUrl", v || undefined)} />
             </div>
             <div className="field">
-              <span className="field-label">{tr("Picture (optional, shown in Add Device)")}</span>
+              <span className="field-label">{tr("Image (optional, shown in Add Device)")}</span>
               <div className="row device-picture">
                 {picture && <img src={picture} alt="" />}
                 <button className="btn small" onClick={choosePicture}>{picture ? tr("Change…") : tr("Choose…")}</button>
@@ -450,7 +450,7 @@ function NumIn({ label, value, onChange, placeholder, hint }: { label: string; v
 
 /** The driver, its profile (xTool) and its settings form, made from its descriptor; galvos read the manufacturer's files. */
 /** The xTool driver's options and their choices, in words. */
-const OPTION_LABEL: Record<string, string> = { rasterRules: tr("Fill and picture rules"), jobFormat: tr("Job format"), jobStart: tr("Starting a job"), camera: tr("Camera"), focus: tr("Measuring the material") };
+const OPTION_LABEL: Record<string, string> = { rasterRules: tr("Fill and image rules"), jobFormat: tr("Job format"), jobStart: tr("Starting a job"), camera: tr("Camera"), focus: tr("Measuring the material") };
 const OPTION_VALUE: Record<string, string> = {
   x1: tr("X1"), pSeries: tr("P-series"), xf: tr(".xf file"), gcode: tr("Packed G-code"), liftTable: tr("Sets the table"), upload: tr("Plain upload (lid shut)"),
   auto: tr("The laser's cameras"), lidOpen: tr("Camera in the lid"), overview: tr("Fixed overview camera"), measure: tr("The laser's own"), bedLift: tr("IR sensor, bed raised"),

@@ -26,7 +26,7 @@ const GROUPS: [string, string[]][] = [
   [tr("PiLight word mark"), ["brand-pi", "brand-light", "brand-outline"]],
 ];
 const LABEL: Record<string, string> = {
-  bg: tr("Background"), panel: tr("Panels & toolbars"), "panel-2": tr("Buttons & tabs"), line: tr("Borders"), inset: tr("Wells & lists"), well: tr("Picture areas"),
+  bg: tr("Background"), panel: tr("Panels & toolbars"), "panel-2": tr("Buttons & tabs"), line: tr("Borders"), inset: tr("Wells & lists"), well: tr("Image areas"),
   text: tr("Text"), muted: tr("Labels & hints"), "console-text": tr("Console replies"),
   sel: tr("Fill"), "sel-line": tr("Border"), "sel-text": tr("Text on it"),
   accent: tr("Accent"), "accent-2": tr("Second accent"), star: tr("Favorite star"), laser: tr("Laser in previews"),
@@ -43,7 +43,7 @@ void [
   tr("Raised controls on panels: buttons, the open tab, hovered rows"),
   tr("Borders and dividers"),
   tr("Recessed wells: the layer list, layer settings, console, dialog bodies"),
-  tr("Picture areas inside dialogs (box maker preview, camera view)"),
+  tr("Image areas inside dialogs (box maker preview, camera view)"),
   tr("Main text"),
   tr("Secondary text, labels and hints"),
   tr("Focus rings, hovered borders, links and highlights"),

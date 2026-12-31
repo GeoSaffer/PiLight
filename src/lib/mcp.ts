@@ -139,7 +139,7 @@ function noOwnLook(a: Args) {
 export function layerForNew(id: unknown, mode: "line" | "fill"): string {
   if (id == null) return layerFor(mode);
   const l = findLayer(id);
-  if (l.mode === "image") throw new Error(`Layer ${l.name} is for pictures; pick a line or engrave layer.`);
+  if (l.mode === "image") throw new Error(`Layer ${l.name} is for images; pick a line or engrave layer.`);
   return l.id;
 }
 
@@ -153,15 +153,15 @@ async function readPicture(a: Args): Promise<{ name: string; b64: string; mime: 
     const mime = start.startsWith("iVBOR") ? "image/png" : start.startsWith("/9j/") ? "image/jpeg" : start.startsWith("R0lG") ? "image/gif"
       : start.startsWith("UklG") ? "image/webp" : start.startsWith("Qk") ? "image/bmp" : /^(SUkq|TU0A)/.test(start) ? "image/tiff" : null;
     if (!mime) throw new Error(`data must be a ${types} file as base64.`);
-    return { name: "Picture", b64, mime };
+    return { name: "Image", b64, mime };
   }
   const path = String(a.path);
   // a network path could make Windows sign in to someone else's server
-  if (/^[\\/]{2}/.test(path)) throw new Error("Pictures on a network path can't be added: copy the file to this computer first.");
-  if (!/^(\/|[A-Za-z]:[\\/])/.test(path)) throw new Error("Give the picture's full path.");
+  if (/^[\\/]{2}/.test(path)) throw new Error("Images on a network path can't be added: copy the file to this computer first.");
+  if (!/^(\/|[A-Za-z]:[\\/])/.test(path)) throw new Error("Give the image's full path.");
   const name = path.split(/[\\/]/).pop()!;
   const mime = pictureType(name);
-  if (!mime) throw new Error(`That isn't a picture PiLight can read (${types}).`);
+  if (!mime) throw new Error(`That isn't an image PiLight can read (${types}).`);
   return { name, b64: await api.readB64(path), mime };
 }
 
@@ -487,7 +487,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
 
   add_picture: async (a) => {
     const layer = a.layer_id == null ? undefined : findLayer(a.layer_id);
-    if (layer && layer.mode !== "image") throw new Error(`Layer ${layer.name} isn't for pictures; pick an image layer, or leave layer_id out.`);
+    if (layer && layer.mode !== "image") throw new Error(`Layer ${layer.name} isn't for images; pick an image layer, or leave layer_id out.`);
     for (const k of ["width", "height"]) if (a[k] != null && num(a[k], k) <= 0) throw new Error(`${k} must be above 0.`);
     const p = await readPicture(a);
     const { item, px } = await pictureItem(a.name || p.name, p.b64, p.mime, layer?.id);
@@ -547,7 +547,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (a.layer_id) {
       const l = findLayer(a.layer_id);
       const bad = list.find((it) => !fitsLayer(it, l));
-      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (pictures go on image layers, outlines on line or engrave layers).`);
+      if (bad) throw new Error(`${bad.name} can't go on layer ${l.name} (images go on image layers, outlines on line or engrave layers).`);
       list = list.map((it) => ({ ...it, layerId: l.id }));
     }
     if (a.name !== undefined) {
@@ -649,7 +649,7 @@ const HANDLERS: Record<string, (a: Args) => Result | Promise<Result>> = {
     if (a.clean_every !== undefined || a.clean_whole !== undefined) throw new Error("clean_every and clean_whole are for engrave sub-layers of a 3D slices layer.");
     const patch = layerPatch(a);
     if (patch.mode && (patch.mode === "image") !== (l.mode === "image") && getState().doc.items.some((i) => i.layerId === l.id)) {
-      throw new Error("A layer with objects on it can't switch between pictures and outlines.");
+      throw new Error("A layer with objects on it can't switch between images and outlines.");
     }
     updateLayer(l.id, patch);
     const now = getState().doc.layers.find((x) => x.id === l.id)!;

@@ -15,7 +15,7 @@ export interface NewPicture { width: number; height: number; /** four bytes a pi
 async function loaded(it: ImageItem, id = it.imageId): Promise<HTMLImageElement> {
   const el = imageCache.get(id)?.el;
   if (el && !(el.complete && el.naturalWidth)) await el.decode().catch(() => {});
-  if (!el?.naturalWidth) throw new No(`The picture ${it.name} can't be read.`);
+  if (!el?.naturalWidth) throw new No(`The image ${it.name} can't be read.`);
   return el;
 }
 function canvas(w: number, h: number) {
@@ -39,7 +39,7 @@ export const pictures = {
   async open(url: string, size: number) {
     const el = new Image();
     el.src = url;
-    await el.decode().catch(() => { throw new No("The picture can't be read."); });
+    await el.decode().catch(() => { throw new No("The image can't be read."); });
     return copy(el, size);
   },
   has: (id: string) => imageCache.has(id),
@@ -78,7 +78,7 @@ export const pictures = {
       done = c;
     } else done = small.c;
     const url = done.toDataURL("image/png");
-    if (!url.startsWith("data:image/png")) throw new No("The picture is too big to change.");
+    if (!url.startsWith("data:image/png")) throw new No("The image is too big to change.");
     const info = await api.importImage(url.slice(url.indexOf(",") + 1));
     await cacheImage(info.id, url);
     return info.id;

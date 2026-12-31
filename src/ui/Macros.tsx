@@ -373,9 +373,9 @@ function MacroEditor(props: {
             </div>
           </div>
           <div className="field">
-            <span className="field-label">{t("Picture on the Macros toolbar")}</span>
+            <span className="field-label">{t("Image on the Macros toolbar")}</span>
             <div className="macro-icons">
-              <button type="button" className={`macro-pic name ${pic ? "" : "on"}`} title={t("Its name, no picture")} onClick={() => setM({ ...m, icon: "" })}>{t("Name")}</button>
+              <button type="button" className={`macro-pic name ${pic ? "" : "on"}`} title={t("Its name, no image")} onClick={() => setM({ ...m, icon: "" })}>{t("Name")}</button>
               {MACRO_ICONS.map((id) => (
                 <button type="button" key={id} className={`macro-pic ${pic === id ? "on" : ""}`} aria-label={id} style={m.color ? { color: m.color } : undefined} onClick={() => setM({ ...m, icon: id })}><MenuIcon id={`macro.${id}`} size={20} /></button>
               ))}

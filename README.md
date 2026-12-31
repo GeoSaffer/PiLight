@@ -1076,13 +1076,13 @@ on a real laser yet. Stay at the laser, and start with a small job at low power.
 | GRBL diode lasers: about 170 models from Atomstack, Creality, iKier, Longer, NEJE, Ortur, Sculpfun, TwoTrees and others | USB, network | ✓ (Ortur Aufero 1, 2 and 3, Ortur Laser Master 2 (all models), Mecpow X1, X3, X3 Pro, X5 and X5 Pro, Longer B1, Longer Nano, Longer Ray5 (all models), Carverall A1 Pro, Wainlux X2, Sculpfun, Creality CR-Laser Falcon, Falcon A1, A1 Pro and A1C, Falcon2, Falcon2 Pro (all models), AlgoLaser Delta 22 W, AlgoLaser DIY Kit, FoxAlien LE-4040, Acmer P1 (20 W), Acmer P3 (all models), TwoTrees TTS-55 Pro, OMTech K40 with a GRBL board, OMTech K40+, Wizmaker Wand 12 W, Atomstack A10 Pro, A20 Pro and Swift, NEJE Master 2S Plus, Master 3 Max and Max 4 V2, Monport Mega S, Comgrow Z1, Nortd Labs Lasersaur with GRBL); the rest use the same GRBL driver |
 | Lasers on Marlin firmware (3D printer boards) | USB, network | First version: tried only on a virtual laser. Jobs, framing, moving, homing, pause and stop |
 | Lasers on Smoothieware (K40 upgrade boards) | USB, network | ✓ Jobs, homing, pause and stop on a K40 (an owner's test, over USB) |
-| CO2 lasers on a Ruida controller | Network (Ethernet), USB, or an `.rd` file on a USB stick | ✓ Cuts and engraves (Monport Effi9S, OMTech SH-G350, OMTech Pronto 35 to 75 and U1). Framing and Current Position may not work right yet. Start stores the job on the laser and you start it at its panel. No grayscale pictures, motorized Z or rotary yet |
+| CO2 lasers on a Ruida controller | Network (Ethernet), USB, or an `.rd` file on a USB stick | ✓ Cuts and engraves (Monport Effi9S, OMTech SH-G350, OMTech Pronto 35 to 75 and U1). Framing and Current Position may not work right yet. Start stores the job on the laser and you start it at its panel. No grayscale images, motorized Z or rotary yet |
 | xTool D1 / D1 Pro, S1 | Wi-Fi, USB | S1: an owner connected, homed and framed over USB; the jog buttons didn't move it, and no burn has been reported yet. D1: built, not yet tried on the laser |
 | xTool F2 Ultra | Wi-Fi, USB | ✓ Jobs with the MOPA, the diode or both, framing, camera, auto focus |
 | xTool F1 / F1 Ultra | Wi-Fi | ✓ Jobs, framing, pause and stop (an owner's test). The camera photo may still be upside down |
-| xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and pictures not yet tried |
+| xTool F2 Ultra UV | USB | ✓ Connect, frame, burn. Wi-Fi, camera, focus and images not yet tried |
 | xTool P2 / P2S | Wi-Fi, USB | ✓ Jobs and camera on a P2S |
-| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, pictures), framing, camera, material height |
+| xTool P3 | Wi-Fi | ✓ Jobs (vectors, fills, images), framing, camera, material height |
 | xTool X1 CO2 | Wi-Fi | ✓ Jobs, framing, camera, material height. CO2 only: the X1's fiber laser isn't supported |
 
 xTool's newer lasers were built from recordings of the owner's own machines (clean room); the D1's Wi-Fi API from
@@ -1093,7 +1093,7 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
 **To try on real lasers**
 
 - xTool P2 / P2S jobs (still use the P3's G-code until a Studio job from a P2S is fetched), D1 / S1, F2 Ultra UV over
-  Wi-Fi with camera, focus and pictures.
+  Wi-Fi with camera, focus and images.
 - Find My Laser on models we don't have (X1, F1, F2, M2, D1 Pro on Wi-Fi, Ortur on USB).
 - Macros, and moving the laser to the selection, on a GRBL laser.
 - Ruida: framing and Current Position (an owner reports both wrong), and Find my Laser on an OMTech Polar 350.
@@ -1101,8 +1101,8 @@ public, capture-based documentation (github.com/1RandomDev/xTool-Connect) and xT
 
 **Lasers and drivers**
 
-- Ruida: grayscale pictures, Z and rotary. xTool galvo models (F1, F2) and the X1's fiber laser; the X1's head camera.
-- F2 Ultra: a USB option in the connection list, Resume, and pictures as raster blocks.
+- Ruida: grayscale images, Z and rotary. xTool galvo models (F1, F2) and the X1's fiber laser; the X1's head camera.
+- F2 Ultra: a USB option in the connection list, Resume, and images as raster blocks.
 - P3: what the camera does with the lid closed; a lid prompt for photos.
 - JCZ: send the layer's Q-pulse; check speed scaling. Full galvo settings (I/O ports, fiber extras) need recordings
   from a fiber laser.

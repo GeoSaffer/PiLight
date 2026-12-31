@@ -94,7 +94,7 @@ export async function paste(at: Pt | null = pointer(), e?: ClipboardEvent) {
     await pasteExternalText(plainFromEvent, at);
     return;
   }
-  toast(t("There's no drawing, picture or text to paste. Copy something first, here or in another app."));
+  toast(t("There's no drawing, image or text to paste. Copy something first, here or in another app."));
 }
 /** The copied layers in the design being pasted into, another tab's or page's (PiLight#225): the same one, else one of its
  *  color and type, which keeps its own settings there, else it comes along with its settings. */

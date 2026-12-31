@@ -14,7 +14,7 @@ this page are in mm; you can switch to inches in **Preferences**.
    toolbar.
 
 The dialog has a tab for each thing your laser can be calibrated for. Each tab is a short list of numbered steps beside
-a picture: the next step is outlined, and finished steps get a tick. The line at the bottom says what the tab's test
+an image: the next step is outlined, and finished steps get a tick. The line at the bottom says what the tab's test
 does. Results are saved to the laser as soon as you save them; press **Done** to close.
 
 Some tabs put their test on a page of its own, called **Calibration**, and take it away again when you press **Done**,
@@ -59,7 +59,7 @@ You need a letter-size sheet (8.5 × 11 in) of black scratch paper, or another s
 2. Press **Add the Squares**. Check the **Speed**, **Power** and **DPI** (and **Frequency** or **Q-Pulse** where your
    laser has them). The first settings, 15 % at 450 mm/s, are a fair start on most lasers.
 3. Focus on the sheet and press **Run**. **Stop** appears while they burn.
-4. When they've burned, press **Measure**. PiLight takes a new photo and finds the squares. The picture shows green
+4. When they've burned, press **Measure**. PiLight takes a new photo and finds the squares. The image shows green
    crosses where they landed.
 5. Check the table (**Now** and **Measured**) and press **Save Calibration**.
 
@@ -67,7 +67,7 @@ PiLight says how well the squares agree. If they're more than 0.5 mm apart, chec
 sharp, then measure again. If the burn is turned compared with the photo, PiLight warns you: it can't correct a turn,
 so check that the camera and the laser's axes are square.
 
-The scroll wheel zooms the picture in towards the sheet; double-click it to see the whole bed.
+The scroll wheel zooms the image in towards the sheet; double-click it to see the whole bed.
 
 ## Scale (with a ruler)
 
@@ -96,14 +96,14 @@ it shows. This test finds how far to move the rows at each speed.
    **Slowest** and **Fastest** speed you engrave at and the **Power**, and press **Frame** to see where the card goes. On
    a laser with two tubes, pick the tube first: each has its own table.
 2. Press **Engrave the Card**. It has a row for each of five speeds, and nine blocks in a row, each with a different offset.
-3. In each row, find the block whose upright bars have the sharpest, straightest edges, and click it in the picture. The
+3. In each row, find the block whose upright bars have the sharpest, straightest edges, and click it in the image. The
    numbers 1 to 9 are engraved above the columns too. Leave a row out if you can't tell.
 4. For fine work, press **Make a Finer Card**, engrave it and pick again. If the best block was the first or last in its
    row, the button says **Go Further** and the next card goes on from there.
 5. Press **Save Scanning Offset**.
 6. **Engrave the Test Pattern** engraves two blocks for each speed: 1 without the offset, 2 with it. Block 2 should be the sharper.
 
-It works on engraved fills and pictures. Cuts, outlines and offset fills stay where they are. The preview shows the design
+It works on engraved fills and images. Cuts, outlines and offset fills stay where they are. The preview shows the design
 as it should come out, not the moved rows. If no block in a row is sharp, check the belts and the lens first.
 
 You can see and change the table in **Device Settings ▸ Work Area & Motion** (see
@@ -123,7 +123,7 @@ The test always burns without the existing correction, so you can run it again a
   take the phone's angle and lens out of the photo, so it's the most exact. Pick the paper (**A4**, **Letter**, **A3**
   or **Tabloid**) and press **Print the Sheet…**. If the paper is smaller than the field, PiLight says it covers only
   the middle; A3 or Tabloid covers more.
-  If the sheet opens without its black dots (Word leaves them out), press **Save as Picture…** and print that instead.
+  If the sheet opens without its black dots (Word leaves them out), press **Save as Image…** and print that instead.
   Either way, check the print with a ruler: PiLight says how far apart the corner dots should be.
 - **Plain scrap (no printer):** plain paper, card or black scratch paper. PiLight measures from the four burned
   crosses instead (or you use a ruler). It's a little less exact, since a phone's angle can look like the laser's own
@@ -151,17 +151,17 @@ Pick how you'll measure it:
 - **Photo:** with a steel ruler, measure the **Top edge**, from the middle of the top-left cross (the one with the small
   square beside it) to the middle of the top-right cross. Then take a photo of the whole sheet from straight above, in
   even light, without shadows or glare. Standing back a little and using the phone's 2× lens gives a straighter
-  picture. Send it to the computer (AirDrop, email…) and drop it on the picture in the dialog, or click it to choose
+  image. Send it to the computer (AirDrop, email…) and drop it on the image in the dialog, or click it to choose
   the file. On plain scrap, PiLight also asks for the **Left edge** (top-left cross to bottom-left cross).
 - **Flatbed scan:** lay the sheet face down on a scanner and scan the whole burn (300 or 600 DPI is plenty), then drop
-  the scan on the picture. A scan is true to size, so there's nothing to measure. If the file doesn't say what
+  the scan on the image. A scan is true to size, so there's nothing to measure. If the file doesn't say what
   resolution it was made at, type it in **Resolution**.
 - **Ruler only:** no photo or scanner. Measure six lengths between the crosses, middle to middle: the **Top edge**,
   **Bottom edge**, **Left edge** and **Right edge**, and both diagonals (**Top-left to bottom-right** and
   **Bottom-left to top-right**). A ruler only sees the crosses, so this fixes the field's size and squareness but not a
   bulge between them.
 
-PiLight says how many dots it found. The picture colors each dot by how far it landed from where it should: green
+PiLight says how many dots it found. The image colors each dot by how far it landed from where it should: green
 close, yellow up to 1 mm off, red further.
 
 ### 5. Save the calibration
@@ -193,7 +193,7 @@ job will burn.
    scale.
 4. The frame starts again after each nudge. When the red square sits on the burned one, press **Stop Frame**.
 
-Each nudge is saved to the laser as you go. The picture in the dialog draws the red frame's offset ten times larger, so
+Each nudge is saved to the laser as you go. The image in the dialog draws the red frame's offset ten times larger, so
 you can see each nudge.
 
 ## Laser timing
@@ -204,7 +204,7 @@ For galvo lasers on JCZ and BSL cards. It finds delays that make lines start and
    **Speed** (30 % at 1000 mm/s to start), then press **Burn**.
 2. PiLight burns a grid of small squares, one row per delay, five values per row, 50 µs apart, with your laser's own
    value in the middle. A short line over the top-left square shows which way up the grid is.
-3. Look closely at each row (a magnifier helps) and click the cleanest square in that row in the dialog's picture.
+3. Look closely at each row (a magnifier helps) and click the cleanest square in that row in the dialog's image.
    Your laser's current value is in bold.
    - **Laser on delay** (JCZ cards only): too short gives a blob or hook where each line starts; too long, the start
      is missing.
@@ -257,17 +257,17 @@ make sure you focused on the object).
 
 ## Camera
 
-For lasers with a camera mounted over the bed. It lines the camera's picture
+For lasers with a camera mounted over the bed. It lines the camera's image
 up with where the laser burns, so photos on the canvas show exactly where things will go.
 
 1. Press **Align the camera…** (or **Align again…**). The **Align camera** window opens.
 2. Pick the camera over your laser, or **Use a photo of the bed…** taken from directly above. Press **Next**.
 3. Lay a letter sheet of black scratch paper landscape near the middle of the bed and focus on it. On a larger bed,
    PiLight spreads the squares over **The whole work area** instead: lay a piece of black paper or card under each of
-   the nine places shown. If the camera's picture cuts off a side of the bed, make **Width between the outer squares** or
+   the nine places shown. If the camera's image cuts off a side of the bed, make **Width between the outer squares** or
    **Height between the outer squares** smaller first, so the camera sees all nine. Change the speed and power if they don't suit your laser, then press **Run**. PiLight
    engraves nine small squares.
-4. Press **Squares are engraved — take picture**. PiLight finds the squares by itself. If it needs help, click the
+4. Press **Squares are engraved — take photo**. PiLight finds the squares by itself. If it needs help, click the
    centre of each square in turn as it asks.
 5. Press **Check alignment**. PiLight shows the accuracy (average and worst square). Leave **Correct lens distortion
    automatically** on unless the fit is poor.
@@ -275,12 +275,12 @@ up with where the laser burns, so photos on the canvas show exactly where things
 
 The camera must not move after this. Align again if you bump it or change the lid height.
 
-**Off toward the edges of a large bed?** The lens bends the picture more the further you go from its middle, and PiLight
+**Off toward the edges of a large bed?** The lens bends the image more the further you go from its middle, and PiLight
 only knows how much as far out as the squares go. Set **Squares over** to **The whole work area** and align again. The
 height matters too: something thicker or thinner than what you aligned with looks shifted, more so toward the edges, so
 lay the squares at the height of the material you'll use.
 
-**A square cut off by the picture's edge?** Don't guess where its center is: that throws the whole alignment off. Go back,
+**A square cut off by the image's edge?** Don't guess where its center is: that throws the whole alignment off. Go back,
 make the width or height between the outer squares smaller and engrave them again.
 
 A camera over the bed is lined up with the burn, so it can't measure the laser's own size. For that, use the
@@ -290,8 +290,8 @@ A camera over the bed is lined up with the burn, so it can't measure the laser's
 
 PiLight tells you what went wrong in the dialog. The usual causes and fixes:
 
-- **PiLight couldn't find the squares** (Position and scale): make sure the whole sheet is in the picture and evenly lit, then measure again. If the squares are faint, burn them again with a little more power.
-- **PiLight couldn't find the printed sheet's black targets** (Galvo lens, photo): get the whole sheet in the picture, flat, in even light without shadows or glare.
+- **PiLight couldn't find the squares** (Position and scale): make sure the whole sheet is in the image and evenly lit, then measure again. If the squares are faint, burn them again with a little more power.
+- **PiLight couldn't find the printed sheet's black targets** (Galvo lens, photo): get the whole sheet in the image, flat, in even light without shadows or glare.
 - **The printed targets don't line up**: the sheet isn't lying flat, or the photo is blurred. Take another from a little further back (the 2× lens helps).
 - **Found only some of the crosses or dots**: take the photo again, closer and in even light. If the burn is faint, burn a new sheet with a little more power or a smaller **Interval**.
 - **Found the crosses but not the small square**: take the photo again, a little closer.

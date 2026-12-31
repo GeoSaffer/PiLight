@@ -199,7 +199,7 @@ export function cameraError(e: unknown): string {
   const name = (e as DOMException)?.name;
   if (name === "NotAllowedError" && /Linux/.test(navigator.userAgent)) return tr("PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.");
   if (name === "NotAllowedError") return tr("Camera access was refused. Allow PiLight in System Settings → Privacy & Security → Camera, then try again.");
-  if (name === "NotReadableError" || name === "AbortError") return tr("The camera is there, but it didn't start. Close other programs that use it, plug it straight into the computer (not the laser's USB hub), or choose a smaller picture size.");
+  if (name === "NotReadableError" || name === "AbortError") return tr("The camera is there, but it didn't start. Close other programs that use it, plug it straight into the computer (not the laser's USB hub), or choose a smaller image size.");
   if (name === "NotFoundError" || name === "OverconstrainedError") return tr("The camera isn't available — is it plugged in?");
   return tr("Could not open the camera: {e}", { e: String(e) });
 }
@@ -226,7 +226,7 @@ export async function freshFrame(): Promise<void> {
   }
   if (el.currentTime === from) {
     closeCamera();
-    throw new Error(tr("The camera stopped sending pictures. Check its cable, or choose a smaller picture size."));
+    throw new Error(tr("The camera stopped sending images. Check its cable, or choose a smaller image size."));
   }
 }
 
@@ -582,7 +582,7 @@ async function photoNow(): Promise<string> {
   if (calib && isNet(calib.source)) {
     const tab = s.tabId;
     const img = await snapNet(calib.source);
-    if (img.naturalWidth !== calib.imageW || img.naturalHeight !== calib.imageH) throw new Error(tr("The camera's picture has a different size now. Align it again with Tools ▸ Calibrate Laser…."));
+    if (img.naturalWidth !== calib.imageW || img.naturalHeight !== calib.imageH) throw new Error(tr("The camera's image has a different size now. Align it again with Tools ▸ Calibrate Laser…."));
     inTab(tab, () => { setState({ cameraDevice: calib.source }); updateOverlay(); });
     return tr("Photo updated.");
   }
@@ -595,7 +595,7 @@ async function photoNow(): Promise<string> {
       throw new Error(cameraError(e));
     }
     await freshFrame();
-    if (!sameShape(calib, sourceSize())) throw new Error(tr("The camera's picture has a different shape now, so the alignment doesn't fit. Align it again with Tools ▸ Calibrate Laser…."));
+    if (!sameShape(calib, sourceSize())) throw new Error(tr("The camera's image has a different shape now, so the alignment doesn't fit. Align it again with Tools ▸ Calibrate Laser…."));
   }
   if (!updateOverlay()) throw new Error(calib?.source === PHOTO ? tr("Load a new photo with Align… to refresh a photo overlay.") : tr("The camera isn't available — is it plugged in?"));
   return tr("Photo updated.");

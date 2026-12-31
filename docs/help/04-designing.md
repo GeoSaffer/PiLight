@@ -49,7 +49,7 @@ With the {{tools.select}} **Select & move** tool (**V**):
   {{size.unlock}} unlock and stretch freely. Hold Shift while dragging any handle to keep the proportions.
 - To skew, drag a side's middle handle along that side instead of in or out: the opposite side stays where it is and the
   rest leans over. Hold Shift for steps of 15°. The start of the drag decides which it is. Skewed text can still be typed
-  in, and pictures skew too.
+  in, and images skew too.
 - Drag the round handle above the selection to rotate it. Hold Shift to turn in 15° steps.
 - **Edit ▸ Invert Selection** (**⇧⌘I**, Ctrl+Shift+I) selects everything that isn't selected, and lets go of what is.
 - **Edit ▸ Select by Size…** selects every object at least, or at most, as big as the size you type. It starts with the size of
@@ -250,7 +250,7 @@ Number boxes, here and in the rest of PiLight, take a little arithmetic too:
 - A mouse wheel over a box or a slider steps it: with Ctrl 5 steps at a time, with Shift 10. In a panel or window that
   scrolls, click in the box first, so scrolling past never changes a setting. A trackpad doesn't step.
 
-> **Tip:** Imported pictures can get a center anchor of their own: turn on **Preferences… ▸ Workspace ▸ Imported
+> **Tip:** Imported images can get a center anchor of their own: turn on **Preferences… ▸ Workspace ▸ Imported
 > images ▸ Anchor new images from their center**.
 
 ## Sizes and parameters
@@ -506,7 +506,7 @@ nothing is selected, except objects on locked and hidden layers.
 ### Optimize Nodes
 
 **Optimize Nodes…** draws the selected shapes with as few nodes as possible, without changing how they look. That helps
-with traced pictures and with files from other programs that come with thousands of nodes. It's with the **Edit nodes** tools on the left
+with traced images and with files from other programs that come with thousands of nodes. It's with the **Edit nodes** tools on the left
 (press the small corner of the button), and in the right-click menu while you edit nodes.
 
 - The window shows the new outline and its nodes, and how many it saves. Nothing changes until you press **Optimize**, and one
@@ -514,7 +514,7 @@ with traced pictures and with files from other programs that come with thousands
 - **May differ by up to** is how far the new outline may be from the old one. More saves more nodes. Small shapes are kept closer.
 - **Turn basic shapes into PiLight shapes** finds circles, rectangles, stars and other basic shapes and gives them their settings
   back, such as a corner radius.
-- **Rough ones may differ by up to** is for shapes traced from a picture, where a circle is never quite round.
+- **Rough ones may differ by up to** is for shapes traced from an image, where a circle is never quite round.
 
 Both join the selected objects on each layer into one object.
 
@@ -551,7 +551,7 @@ to move to another layer. Only closed shapes can be offset. Both places remember
 
 ### Smooth to curves
 
-The {{tools.smooth}} Smooth button on the **Shape Tools** toolbar turns jagged outlines (from traced pictures, offsets, polylines) into
+The {{tools.smooth}} Smooth button on the **Shape Tools** toolbar turns jagged outlines (from traced images, offsets, polylines) into
 smooth curves; sharp corners stay sharp. **Tolerance** is how far the curve may stray from the outline: bigger gives
 fewer nodes and smoother curves. Click **Smooth**.
 
@@ -581,7 +581,7 @@ What happens depends on how you swipe:
 - **On Fill layers** a swipe in the middle of a shape makes a hole. On Line and Cut layers a swipe that touches no lines
   does nothing.
 
-Everything under the eraser is erased, selected or not, so hide or lock layers you want to keep safe. Pictures aren't
+Everything under the eraser is erased, selected or not, so hide or lock layers you want to keep safe. Images aren't
 erased. Press **Esc** before you let go to change your mind, or undo afterward.
 
 Text, barcodes and shapes with settings become plain outlines once you've erased part of them. When a
@@ -589,7 +589,7 @@ shape comes apart, each piece is an object of its own, so you can select, move o
 
 ### Convert to Bitmap
 
-Right-click shapes or text and choose **Convert to Bitmap** to turn them into one picture in the same place, on an
+Right-click shapes or text and choose **Convert to Bitmap** to turn them into one image in the same place, on an
 Image layer. Shapes on line layers come out as thin outlines, everything else filled.
 
 ## Align and distribute
@@ -752,7 +752,7 @@ you used last.
 Choose **File ▸ Import Image…** (**⌘I**, Ctrl+I), the {{file.import}} import button on the **File** toolbar, or drop files onto the
 window. You can pick several files at once. PiLight imports:
 
-- **SVG** drawings. Pictures inside the file come in too, on an Image layer; pictures it only links to are skipped. Text is
+- **SVG** drawings. Images inside the file come in too, on an Image layer; images it only links to are skipped. Text is
   skipped as well: convert it to paths in the program that made the file first. A drawing that fits the work area keeps its place; otherwise it's centered.
   Each shape in the file is an object of its own, and they come in as one group. **Ungroup** it, or
   [enter the group](#groups), to select single shapes, put them on other layers and so on.
@@ -760,9 +760,9 @@ window. You can pick several files at once. PiLight imports:
   object per outline.
 - **DXF** drawings (from CAD programs).
 - **PDF** and **AI** (Adobe Illustrator) files. When a file has several pages, PiLight shows them so you can pick which
-  to import; several pages go in side by side, each grouped. Pages with only text or pictures can't be imported.
+  to import; several pages go in side by side, each grouped. Pages with only text or images can't be imported.
 - **LightBurn projects** (**.lbrn**, **.lbrn2**): see below.
-- **Pictures**: PNG, JPG, BMP, GIF, TIFF and WebP.
+- **Images**: PNG, JPG, BMP, GIF, TIFF and WebP.
 
 **Colors become layers.** Each color in an SVG, PDF, AI or DXF drawing goes on a layer of the same color, and everything in
 one color shares a layer, so you can set up each color on its own. A layer that already has the color is used; an empty
@@ -776,15 +776,15 @@ larger than the work area, PiLight scales it down to fit, keeping its proportion
 that has to be cut at its real size, check that the file was saved in the units you expected. PDF pages placed side by side
 are scaled so that the largest page fits by itself.
 
-Pictures go on an Image layer (a new one is made if there isn't one). They start at the size set by
+Images go on an Image layer (a new one is made if there isn't one). They start at the size set by
 **Preferences… ▸ Workspace ▸ Imported images**:
 
 - **Resolution**: sets their starting size. At 254 dpi each pixel is 0.1 mm.
-- **Shrink large imports to fit the work area**: pictures and drawings larger than the work area are scaled down to its size.
+- **Shrink large imports to fit the work area**: images and drawings larger than the work area are scaled down to its size.
   Turn it off to import everything at full size; PiLight then warns you when a DXF, PDF or AI drawing is too large.
-- **Convert color images to grayscale**: shows color pictures in gray, the way they engrave. It's off to start with. The
+- **Convert color images to grayscale**: shows color images in gray, the way they engrave. It's off to start with. The
   laser always engraves them in gray.
-- **Show images with adjustments**: shows pictures as they'll engrave, dithering and all. It's off to start with.
+- **Show images with adjustments**: shows images as they'll engrave, dithering and all. It's off to start with.
 
 > **Tip:** Open lines from DXF and SVG files often don't quite meet. Run **Auto-join** and **Delete Duplicates** (see
 > [Shape tools](#auto-join-and-delete-duplicates)) before cutting.
@@ -805,31 +805,31 @@ A project with several pages (LightBurn 2.2) keeps them: each LightBurn page bec
 name, with the project's layers. **Import Image…** puts the first page on the page you're on and adds the others after it.
 
 Each LightBurn layer becomes a PiLight layer with its settings (sub-layers too). LightBurn's tool layers, T1 and T2,
-become **Tool** layers, which the laser never runs. Shapes, pictures and groups keep
+become **Tool** layers, which the laser never runs. Shapes, images and groups keep
 their places. A line layer with a kerf offset comes in as a **Cut** layer with the same number. A 3D sliced
-picture's cleanup comes in as a Fill sub-layer that cleans after the same number of slices; where it was switched off,
+image's cleanup comes in as a Fill sub-layer that cleans after the same number of slices; where it was switched off,
 so is the sub-layer. Text can still be typed in and put on a path, if its font is
 on this computer. Without the font, or when it's bent or on a path in LightBurn, it comes in as the outlines LightBurn
 saved, so it can't be retyped. Text with no saved outlines is skipped. Barcodes come in as PiLight barcodes you can still edit, at the same size and place; a turned one
 comes in as outlines, and types PiLight doesn't make (Aztec or PDF417, say) are skipped. PiLight tells you what it
 skipped. If the design doesn't fit your work area where it was, it's centered.
 
-## Pictures
+## Images
 
-Photos and other pictures are engraved dot by dot. How they're turned into dots (the image mode) and how fine the
+Photos and other images are engraved dot by dot. How they're turned into dots (the image mode) and how fine the
 lines are is set on their layer; see [Layers](05-layers.md).
 
 ### Adjust Image
 
-Select a picture and click the small {{edit.pencil}} pencil button at its top-right corner to change its
+Select an image and click the small {{edit.pencil}} pencil button at its top-right corner to change its
 tones, with a preview of the dots the laser will burn.
 
 <!-- screenshot: the Adjust Image dialog, picture as imported beside how it will engrave -->
 
 - At the top, choose **Side by side**, **Before | after** (drag the divider) or **As engraved only**, and the
   material to show the burn on: **Light material**, **Wood**, or **Dark (slate, anodized)**. Scroll on the preview to
-  zoom; **Fit** shows the whole picture and **1:1 dots** one dot per screen pixel.
-- **Tones**: the chart shows how much of the picture is at each shade. Drag its ▲ markers to set the black and white
+  zoom; **Fit** shows the whole image and **1:1 dots** one dot per screen pixel.
+- **Tones**: the chart shows how much of the image is at each shade. Drag its ▲ markers to set the black and white
   points, or click **Auto levels** to stretch the darkest and lightest tones to black and white.
 - **Brightness** and **Contrast**.
 - **Gamma**: below 1 lightens the mid-tones, above 1 darkens them.
@@ -838,45 +838,45 @@ tones, with a preview of the dots the laser will burn.
 - **Negative (burn the light parts)**: for dark materials where the burn comes out light, such as slate or anodized
   aluminum.
 
-Under **Engraving** are the picture's layer settings: **Image mode**, **Line interval** (the distance between
+Under **Engraving** are the image's layer settings: **Image mode**, **Line interval** (the distance between
 engraved lines; **DPI** is the same setting counted in dots per inch), and for halftone **Halftone cell** and
-**Halftone angle**. These change the whole layer, including any other pictures on it.
+**Halftone angle**. These change the whole layer, including any other images on it.
 
 **Reset** clears the tone settings and puts the layer settings back as they were when the dialog opened. **OK** keeps
 the changes (one step to undo); **Cancel** throws them away.
 
-### Tracing a picture
+### Tracing an image
 
-Tracing turns a picture into outlines you can cut or mark along. Right-click a picture and choose:
+Tracing turns an image into outlines you can cut or mark along. Right-click an image and choose:
 
 - **Trace ▸ Simple** (also **Tools ▸ Trace Image Simple**, **⌥T**, Alt+T): smooth outlines round the dark areas.
 - **Trace ▸ Centerlines**: one line down the middle of each stroke, for line drawings and handwriting. Put the
   result on a line layer to mark each stroke once.
-- **Trace ▸ Exact**: stays as close to the picture as it can, with more nodes. In a picture that is only black and
+- **Trace ▸ Exact**: stays as close to the image as it can, with more nodes. In an image that is only black and
   white, such as pixel art or a QR code, it follows the pixels themselves.
 
-The picture stays; the outlines are added on top of it.
+The image stays; the outlines are added on top of it.
 
-### Masking a picture to a shape
+### Masking an image to a shape
 
-A mask cuts a picture to a shape, a photo in a heart for example:
+A mask cuts an image to a shape, a photo in a heart for example:
 
 1. Draw a closed shape, right-click it and choose {{tools.makeMask}} **Make Mask**. The shape gets a dashed outline and a slider.
-2. Drag the mask onto the picture. What the mask keeps shows as it will be, and the rest of the picture turns faint. Move, size or
+2. Drag the mask onto the image. What the mask keeps shows as it will be, and the rest of the image turns faint. Move, size or
    turn the mask until you like what you see.
-3. Set the slider: white keeps the picture as it is, gray fades it, and black hides it.
-4. Click **Apply Mask** beside the slider. What's left is a picture that fits in the mask, and you can move it anywhere.
+3. Set the slider: white keeps the image as it is, gray fades it, and black hides it.
+4. Click **Apply Mask** beside the slider. What's left is an image that fits in the mask, and you can move it anywhere.
 
-- **To change the mask later,** select the picture and click {{tools.makeMask}} **Edit Mask** at the corner of its frame. The whole
-  picture and the mask come back. Click **Apply Mask** again when you're done.
-- **Remove Mask** (right-click) brings the whole picture back at any time and turns the mask into an ordinary shape again. This and
+- **To change the mask later,** select the image and click {{tools.makeMask}} **Edit Mask** at the corner of its frame. The whole
+  image and the mask come back. Click **Apply Mask** again when you're done.
+- **Remove Mask** (right-click) brings the whole image back at any time and turns the mask into an ordinary shape again. This and
   Edit Mask also work after you save and open the project again.
-- **A mask is never engraved.** Until you apply it, the whole picture is, so PiLight asks before it starts such a job.
-- **Several masks** can lie on one picture, each with its own shade. They're applied together. A mask that touches two pictures
+- **A mask is never engraved.** Until you apply it, the whole image is, so PiLight asks before it starts such a job.
+- **Several masks** can lie on one image, each with its own shade. They're applied together. A mask that touches two images
   goes with the one it covers most of.
 - **To cut the piece out round the photo as well,** copy the shape before you make it a mask, and after applying the mask choose
   **Paste in Place** (right-click).
-- In a design from PiLight 1.4, a crop may still follow its shape. **Apply Mask** cuts that picture down too.
+- In a design from PiLight 1.4, a crop may still follow its shape. **Apply Mask** cuts that image down too.
 
 **Make Mask** and **Apply Mask** are also on the Shape Tools toolbar and in the **Tools** menu.
 
@@ -931,7 +931,7 @@ The {{tools.apps}} Apps button on the rail opens three built-in tools:
 A project can hold several pages, each a design of its own with its own layers and undo history: the front and back of
 a sign, or different jobs for the same customer. The page controls are at the bottom left of the design area.
 
-- Click the page name to see all pages with small pictures of them, and click one to switch to it.
+- Click the page name to see all pages with small images of them, and click one to switch to it.
 - {{page.rename}} **Rename this page** (the pencil button), or double-click the page name.
 - {{page.add}} **Add a page**: a new empty page that starts with this page's layer settings.
 - {{page.duplicate}} **Duplicate this page**: a copy of everything on it.
@@ -959,7 +959,7 @@ Undo works on them.
 Each object belongs to one layer, and the layer's settings decide how it burns. To move objects to another layer,
 select them, right-click and choose the layer under **Move to Layer**. A tick shows the layer they're all on already.
 
-Pictures can only go on Image layers, and shapes and text only on other kinds of layer, so layers that don't suit the
+Images can only go on Image layers, and shapes and text only on other kinds of layer, so layers that don't suit the
 selection are grayed out. See [Layers](05-layers.md) for setting up layers.
 
 ## The right-click menu
@@ -997,7 +997,7 @@ While editing nodes, right-clicking opens the node menu instead (see [Editing no
   there, and if there isn't one, their layer comes along with its settings.
 - **Paste** also takes what you copied in another drawing app, such as Adobe Illustrator or Inkscape: select the shapes
   there, copy, and paste in PiLight. Each color goes on a layer of its own, as when you import a file. Text has to be turned
-  into outlines before you copy it. A copied picture can be pasted too, and copied words become a text object. PiLight pastes whatever was copied last, here or in
+  into outlines before you copy it. A copied image can be pasted too, and copied words become a text object. PiLight pastes whatever was copied last, here or in
   the other app.
 - **Edit ▸ Paste in Place** (**⇧⌘V**, Ctrl+Shift+V) puts what you copied or cut in PiLight exactly where it was.
 - **Edit ▸ Duplicate** (**⌘D**, Ctrl+D) makes a copy just beside the original in one step. Turn on **Preferences ▸

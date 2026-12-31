@@ -53,7 +53,7 @@ async function run(line: Pt[], width: number) {
   const e = await erasedItems(doc, line, width);
   if (!e) {
     const onPicture = inBurnOrder(doc).some((i) => i.kind === "image" && pickable(i, doc) && line.some((p) => hitDist(i, p, 0, true) != null));
-    if (onPicture) toast(t("The eraser works on shapes, not pictures."));
+    if (onPicture) toast(t("The eraser works on shapes, not images."));
     return;
   }
   const cur = getState();

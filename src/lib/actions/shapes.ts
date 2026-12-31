@@ -151,7 +151,7 @@ export async function convertToBitmap() {
   const st = getState();
   if (heldBack(st.selection)) return;
   const vecs = selectedItems().filter((i): i is VectorItem => i.kind === "vector");
-  if (!vecs.length) return toast(t("Select shapes or text to turn into a picture."), "error");
+  if (!vecs.length) return toast(t("Select shapes or text to turn into an image."), "error");
   const b = unionBox(vecs);
   if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(isFinite)) return;
   const pad = 0.5; // mm of white round the edge, so outlines aren't cut off
@@ -230,7 +230,7 @@ export const canApplyMask = () => toApply().length > 0 || masksToApply().length 
 export async function applyMask() {
   if (toApply().length) return keepCrop();
   const on = masksToApply();
-  if (!on.length) return toast(selectedItems().some(isMask) ? t("Drag the mask onto a picture first.") : t("Turn a shape into a mask with Make Mask, and put it on the picture."), "error");
+  if (!on.length) return toast(selectedItems().some(isMask) ? t("Drag the mask onto an image first.") : t("Turn a shape into a mask with Make Mask, and put it on the image."), "error");
   const masks = on.flatMap((o) => o.masks);
   await cropPictures(on.map((o) => o.pic), on.map((o) => ({ ...o.pic, mask: o.masks.flatMap((m) => closedOf(m.paths)), maskBy: o.masks.map((m) => m.id) })), masks);
 }
@@ -262,7 +262,7 @@ async function cropPictures(was: ImageItem[], pics: ImageItem[], shapes: VectorI
       const { dataUrl, el } = imageCache.get(it.imageId) ?? {};
       const loaded = dataUrl && el?.complete && el.naturalWidth;
       if (!loaded && !shapes.some(isMask)) continue; // a crop from 1.4 stays as it is without its picture
-      if (!loaded) throw new Error(t("The picture is still loading. Try again in a moment."));
+      if (!loaded) throw new Error(t("The image is still loading. Try again in a moment."));
       const W = el.naturalWidth, H = el.naturalHeight, gray = shapes.filter(isMask).filter((m) => it.maskBy?.includes(m.id) && shadeOf(m) > 0);
       const part = neededPart(it, W, H) ?? (gray.length ? { x: 0, y: 0, w: W, h: H, place: { x: it.x, y: it.y, w: it.w, h: it.h } } : null);
       if (!part) continue;

@@ -528,7 +528,7 @@ async function prepareJobRun(before: number): Promise<{ doc: import("../types").
   await textsDrawn(); // words just typed
   if (hasVariableText()) await refreshVariableText(); // dates / times are "now"
   // a mask that's only lying there does nothing yet
-  if (maskWaits({ ...getState(), selectedOnly: runsSelected(getState()) }) && !(await ask(t("A mask lies on a picture but isn't applied yet, so the whole picture will be engraved."), { title: t("Mask not applied"), kind: "warning", okLabel: t("Engrave it whole"), cancelLabel: t("Cancel") }))) return null;
+  if (maskWaits({ ...getState(), selectedOnly: runsSelected(getState()) }) && !(await ask(t("A mask lies on an image but isn't applied yet, so the whole image will be engraved."), { title: t("Mask not applied"), kind: "warning", okLabel: t("Engrave it whole"), cancelLabel: t("Cancel") }))) return null;
   // the selection may have changed while that was asked or drawn
   if (noneSelected()) return null;
   const doc = runDoc(getState().doc, getState()); // the design as it burns, with that text

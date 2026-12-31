@@ -242,7 +242,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
               <div className="row">
                 <Segmented<Paper> value={paper} onChange={setPaper} options={PAPERS} />
                 <button className="btn small" disabled={busy === "print"} onClick={print}>{t("Print the Sheet…")}</button>
-                <button className="btn small" disabled={busy === "print"} onClick={savePicture} title={t("If the sheet opens without its black dots (in Word, for example), save it as a picture and print that")}>{t("Save as Picture…")}</button>
+                <button className="btn small" disabled={busy === "print"} onClick={savePicture} title={t("If the sheet opens without its black dots (in Word, for example), save it as an image and print that")}>{t("Save as Image…")}</button>
               </div>
               {card && <div className="muted-text">{t("Check the print with a ruler: the corner dots should be {length} apart, center to center.", { length: fmtLen(card.ring, units) })}</div>}
               {card?.short && <div className="muted-text">{t("This paper covers the middle {length} of the field. A bigger sheet (A3 or Tabloid) calibrates more of it.", { length: covered })}</div>}
@@ -312,7 +312,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
           ) : scanned ? (
             <>
               <div>
-                {t("Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty), then drop the scan on the picture. A scan is true to size, so there's nothing to measure.")}
+                {t("Lay the sheet face down on a flatbed scanner and scan the whole burn (300 or 600 DPI is plenty), then drop the scan on the image. A scan is true to size, so there's nothing to measure.")}
               </div>
               <div className="grid2">
                 <Num label={t("Resolution")} unit="DPI" value={dpi} min={0} step={1} digits={0} blank={0} spin={false}
@@ -334,7 +334,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
               </div>
               {!photo && (
                 <div className="muted-text">
-                  {t("Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little and using the phone's 2× lens gives a straighter picture. Send it to this computer (AirDrop, email…) and drop it on the picture.")}
+                  {t("Then take a photo of the whole sheet, from above, in even light without shadows or glare. Standing back a little and using the phone's 2× lens gives a straighter image. Send it to this computer (AirDrop, email…) and drop it on the image.")}
                 </div>
               )}
               {noSheet && (

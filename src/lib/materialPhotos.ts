@@ -44,7 +44,7 @@ export function photoUrl(id: string): Promise<string> {
  *  into the file, such as where it was taken. */
 function jpegOf(src: HTMLImageElement | HTMLVideoElement): string {
   const [w, h] = src instanceof HTMLVideoElement ? [src.videoWidth, src.videoHeight] : [src.naturalWidth, src.naturalHeight];
-  if (!w || !h) throw new Error(t("That picture is empty."));
+  if (!w || !h) throw new Error(t("That image is empty."));
   const k = Math.min(1, SIDE / Math.max(w, h));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(w * k));

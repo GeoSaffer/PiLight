@@ -18,10 +18,10 @@ A layer is a color plus a set of laser settings.
   out. PiLight has 100 colors chosen to be easy to tell apart, and gives a new layer the one that stands out most from those
   on the page. LightBurn's own colors are below them, and layers from a LightBurn project keep theirs.
 - **Objects.** Every object belongs to exactly one layer. To move shapes and text to another layer, select them and
-  click that layer in the list. Pictures stay where they are when you click a layer: right-click one and choose the layer
+  click that layer in the list. Images stay where they are when you click a layer: right-click one and choose the layer
   under **Move to Layer**. Shift-click a layer to select everything on it. Selecting an object also brings up its layer's settings.
 - **Mode.** A layer burns its objects by its mode: **Cut**, **Line**, **Fill**, **Image** or **Tool** (see
-  [Modes](#modes)). Pictures can only go on an **Image** layer, and shapes and text only on the other kinds.
+  [Modes](#modes)). Images can only go on an **Image** layer, and shapes and text only on the other kinds.
 - **Run order.** Layers run from the top of the list down. Drag a layer up or down to change the order. A common
   order is engraving first and cutting last, so parts don't drop or shift before they're engraved. The design is drawn
   the same way: where objects overlap, the one that burns last lies on top, and a click picks it.
@@ -99,9 +99,9 @@ Things to know:
   engraved on the same part: otherwise the cut runs right after its own layer, and the part is loose before the rest is
   engraved. The sub-layer moves to the bottom of the list, under **Run last**. If several run last, they go in the order
   of their layers.
-- Which objects a sub-layer burns depends on its mode. An **Image** sub-layer burns the layer's pictures. A
-  **Cut**, **Line** or **Fill** sub-layer burns its shapes and text, and the outline of each picture: what the picture
-  actually burns, with white and see-through parts left out. So a **Cut** or **Line** sub-layer under a picture traces round it,
+- Which objects a sub-layer burns depends on its mode. An **Image** sub-layer burns the layer's images. A
+  **Cut**, **Line** or **Fill** sub-layer burns its shapes and text, and the outline of each image: what the image
+  actually burns, with white and see-through parts left out. So a **Cut** or **Line** sub-layer under an image traces round it,
   and a **Fill** sub-layer makes a cleanup pass over it. Under [3D slices](#3d-slices-relief) it can also clean
   between the slices.
 
@@ -114,7 +114,7 @@ Pick the mode in the **Mode** list at the top of a layer's settings. **Passes** 
 | **Cut** | Burns along the lines, to go through the material. |
 | **Line** | Burns along the lines, to mark or score the surface. |
 | **Fill** | Engraves the inside of closed shapes, line by line. Open shapes are left out. |
-| **Image** | Engraves a picture. |
+| **Image** | Engraves an image. |
 | **Tool** | Shown on the design but never engraved. |
 
 **Cut** and **Line** both run along the lines of your shapes. The difference is [Kerf offset](#kerf-offset-cut-layers): a **Cut** layer
@@ -123,7 +123,7 @@ on the line. The mode also shows at a glance which layers cut, and settings you 
 under the right type. Picking **Cut** doesn't make the laser burn deeper: power, speed and passes decide whether it goes
 through.
 
-A layer with pictures on it has to stay an **Image** layer, and a layer with shapes or text can't become one.
+A layer with images on it has to stay an **Image** layer, and a layer with shapes or text can't become one.
 Sub-layers can be any mode.
 
 **Tool** layers are for guides, jigs and notes. They're never engraved and aren't counted in the time estimate. With
@@ -407,15 +407,15 @@ it.
 
 ## Image settings
 
-Image layers engrave pictures. The laser scans the picture line by line, like a fill. **Speed**, **Power**,
+Image layers engrave images. The laser scans the image line by line, like a fill. **Speed**, **Power**,
 **Passes**, **Line interval** / **DPI**, **Overscan**, **Scan angle**, **Bi-directional** and **Rotate scan every
 pass** work as they do on [Fill layers](#fill-settings).
 
-Brightness, contrast and other changes to the picture itself are made on the picture, not on the layer.
+Brightness, contrast and other changes to the image itself are made on the image, not on the layer.
 
 ### Image mode
 
-**Image mode** sets how the gray tones of the picture become burns.
+**Image mode** sets how the gray tones of the image become burns.
 
 | Image mode | What it does |
 | --- | --- |
@@ -429,7 +429,7 @@ Brightness, contrast and other changes to the picture itself are made on the pic
 | **Grayscale (variable power)** | Changes the power for every shade instead of making dots. |
 | **3D slices (relief)** | Burns a relief, one depth level a pass. Galvo lasers only. |
 
-A new picture layer starts with **Grayscale** on a diode, fiber, MOPA or UV laser that can change its power as it goes, and with
+A new image layer starts with **Grayscale** on a diode, fiber, MOPA or UV laser that can change its power as it goes, and with
 **Jarvis** on every other laser: a CO2 laser can't vary its power fast enough, and Ruida, Trocen and TopWisdom controllers
 don't take grayscale from PiLight.
 
@@ -457,11 +457,11 @@ In **Halftone**, two fields appear:
 
 ### 3D slices (relief)
 
-**3D slices (relief)** burns a relief, such as a coin, from a grayscale picture: black is burned deepest and white
+**3D slices (relief)** burns a relief, such as a coin, from a grayscale image: black is burned deepest and white
 not at all. It's offered on galvo lasers only.
 
 - **Passes** becomes **Slices** (up to 256): one pass for each depth step. Each pass burns, at full **Power**, only
-  where the picture is darker than in the pass before, so black is burned every pass and white never. More slices
+  where the image is darker than in the pass before, so black is burned every pass and white never. More slices
   give smoother slopes and take longer.
 - **Scan angle** starts at 15° (unless you had set one), ready for **Rotate scan every pass**.
 - **Focus offset** doesn't apply to 3D slices and is hidden.
@@ -483,7 +483,7 @@ and a higher frequency, clears it:
    after the last. 0 cleans only once, after the last slice.
 
 Each cleaning goes only where the slices since the last one engraved, so finished high parts aren't dulled. Turn on
-**Clean the whole picture** to go over all of it each time. The sub-layer's **Passes** is how many times each cleaning
+**Clean the whole image** to go over all of it each time. The sub-layer's **Passes** is how many times each cleaning
 goes over it. On a laser that steps the focus down, the cleaning happens at the depth the slices have reached.
 
 **Run last** isn't offered while **Clean every** is set. Cleaning adds time: check the estimate before you start.
@@ -654,7 +654,7 @@ looks best on your material. Then you copy that square's settings into a layer a
 1. Choose **Tools ▸ Material Test…**, or press the {{tools.materialTest}} button on the **Settings** toolbar.
 2. Under **Test type**, choose **Cut** (each square is an outline) or **Engrave** (each square is filled in).
 3. Under **Vertical/Rows**, pick the **Setting** that changes from row to row, with **From**, **To** and **Count**
-   (up to 20). The first value is at the bottom and they go up. The picture on the left shows the values.
+   (up to 20). The first value is at the bottom and they go up. The image on the left shows the values.
 4. Under **Horizontal/Columns**, do the same for a second setting. You can vary **Speed**, **Power**, **Line
    interval**, **Passes** and, on lasers that have them, **Frequency** and
    **Q-Pulse** (the pulse width). If you pick the setting the other one has, the
@@ -676,7 +676,7 @@ looks best on your material. Then you copy that square's settings into a layer a
 
 Each laser remembers its own Test, Label and Outline settings for the next test.
 
-The picture on the left shows the test as you set it up, with each square shaded by how much its settings put into
+The image on the left shows the test as you set it up, with each square shaded by how much its settings put into
 the material: darker for slower, stronger or more passes. It's a guide only; your material decides the real result.
 Under it are the number of squares, the estimated time and the test's size. The dialog warns you if the test is
 bigger than the work area.

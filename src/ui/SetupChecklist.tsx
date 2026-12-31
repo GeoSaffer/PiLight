@@ -95,8 +95,8 @@ export function checklistSteps(m: Machine): Step[] {
   if ((c.camera !== "none" && !(!canCalibrate(m) && c.camera === "field")) || m.camera)
     s.push({
       id: "camera", title: t("Camera"), button: t("Align…"),
-      how: t("Line the camera's picture up with the bed and the laser with the picture (offset and scale), so a design burns on the material where you see it."),
-      look: t("A burned shape lands on its outline in the camera picture."),
+      how: t("Line the camera's image up with the bed and the laser with the image (offset and scale), so a design burns on the material where you see it."),
+      look: t("A burned shape lands on its outline in the camera image."),
     });
   return s;
 }

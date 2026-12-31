@@ -14,7 +14,7 @@ export const THEME_VARS: [string, string][] = [
   ["panel-2", "Raised controls on panels: buttons, the open tab, hovered rows"],
   ["line", "Borders and dividers"],
   ["inset", "Recessed wells: the layer list, layer settings, console, dialog bodies"],
-  ["well", "Picture areas inside dialogs (box maker preview, camera view)"],
+  ["well", "Image areas inside dialogs (box maker preview, camera view)"],
   ["text", "Main text"],
   ["muted", "Secondary text, labels and hints"],
   ["accent", "Focus rings, hovered borders, links and highlights"],

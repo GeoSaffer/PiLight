@@ -323,10 +323,10 @@ for a laser on USB. Disconnect the laser to change it.
 - **Dynamic power (M4)**: power follows speed through corners, so corners don't burn darker. Best for engraving.
   Off means constant power (M3).
 - **Arcs as G2/G3**: sends curves as arcs. Smaller files and smoother curves on controllers that handle arcs well.
-- **G-code clustering**: sends up to 16 pixels of a picture in one line, so the laser gets them sooner and can engrave
-  pictures faster. PiLight asks the laser when it connects and only uses this if the laser says it can (some grblHAL and
+- **G-code clustering**: sends up to 16 pixels of an image in one line, so the laser gets them sooner and can engrave
+  images faster. PiLight asks the laser when it connects and only uses this if the laser says it can (some grblHAL and
   Ortur lasers do: their answer to `$I` has a line such as `[CLUSTER:16]`). It works for scan angles of 0° and 90°. Files
-  you save stay plain G-code. Turn it off if pictures come out wrong.
+  you save stay plain G-code. Turn it off if images come out wrong.
 - **Read from controller ($$)**: while connected, reads the work area, max power, speed and acceleration from the
   controller and fills them in.
 - **Frame with the laser** (GRBL, Marlin and Smoothieware): framing traces the outline with a faint beam you can see, rather than with the laser off.
@@ -375,7 +375,7 @@ shows the manufacturer's value; press it to go back to that. When a newer device
   If it's wrong, every layer burns at the wrong power.
 - **Frame speed** (lasers with a moving head): how fast **Frame** traces. Slow it down when you line up with a printed
   sheet.
-- **Smoke extraction**: the side where the fan or hose draws the smoke off. Fills and pictures then go toward it, line
+- **Smoke extraction**: the side where the fan or hose draws the smoke off. Fills and images then go toward it, line
   by line, so the smoke isn't drawn over what's already engraved. The **Scan angle** of your layers stays as it is. With
   the extraction on the left or right, this needs a scan angle of 90°: lines at 0° already run straight at it.
 - **Max speed**: used for travel moves and time estimates.
@@ -517,7 +517,7 @@ For most lasers:
    small, sharp dot.
 3. **Material test**: opens **Material Test…** to burn a grid of powers and speeds on scrap. Save the best square in
    the Material Library.
-4. **Camera**, if the laser has one: line up the camera picture with the bed.
+4. **Camera**, if the laser has one: line up the camera image with the bed.
 
 For galvo lasers on a JCZ or BSL card the list is in Device Settings ▸ **Advanced** (**Setup Checklist…**), and the
 menu item opens it there:
@@ -545,7 +545,7 @@ If the file has several lasers, PiLight asks which one.
 
 ## PiLight laser device files
 
-A laser device file (.pidev) describes one laser: its settings, its driver, and sometimes pictures, lens corrections
+A laser device file (.pidev) describes one laser: its settings, its driver, and sometimes images, lens corrections
 and the manufacturer's materials. Anyone can make one: a manufacturer, PiLight, or you, in the Laser Device Editor.
 
 To add one, drag the .pidev file onto the PiLight window. PiLight checks it, shows what it adds and asks
@@ -589,7 +589,7 @@ galvo lasers the scan head settings. Not sent: your computer's connection detail
 manufacturer, model and type appear in public.
 
 Rather share it yourself? **Save as File…** saves a .pidev that anyone with PiLight can import by dropping it on the
-window. **Edit as a Device…** opens it in the Laser Device Editor, to add versions, pictures or materials first.
+window. **Edit as a Device…** opens it in the Laser Device Editor, to add versions, images or materials first.
 
 ## The connection log
 

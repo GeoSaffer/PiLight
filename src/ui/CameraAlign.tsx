@@ -232,7 +232,7 @@ export function CameraAlign() {
   const keepAlignment = () => {
     if (!movedCalib) return;
     const f = grabFrame();
-    if (!f || f.width !== movedCalib.imageW || f.height !== movedCalib.imageH) return setErr("This camera's picture has a different size, so it needs aligning again.");
+    if (!f || f.width !== movedCalib.imageW || f.height !== movedCalib.imageH) return setErr("This camera's image has a different size, so it needs aligning again.");
     setState((s) => ({ cameraCalibs: { ...s.cameraCalibs, [machine.id]: { ...movedCalib, source: device } }, cameraOverlay: true }));
     saveCalibs();
     updateOverlay();
@@ -423,7 +423,7 @@ export function CameraAlign() {
               )}
               {!xtoolCam && !net && device !== PHOTO && (
                 <div className="row">
-                  <span>{t("Picture size")}</span>
+                  <span>{t("Image size")}</span>
                   <PopSelect
                     className="auto"
                     value={size}
@@ -435,17 +435,17 @@ export function CameraAlign() {
               )}
               {!xtoolCam && !net && device !== PHOTO && (
                 <div className="muted-text">
-                  {t("If the picture misses part of the bed, try a 4:3 size: many cameras see more with it.")}
-                  {camSizes.now && ` ${t("The camera's picture is now {w} × {h}.", { w: String(camSizes.now.w), h: String(camSizes.now.h) })}`}
+                  {t("If the image misses part of the bed, try a 4:3 size: many cameras see more with it.")}
+                  {camSizes.now && ` ${t("The camera's image is now {w} × {h}.", { w: String(camSizes.now.w), h: String(camSizes.now.h) })}`}
                 </div>
               )}
               {!xtoolCam && net && (
                 <>
                   <div className="row">
                     <input className="grow" autoFocus value={url} placeholder="http://192.168.1.50/photo.jpg" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && !snapping && void useCamera(NET + netUrl(url))} />
-                    <button className="btn small" disabled={!url.trim() || snapping} onClick={() => useCamera(NET + netUrl(url))}>{snapping ? <span className="spinner" /> : t("Take a picture")}</button>
+                    <button className="btn small" disabled={!url.trim() || snapping} onClick={() => useCamera(NET + netUrl(url))}>{snapping ? <span className="spinner" /> : t("Take a photo")}</button>
                   </div>
-                  <div className="muted-text">{t("The web address of the camera's picture. Some lasers share their built-in camera this way over Wi-Fi: the laser's description in Add Device gives the address if PiLight knows it.")}</div>
+                  <div className="muted-text">{t("The web address of the camera's image. Some lasers share their built-in camera this way over Wi-Fi: the laser's description in Add Device gives the address if PiLight knows it.")}</div>
                   {movedCalib && <button className="btn small" onClick={keepAlignment}>{t("Same camera, new address: keep the alignment")}</button>}
                 </>
               )}
@@ -494,7 +494,7 @@ export function CameraAlign() {
                       </label>
                     );
                   })}
-                  <p className="muted-text">{t("The camera has to see all nine squares. If its picture cuts off a side of the bed, make the width or height smaller before you engrave.")}</p>
+                  <p className="muted-text">{t("The camera has to see all nine squares. If its image cuts off a side of the bed, make the width or height smaller before you engrave.")}</p>
                 </>
               )}
               {big && <p className="muted-text">{t("The camera is only accurate as far out as the squares go. Lay them at the height of the material you'll use.")}</p>}
@@ -514,7 +514,7 @@ export function CameraAlign() {
                   : <button className="btn go" disabled={!connected || !squares} onClick={() => startJob()}>{t("Run")}</button>}
                 {!connected && <span className="muted-text">{t("Connect to the laser first, then calibrate it.")}</span>}
               </div>
-              <p className="muted-text">{t("Already engraved the squares? Skip straight to the next step. PiLight finds them in the picture by itself.")}</p>
+              <p className="muted-text">{t("Already engraved the squares? Skip straight to the next step. PiLight finds them in the image by itself.")}</p>
               <svg viewBox={`0 0 ${machine.bedW} ${machine.bedH}`} className="bed-mini">
                 <rect width={machine.bedW} height={machine.bedH} style={{ fill: "var(--bed)", stroke: "var(--grid-major)" }} />
                 {layout?.piece && bedMarks.map((p, i) => <rect key={i} x={p.x - layout.piece! / 2} y={p.y - layout.piece! / 2} width={layout.piece} height={layout.piece} style={{ fill: "#222", stroke: "var(--grid-major)" }} />)}
@@ -538,7 +538,7 @@ export function CameraAlign() {
                 )}
                 <button className="link-btn" disabled={!clicks.length} onClick={() => setClicks(clicks.slice(0, -1))}>{t("Undo last")}</button>
               </div>
-              {big && <div className="muted-text">{t("Is a square cut off by the picture's edge? Don't guess where its centre is: go back, make the width or height smaller and engrave the squares again.")}</div>}
+              {big && <div className="muted-text">{t("Is a square cut off by the image's edge? Don't guess where its centre is: go back, make the width or height smaller and engrave the squares again.")}</div>}
               <div className="pic-holder">
                 <canvas ref={pic} className="pic" style={{ cursor: hover ? "none" : CROSS_CURSOR }} onClick={onPicClick} onMouseMove={(e) => setHover(toImage(e))} onMouseLeave={() => setHover(null)} />
                 {hover && <Loupe frame={frame} at={hover} marks={clicks} over={pic.current} />}
@@ -577,7 +577,7 @@ export function CameraAlign() {
             </>
           )}
           {step === "source" && device !== XTOOL_CAM && <button className="btn primary" disabled={!sourceElement() || snapping} onClick={() => setStep("marks")}>{t("Next")}</button>}
-          {step === "marks" && <button className="btn primary" disabled={snapping || running} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Squares are engraved — take picture")}</button>}
+          {step === "marks" && <button className="btn primary" disabled={snapping || running} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Squares are engraved — take photo")}</button>}
           {step === "click" && (
             <>
               {device !== PHOTO && <button className="btn" disabled={snapping} onClick={capture}>{snapping ? <><span className="spinner" />{t("Taking a photo…")}</> : t("Retake")}</button>}

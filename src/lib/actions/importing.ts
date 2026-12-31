@@ -235,7 +235,7 @@ export async function pasteArt(art: { kind: "svg" | "pdf" | "png" | "txt"; path:
           if (!r.groups.some((g) => g[1].length)) continue;
           placeVector(name, [{ label: "", r }], at);
         } else if (kind === "png") {
-          const { item, scale } = await pictureItem(t("Pasted picture"), await api.readB64(path), "image/png");
+          const { item, scale } = await pictureItem(t("Pasted image"), await api.readB64(path), "image/png");
           addItems(at ? centeredAt([item], at) : [item]);
           if (scale < 1) toast(scaledNote(scale), "info", NOTE_MS);
         } else {

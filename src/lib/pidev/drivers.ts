@@ -385,7 +385,7 @@ export const DRIVERS: DriverDescriptor[] = [
     },
     // what the P-series does differently from the X1 and F2 Ultra (recorded on the P3 and P2S, 2026-12-01/02)
     options: {
-      rasterRules: { values: ["x1", "pSeries"], default: "x1", hint: t("How fills and pictures run: the X1's run-ups and top raster speed, or the P-series' run-ups, accelerations and start time (as xTool Studio)") },
+      rasterRules: { values: ["x1", "pSeries"], default: "x1", hint: t("How fills and images run: the X1's run-ups and top raster speed, or the P-series' run-ups, accelerations and start time (as xTool Studio)") },
       jobFormat: { values: ["xf", "gcode"], default: "xf", hint: t("Jobs go as an .xf file (F2 Ultra) or one packed G-code file (P-series)"), caps: { gcode: { frameWaits: true } } },
       jobStart: { values: ["liftTable", "upload"], default: "liftTable", hint: t("G-code jobs: sent with the request that sets the table (P3) or as a plain upload with the lid shut (P2, P2S)"),
         // framing was recorded on the P3 only, and the F2 Ultra's frame starts by itself with the laser on: never send that

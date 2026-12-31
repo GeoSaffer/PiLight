@@ -45,7 +45,7 @@ function objects(v: unknown, change: boolean): Item[] {
 /** The picture with this id */
 function picture(id: unknown, change: boolean): ImageItem {
   const [it] = objects([id], change);
-  if (it.kind !== "image") throw new No(`${it.name} isn't a picture.`);
+  if (it.kind !== "image") throw new No(`${it.name} isn't an image.`);
   return it;
 }
 /** Makes what the picture's crop leaves out see-through (even-odd, as it's engraved) */
@@ -70,7 +70,7 @@ function layer(v: unknown, mode: "line" | "fill"): string {
   const id = layerForNew(v, mode);
   const l = getState().doc.layers.find((x) => x.id === id);
   if (l?.locked || l?.hidden) throw new No(`The layer ${l.name} is hidden or locked.`);
-  if (l?.mode === "image") throw new No(`The layer ${l.name} is for pictures.`);
+  if (l?.mode === "image") throw new No(`The layer ${l.name} is for images.`);
   return id;
 }
 
@@ -296,7 +296,7 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
       if (apart.reduce((n, a) => n + a.length, 0) > 2000) throw new No("Take 2000 shapes apart at most.");
       if (getState().doc.items.length + apart.reduce((n, a) => n + a.length, 0) > 50000) throw new No("The design has too many objects.");
       const fresh = new Map(was.map((it, i): [string, Item[]] => {
-        if (it.kind !== "vector") throw new No(`${it.name} is a picture.`);
+        if (it.kind !== "vector") throw new No(`${it.name} is an image.`);
         if ((news[i].d == null) === (news[i].shape == null)) throw new No("Give each shape either d or shape.");
         const shape = news[i].shape == null ? null : shapeSpec(news[i].shape), paths = shape ? shapePaths(shape) : drawPath(news[i].d);
         if ((points += paths.reduce((n, p) => n + p.pts.length, 0)) > MOST_POINTS) throw new No("That's too much detail to change at once.");
@@ -335,7 +335,7 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.setPicture": {
     needs: "design.write", writes: true,
     f: async (who, [id, v], bytes) => {
-      const o = object(v, "The picture", ["width", "height", "cut", "edit"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
+      const o = object(v, "The image", ["width", "height", "cut", "edit"]), was = picture(id, true), width = side(o.width, "width"), height = side(o.height, "height"), cut = o.cut === true;
       if (bytes?.length !== width * height * (cut ? 1 : 4)) throw new No(cut ? "opacity must have one byte for each pixel." : "pixels must have four bytes for each pixel.");
       // one that can be changed again keeps the picture it began with, and is cut out of that each time
       const edit = o.edit == null ? null : edited(who, o.edit), from = edit ? mine(who, was)?.from ?? was.imageId : was.imageId;
@@ -350,14 +350,14 @@ const CALLS: Record<string, { needs: Permission | null; writes?: true; f: (who: 
   "design.addPicture": {
     needs: "design.write", writes: true,
     f: async (_who, [p, v], bytes) => {
-      const { width: w, height: h } = object(p, "The picture", ["width", "height"]), o = object(v ?? {}, "Its place", PLACE), width = side(w, "width"), height = side(h, "height");
+      const { width: w, height: h } = object(p, "The image", ["width", "height"]), o = object(v ?? {}, "Its place", PLACE), width = side(w, "width"), height = side(h, "height");
       if (bytes?.length !== width * height * 4) throw new No("pixels must have four bytes for each pixel.");
       const l = o.layer === undefined ? null : getState().doc.layers.find((x) => x.id === o.layer);
-      if (l === undefined || (l && l.mode !== "image")) throw new No("layer must be the id of a layer for pictures.");
+      if (l === undefined || (l && l.mode !== "image")) throw new No("layer must be the id of a layer for images.");
       if (l?.locked || l?.hidden) throw new No(`The layer ${l.name} is hidden or locked.`);
       if (getState().doc.items.length >= 50000) throw new No("The design has too many objects.");
       // 0.1 mm for each pixel, if it doesn't say; with only one side given, the other follows
-      const s = size(o), k = s.width ? s.width / width : s.height ? s.height / height : 0.1, to = place(o), called = o.name === undefined ? "Picture" : name(o.name);
+      const s = size(o), k = s.width ? s.width / width : s.height ? s.height / height : 0.1, to = place(o), called = o.name === undefined ? "Image" : name(o.name);
       const { tabId, pageId } = getState(), imageId = await pictures.write(null, { width, height, bytes, cut: false });
       if (getState().tabId !== tabId || getState().pageId !== pageId) throw new No("Another design came to the front meanwhile.");
       const it: ImageItem = { kind: "image", id: newId(), layerId: l?.id ?? ownImageLayer(), name: called, imageId, x: 0, y: 0, w: s.width ?? width * k, h: s.height ?? height * k, brightness: 0, contrast: 0, gamma: 1, invert: false };

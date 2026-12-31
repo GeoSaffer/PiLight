@@ -248,7 +248,7 @@ function CutLine() {
         </div>
       )}
       <Toggle label={t("Cut holes too")} value={v.holes} onChange={(holes) => set({ holes })} hint={t("Also cut out the holes inside shapes, like the middle of an O")} />
-      {none && !same && <div className="warning">{v.distance < 0 ? t("Nothing fits inside at this distance. Try a smaller one.") : t("There are no closed shapes or pictures to cut round.")}</div>}
+      {none && !same && <div className="warning">{v.distance < 0 ? t("Nothing fits inside at this distance. Try a smaller one.") : t("There are no closed shapes or images to cut round.")}</div>}
       <div className="row">
         <button className={`btn small${layer ? "" : " primary"}`} disabled={same || none} onClick={() => void makeCutLine(v)}>{layer ? t("Update Cut Line") : t("Add Cut Line")}</button>
       </div>

@@ -128,7 +128,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
       const [blackPoint, whitePoint] = await api.imageAutoLevels(im.imageId);
       up({ blackPoint, whitePoint });
       setLevelsNote(blackPoint === 0 && whitePoint === 1
-        ? tr("Nothing to stretch: the picture already goes from black to white.")
+        ? tr("Nothing to stretch: the image already goes from black to white.")
         : tr("Stretched {blackPoint}–{whitePoint} % gray to black–white.", { blackPoint: String(Math.round(blackPoint * 100)), whitePoint: String(Math.round(whitePoint * 100)) }));
     } catch (e) {
       toast(String(e), "error");
@@ -166,8 +166,8 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
           <div className="imgadj-view">
             <div className="row imgadj-viewbar">
               <Segmented<ViewMode> value={mode} onChange={setMode} options={[
-                ["side", tr("Side by side"), tr("The picture as imported next to how it will engrave")],
-                ["split", tr("Before | after"), tr("Drag the divider to compare the picture as imported with how it will engrave")],
+                ["side", tr("Side by side"), tr("The image as imported next to how it will engrave")],
+                ["split", tr("Before | after"), tr("Drag the divider to compare the image as imported with how it will engrave")],
                 ["dots", tr("As engraved only"), tr("Only how it will engrave: the dots the laser burns")],
               ]} />
               <span className="spacer" />
@@ -206,7 +206,7 @@ function Dialog({ original, originalLayer }: { original: ImageItem; originalLaye
             <Select<Dither> label={tr("Image mode")} value={ly.dither} options={MODES} onChange={(dither) => upL(chooseDither(ly, dither))} />
             {/* one setting, two ways to say it: DPI = 25.4 ÷ line interval (mm) */}
             <Slider label={tr("Line interval")} unit="mm" value={ly.interval} min={0.02} max={1} step={0.001} digits={3} reset={originalLayer.interval}
-              onChange={(interval) => upL({ interval })} hint={tr("Distance between engraved lines and dots. Bigger = fewer, coarser dots; the picture stays the same size")} />
+              onChange={(interval) => upL({ interval })} hint={tr("Distance between engraved lines and dots. Bigger = fewer, coarser dots; the image stays the same size")} />
             <Slider label={tr("DPI")} unit="dpi" value={dpi} min={25} max={1270} step={1} digits={0} reset={25.4 / originalLayer.interval}
               onChange={(d) => d > 0 && upL({ interval: Math.round((25.4 / d) * 100000) / 100000 })} hint={tr("Dots per inch: the same setting as the line interval, the other way round")} />
             {prev && <div className="muted-text">{prev.realCols.toLocaleString()} × {prev.realRows.toLocaleString()}{" "}{tr("dots across the same")}{" "}{fmtSizeU(im.w, im.h, units, units === "in" ? 2 : 1)}</div>}
@@ -404,7 +404,7 @@ function Viewer({ prev, orig, mode, material, aspect }: { prev: Preview | null; 
         {!pics && <div className="imgadj-wait">{tr("Making the preview…")}</div>}
       </div>
       <div className="imgadj-zoom">
-        <button className="btn small" onClick={() => setView({ zoom: 1, cx: 0.5, cy: 0.5 })} title={tr("Whole picture (double-click the preview)")}>{tr("Fit")}</button>
+        <button className="btn small" onClick={() => setView({ zoom: 1, cx: 0.5, cy: 0.5 })} title={tr("Whole image (double-click the preview)")}>{tr("Fit")}</button>
         <button className="btn small" onClick={() => setView((v) => clampView({ ...v, zoom: Math.max(1, actual) }))} title={tr("One engraved dot per screen pixel")}>{tr("1:1 dots")}</button>
         <button className="btn small" onClick={() => zoomAt(1 / 1.5)} title={tr("Zoom out (scroll wheel)")}>−</button>
         <button className="btn small" onClick={() => zoomAt(1.5)} title={tr("Zoom in (scroll wheel)")}>+</button>
@@ -522,7 +522,7 @@ function Histogram({ prev, black, white, onChange }: { prev: Preview | null; bla
   return (
     <div
       className="imgadj-hist"
-      title={tr("Tones in the picture: gray = original, colored = adjusted. Drag the markers to set the black and white points")}
+      title={tr("Tones in the image: gray = original, colored = adjusted. Drag the markers to set the black and white points")}
       onPointerDown={(e) => {
         const v = at(e);
         drag.current = Math.abs(v - black) <= Math.abs(v - white) ? "b" : "w";

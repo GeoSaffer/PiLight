@@ -53,14 +53,14 @@
   },
   {
     "name": "render_design",
-    "title": "Picture of the design",
+    "title": "Image of the design",
     "description": "A PNG of the design on the work area, as the layers' colors, with a 10 mm grid (darker every 50 mm). Use it to check your work.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "width_px": {
           "type": "number",
-          "description": "Picture width in pixels (200 to 1600, default 900)"
+          "description": "Image width in pixels (200 to 1600, default 900)"
         },
         "selected_only": {
           "type": "boolean",
@@ -167,18 +167,18 @@
   },
   {
     "name": "add_picture",
-    "title": "Add picture",
-    "description": "Add a picture (PNG, JPG, BMP, GIF, TIFF or WebP) on an image layer, to be engraved. Give path for a file on this computer, or data for a small one. Pictures engrave in gray: dark is engraved, white and transparent areas aren't. For a relief on a galvo laser, add a depth map (black deepest, white the surface) and set its layer's dither to slices.",
+    "title": "Add image",
+    "description": "Add an image (PNG, JPG, BMP, GIF, TIFF or WebP) on an image layer, to be engraved. Give path for a file on this computer, or data for a small one. Images engrave in gray: dark is engraved, white and transparent areas aren't. For a relief on a galvo laser, add a depth map (black deepest, white the surface) and set its layer's dither to slices.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "path": {
           "type": "string",
-          "description": "Full path of the picture on the computer PiLight runs on"
+          "description": "Full path of the image on the computer PiLight runs on"
         },
         "data": {
           "type": "string",
-          "description": "The picture file as base64, instead of path"
+          "description": "The image file as base64, instead of path"
         },
         "x": {
           "type": "number",
@@ -682,7 +682,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave images"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -780,7 +780,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave images"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -864,7 +864,7 @@
         },
         "clean_whole": {
           "type": "boolean",
-          "description": "With clean_every: go over the whole picture each time, not only what the slices since the last clean burned"
+          "description": "With clean_every: go over the whole image each time, not only what the slices since the last clean burned"
         }
       },
       "required": [
@@ -875,7 +875,7 @@
   {
     "name": "add_sub_layer",
     "title": "Add a sub-layer",
-    "description": "Another pass over a layer's objects with its own type and settings, run right after the layer (and after its earlier sub-layers), or after every layer with run_last. E.g. engrave a shape, then cut round it with a cut sub-layer; on an image layer, an engrave sub-layer is a cleanup pass over the area each picture burns, and a line one traces round each picture. It uses the layer's color. Settings left out are the layer's, as a line pass, 1 pass. Returns its id.",
+    "description": "Another pass over a layer's objects with its own type and settings, run right after the layer (and after its earlier sub-layers), or after every layer with run_last. E.g. engrave a shape, then cut round it with a cut sub-layer; on an image layer, an engrave sub-layer is a cleanup pass over the area each image burns, and a line one traces round each image. It uses the layer's color. Settings left out are the layer's, as a line pass, 1 pass. Returns its id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -894,7 +894,7 @@
             "engrave",
             "image"
           ],
-          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave pictures"
+          "description": "cut = burn along the outlines, for going through the material, with a kerf offset; line = burn right along the outlines, for marking or scoring (power, speed and passes decide which really happens); engrave = fill the inside; image = engrave images"
         },
         "offset_pattern": {
           "type": "boolean",
@@ -970,7 +970,7 @@
         },
         "clean_whole": {
           "type": "boolean",
-          "description": "With clean_every: go over the whole picture each time, not only what the slices since the last clean burned"
+          "description": "With clean_every: go over the whole image each time, not only what the slices since the last clean burned"
         }
       },
       "required": [

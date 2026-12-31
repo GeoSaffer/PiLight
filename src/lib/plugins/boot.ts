@@ -77,12 +77,12 @@ export const BOOT = `(function (hostCall, hostLog, hostDone, hostStep, hostNativ
   pilight.design.subject = (id, p) => call("design.subject", [id, p]).then((r) => { if (!r) return null; const { pixels, ...rest } = r; return { ...rest, opacity: pixels }; });
   pilight.design.setPicture = (id, p) => {
     const { pixels, opacity, ...rest } = p ?? {}, bytes = bytesOf(pixels ?? opacity);
-    if (!bytes || (pixels && opacity)) return Promise.reject(new TypeError("Give the picture's pixels, or its opacity, as a Uint8Array."));
+    if (!bytes || (pixels && opacity)) return Promise.reject(new TypeError("Give the image's pixels, or its opacity, as a Uint8Array."));
     return call("design.setPicture", [id, { ...rest, cut: !pixels }], bytes);
   };
   pilight.design.addPicture = (p, place) => {
     const { pixels, ...rest } = p ?? {}, bytes = bytesOf(pixels);
-    return bytes ? call("design.addPicture", [rest, place], bytes) : Promise.reject(new TypeError("Give the picture's pixels as a Uint8Array."));
+    return bytes ? call("design.addPicture", [rest, place], bytes) : Promise.reject(new TypeError("Give the image's pixels as a Uint8Array."));
   };
   pilight.maps.heights = (area, p) => call("maps.heights", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, heights: new Float32Array(pixels.buffer) }));
   pilight.maps.tiles = (area, p) => call("maps.tiles", [area, p]).then(({ pixels, ...rest }) => ({ ...rest, bytes: new Uint8Array(pixels.buffer) }));

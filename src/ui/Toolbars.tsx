@@ -411,8 +411,8 @@ function ShapeBar() {
         )}
       </PopButton>
       <span className="tb-sep" />
-      {btn("tools.makeMask", t("Make Mask"), t(": turn the selected shape into a mask, to put on a picture"), makeMask, picked.some(canBeMask))}
-      {btn("tools.mask", t("Apply Mask"), t(": cut the picture to the mask on it"), () => void applyMask(), canApplyMask())}
+      {btn("tools.makeMask", t("Make Mask"), t(": turn the selected shape into a mask, to put on an image"), makeMask, picked.some(canBeMask))}
+      {btn("tools.mask", t("Apply Mask"), t(": cut the image to the mask on it"), () => void applyMask(), canApplyMask())}
       {btn("tools.textOnPath", t("Put text on path"), t(": lay the text along the other selected shape"), putTextOnPath, canOnPath)}
     </>
   );

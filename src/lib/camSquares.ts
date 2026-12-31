@@ -397,7 +397,7 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
     if (pts?.some((p, i) => {
       const side = i % 3 ? i - 1 : i + 1, px = (Math.hypot(pts[side].x - p.x, pts[side].y - p.y) / L.spacingX) * L.size;
       return Math.min(p.x + 0.5, p.y + 0.5, w - 0.5 - p.x, h - 0.5 - p.y) < 0.52 * px;
-    })) return { cut: true, error: tr("A square is cut off by the picture's edge, so its centre can't be seen. The camera has to see all nine: bring them closer together or try another picture size, then engrave them again.") };
+    })) return { cut: true, error: tr("A square is cut off by the image's edge, so its centre can't be seen. The camera has to see all nine: bring them closer together or try another image size, then engrave them again.") };
     // back to the full picture's pixels
     return pts && { light, centres: pts.map((p) => ({ x: (p.x + 0.5) * f - 0.5, y: (p.y + 0.5) * f - 0.5 })) };
   };
@@ -424,8 +424,8 @@ export function findSquares(img: Img, L: SquareLayout, prior?: (bed: Pt) => Pt):
   }
   return {
     error: counted
-      ? tr("PiLight couldn't find all nine burned squares and the small one beside the top-left square. Make sure the whole sheet is in the picture, evenly lit, then take it again. If the squares are faint, burn them again with a little more power.")
-      : tr("PiLight couldn't see any burned squares in the picture. Check that the squares burned, then take it again."),
+      ? tr("PiLight couldn't find all nine burned squares and the small one beside the top-left square. Make sure the whole sheet is in the image, evenly lit, then take it again. If the squares are faint, burn them again with a little more power.")
+      : tr("PiLight couldn't see any burned squares in the image. Check that the squares burned, then take it again."),
   };
 }
 

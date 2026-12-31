@@ -28,7 +28,7 @@ export function SimMaterialEditor(props: { material: OwnMaterial; isNew: boolean
           <Num label={t("Thickness")} unit="mm" value={m.thickness} min={0.1} max={MOST_THICK} step={0.5} digits={2} onChange={(thickness) => put({ thickness })} />
           <Select<Marks> label={t("How easily it marks")} value={m.marks} options={(Object.keys(MARKS) as Marks[]).map((k) => [k, marks[k]])} onChange={(v) => put({ marks: v })} />
           <Toggle label={t("A laser can cut it")} value={m.cuts} onChange={(cuts) => put({ cuts })} />
-          <p className="muted-text wide">{t("This is only for the picture. It isn't a guide to speed and power for your laser.")}</p>
+          <p className="muted-text wide">{t("This is only for the image. It isn't a guide to speed and power for your laser.")}</p>
         </div>
         <footer>
           {!props.isNew && <button type="button" className="btn" onClick={props.onDelete}>{t("Delete")}</button>}
