@@ -184,7 +184,7 @@ export interface AppState {
   textEditId: string | null;
   /** the Laser test wizard (null = closed): the laser, or none (one that isn't in PiLight can be recorded too);
    *  `runBy` skips the question what should run the laser */
-  laserTest: { machine: Machine | null; runBy?: "pilight" } | null;
+  laserTest: { machine: Machine | null; runBy?: "pilight"; resumed?: boolean } | null;
   materialTestOpen: boolean;
   /** Help ▸ Setup Checklist… (galvo-card lasers: in Device Settings ▸ Advanced) */
   setupOpen: boolean;

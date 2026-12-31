@@ -1462,7 +1462,13 @@ async fn usb_recorder() -> R<serde_json::Value> {
     tauri::async_runtime::spawn_blocking(|| serde_json::json!({ "state": laserlink::usbpcap::state(), "devices": laserlink::usbpcap::devices(), "installs": !store_app::packaged() })).await.map_err(|e| e.to_string())
 }
 
-/// Fetch USBPcap's own installer and open it (`usbpcap_setup`). Not in the Microsoft Store version, which links to its website.
+/// Laser test: restart the computer, on the person's click, to finish setting up USBPcap.
+#[tauri::command]
+fn restart_computer() -> R<()> {
+    usbpcap_setup::restart()
+}
+
+/// Fetch USBPcap's own installer and run it (`usbpcap_setup`). Not in the Microsoft Store version, which links to its website.
 #[tauri::command]
 async fn usbpcap_install() -> R<()> {
     if store_app::packaged() {
@@ -2116,6 +2122,7 @@ fn main() {
             find_usb_lasers,
             usb_recorder,
             usbpcap_install,
+            restart_computer,
             jcz_load_settings,
             jcz_load_cor,
             jcz_save_cor,

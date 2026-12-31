@@ -1,6 +1,6 @@
-//! "Install USBPcap" in Test My Laser (Windows): fetches USBPcap's own installer from its developer, checks that it's the
-//! very file PiLight was tried with, and starts it. Windows asks for permission, and the person clicks through it. Nothing
-//! of USBPcap comes with PiLight (its driver is GPLv2, and people who don't record another app never need it).
+//! "Set Up" in Test My Laser (Windows): fetches USBPcap's own installer from its developer, checks that it's the very file
+//! PiLight was tried with, and runs it. Windows asks for permission; there's nothing else to click (the user, 2026-12-30:
+//! "as simple and seamless as we can"). Then the computer has to be restarted once. Nothing of USBPcap comes with PiLight (its driver is GPLv2, and people who don't record another app never need it).
 #![cfg_attr(not(windows), allow(dead_code))]
 use std::io::Read;
 use std::time::Duration;
@@ -33,7 +33,7 @@ fn fetch() -> R<Vec<u8>> {
     Ok(file)
 }
 
-/// Fetch, check and run the installer; back when its window is closed.
+/// Fetch, check and run the installer; back when it's done.
 #[cfg(windows)]
 pub fn install() -> R<()> {
     let file = fetch()?;
@@ -49,6 +49,14 @@ pub fn install() -> R<()> {
 #[cfg(not(windows))]
 pub fn install() -> R<()> {
     Err("USBPcap is for Windows only.".into())
+}
+
+/// Restart Windows. Not forced: an app with unsaved work can still hold it up and ask.
+pub fn restart() -> R<()> {
+    #[cfg(windows)]
+    return std::process::Command::new("shutdown").args(["/r", "/t", "0"]).spawn().map(|_| ()).map_err(|e| format!("Couldn't restart the computer: {e}. Restart it from the Start menu."));
+    #[cfg(not(windows))]
+    Err("Restart the computer yourself.".into())
 }
 
 #[cfg(windows)]
@@ -70,11 +78,14 @@ fn run(path: &std::path::Path, file: &[u8]) -> R<()> {
     info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
     info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
     info.lpFile = wide.as_ptr();
+    // no pages to click through; a message still shows if something is wrong
+    let quiet = [b'/' as u16, b'S' as u16, 0];
+    info.lpParameters = quiet.as_ptr();
     info.nShow = 1; // a normal window
     // the installer itself asks Windows for administrator rights
     if unsafe { ShellExecuteExW(&mut info) } == 0 {
         return Err(match unsafe { GetLastError() } {
-            ERROR_CANCELLED => "USBPcap wasn't installed: Windows needs your permission for it.".into(),
+            ERROR_CANCELLED => "Nothing was set up: Windows needs your permission. Click Set Up again and choose Yes.".into(),
             c => format!("Windows couldn't open the USBPcap installer (error {c}). Get it from the USBPcap website instead."),
         });
     }
@@ -85,7 +96,7 @@ fn run(path: &std::path::Path, file: &[u8]) -> R<()> {
         }
     }
     if laserlink::usbpcap::state() == "missing" {
-        return Err("USBPcap wasn't installed. Try again when you're ready.".into());
+        return Err("The setup didn't finish. Click Set Up to try again.".into());
     }
     Ok(())
 }
@@ -108,11 +119,11 @@ mod tests {
         assert_eq!(fetch().unwrap().len(), SIZE);
     }
 
-    /// On Windows, signed in: opens the real installer and waits until its window is closed.
+    /// On Windows, signed in: runs the real installer.
     #[cfg(windows)]
     #[test]
     #[ignore]
-    fn opens_the_real_installer() {
+    fn runs_the_real_installer() {
         install().unwrap();
     }
 }

@@ -77,7 +77,7 @@ import { reportedModelPatch } from "./lib/pidev/deviceUpdates";
 import { LIBRARY, iconPath, libInfo } from "./lib/shapeLibrary";
 import { initSimLink } from "./lib/simLink";
 import { watchFirstJobs } from "./lib/verifyLaser";
-import { autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
+import { reopenLaserTest, autoConnect, connectionClosed, setMaterialHeight } from "./lib/actions";
 import { measured as pluginsMeasured } from "./lib/plugins/steps";
 import { getPlugins, toolsFrom, usePlugins } from "./lib/plugins/host";
 import { PluginIcon } from "./ui/PluginsDialog";
@@ -166,9 +166,12 @@ export default function App() {
           // and connect the laser, if that's switched on: the tab in front's, now that it's known which that is
           if (ms.length) return autoConnect();
         });
-        // no lasers yet: set one up first; otherwise the welcome, if it's due
-        if (!ms.length) setState({ addLaserOpen: true });
-        else if (shouldWelcome()) setState({ helpOpen: "start" });
+        // a laser test that waited for a restart comes back; no lasers yet: set one up first; otherwise the welcome, if it's due
+        reopenLaserTest().then((back) => {
+          if (back) return;
+          if (!ms.length) setState({ addLaserOpen: true });
+          else if (shouldWelcome()) setState({ helpOpen: "start" });
+        });
       }),
     );
     let tabsBack = false;

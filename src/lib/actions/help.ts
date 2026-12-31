@@ -37,6 +37,26 @@ export function openLaserTest(m?: Machine, runBy?: "pilight") {
   setState({ laserTest: { machine: m ?? now, runBy } });
 }
 
+const RESUME = "pilight.laserTestResume";
+/** Setting up USB recording needs a restart: the test comes back by itself the next time PiLight opens. */
+export function resumeLaserTest(m: Machine | null) {
+  try { localStorage.setItem(RESUME, JSON.stringify({ id: m?.id ?? null, at: Date.now() })); } catch { /* then it's opened from the menu */ }
+}
+
+/** At launch: open the laser test again if it was waiting for the restart. True when it did. */
+export async function reopenLaserTest(): Promise<boolean> {
+  const kept = (() => { try { return JSON.parse(localStorage.getItem(RESUME) ?? "null") as { id: string | null; at: number } | null; } catch { return null; } })();
+  if (!kept) return false;
+  const state = await api.usbRecorder().then((u) => u.state).catch(() => "no");
+  const old = !(Date.now() - kept.at < 7 * 24 * 3600 * 1000);
+  // PiLight was opened again, but the computer wasn't restarted yet: keep waiting
+  if (state === "restart" && !old) return false;
+  try { localStorage.removeItem(RESUME); } catch { /* opens once more at worst */ }
+  if (state !== "ready" || old) return false;
+  setState({ laserTest: { machine: getState().machines.find((m) => m.id === kept.id) ?? null, resumed: true } });
+  return true;
+}
+
 export async function reportIssue(kind: "bug" | "feature") {
   const q = new URLSearchParams({ template: `${kind}.yml` });
   const m = getState().machine;

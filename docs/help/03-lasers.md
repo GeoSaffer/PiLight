@@ -496,18 +496,19 @@ If a step has no data, PiLight says so and tells you what to check.
 
 #### Galvo lasers on USB (Windows only)
 
-Lasers with a galvo card on USB, such as BSL and EZCAD cards, can be recorded on Windows. It takes **USBPcap**, a small
-free program from another developer that lets PiLight see what your app sends over USB. You install it once:
+Lasers with a galvo card on USB, such as BSL and EZCAD cards, can be recorded on Windows. The first time, there's a short setup:
 
-1. Pick your laser in the test. PiLight says when USBPcap is missing.
-2. Click **Install USBPcap**. PiLight downloads its installer from its developer on GitHub, checks that it's the genuine file
-   and opens it. Windows asks for your permission. You can also get it yourself with **Open the USBPcap Website**, which is the
-   only way in the Microsoft Store version of PiLight.
-3. Restart the computer, then open the test again.
+1. Pick your laser in the test and click **Set Up**. Choose **Yes** when Windows asks.
+2. Save your work and click **Restart Now**.
+3. After the restart, open PiLight. The test comes back by itself.
 
-After that nothing changes in your app. Windows asks for your permission when you press **Start recording**. Leave the laser
-switched on and plugged in until you finish. If PiLight says nothing was recorded, stop, unplug the laser's USB cable, plug it
-in again and start the recording again. PiLight records only what goes to and from the laser, not your keyboard or anything else on USB.
+After that, press **Start recording**, choose **Yes** when Windows asks, and use your app as you always do while PiLight shows you
+what to do. It records only what goes to and from the laser, not your keyboard or anything else on USB. If PiLight says nothing was
+recorded, stop, unplug the laser's USB cable, plug it in again and start the recording again.
+
+> **Note:** The setup installs **USBPcap**, a small free program from another developer that lets PiLight listen to the laser's USB
+> cable. PiLight downloads it from its developer on GitHub and checks that it's the genuine file. The Microsoft Store version of
+> PiLight opens its website instead, so you can install it yourself. You can remove it in Windows' own list of apps.
 
 If PiLight doesn't know your laser, choose **It isn't listed**, then **Something else on USB**, and pick it from the list.
 

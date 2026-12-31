@@ -46,7 +46,11 @@ const SEND_FOR: Duration = Duration::from_millis(50);
 /// else every later Frame and Start is refused as "busy" until the laser is connected again (issues 245 and 246).
 const DONE_WAIT: Duration = Duration::from_secs(5);
 /// Its answers aren't those of the cards PiLight knows, so it wouldn't understand what it's sent either.
+#[cfg(not(windows))]
 const STRANGE: &str = "This laser's card answers in a way PiLight doesn't know yet, so PiLight can't frame or run jobs on it. If you just switched the laser on, wait until its light says it's ready and try again.";
+/// On Windows PiLight can learn it from the app that runs it (`laserlink::usbpcap`).
+#[cfg(windows)]
+const STRANGE: &str = "This laser's card answers in a way PiLight doesn't know yet, so PiLight can't frame or run jobs on it. If you just switched the laser on, wait until its light says it's ready and try again. To help PiLight learn this laser, choose Help > Test My Laser, then Another app.";
 /// A job this long past its end without a word from the card: the user is told, once.
 const LATE: Duration = Duration::from_secs(10);
 /// Frame loops queued at a time.

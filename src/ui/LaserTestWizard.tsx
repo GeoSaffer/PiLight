@@ -9,7 +9,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { downloadDir, join } from "@tauri-apps/api/path";
 import { api, type UsbRecorder } from "../lib/api";
 import { linkOf } from "../lib/connKinds";
-import { connectLaser, disconnectLaser, frameJob, pauseResume, setJobsHere, startJob, stopLaser } from "../lib/actions";
+import { autosaveTick, resumeLaserTest, connectLaser, disconnectLaser, frameJob, pauseResume, setJobsHere, startJob, stopLaser } from "../lib/actions";
 import { rectPath } from "../lib/geom";
 import { addPage, getState, makeLayer, newId, removePage, setState, switchPage, commit, useStore } from "../lib/store";
 import type { Doc, Machine, VectorItem } from "../lib/types";
@@ -42,7 +42,7 @@ function squareDoc(m: Machine, power: number): Doc {
 
 export function LaserTestWizard() {
   const t = useStore((s) => s.laserTest);
-  return t ? <Wizard key={t.machine?.id ?? ""} machine={t.machine} runBy={t.runBy} /> : null;
+  return t ? <Wizard key={t.machine?.id ?? ""} machine={t.machine} runBy={t.runBy} resumed={t.resumed} /> : null;
 }
 
 interface State {
@@ -56,7 +56,7 @@ interface State {
   text: string; job: string; note: string; contact: string; saved: boolean; issue: string; posting: boolean;
 }
 
-function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight" }) {
+function Wizard({ machine, runBy, resumed }: { machine: Machine | null; runBy?: "pilight"; resumed?: boolean }) {
   const [known] = useState(() => machine && targetOf(machine)); // one object: compared with the picked one
   const [s, put] = useState<State>(() => ({
     page: "who", busy: "", error: "", by: "app",
@@ -159,7 +159,11 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   };
   useEffect(() => () => { void letGo(); api.connlogEnd().catch(() => {}); }, []);
 
-  const lookUsb = () => api.usbRecorder().then((u) => set({ usb: u.state, installs: u.installs, others: u.devices })).catch(() => {});
+  const lookUsb = () => api.usbRecorder().then((u) => {
+    // restarted from the Start menu instead of here: the test comes back then too
+    if (u.state === "restart") resumeLaserTest(machine);
+    set({ usb: u.state, installs: u.installs, others: u.devices });
+  }).catch(() => {});
   useEffect(() => { if (OS === "windows" && s.page === "laser") void lookUsb(); }, [s.page]);
 
   const find = () => run("find", async () => {
@@ -178,7 +182,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     set({ page: "laser" });
     void find();
   };
-  useEffect(() => { if (runBy && machine) choose(runBy); }, []);
+  useEffect(() => { if (runBy && machine) choose(runBy); else if (resumed) choose("app"); }, []);
 
   const begin = async (at: number) => {
     const st = steps[at];
@@ -440,6 +444,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       </>, null],
     laser: () => [
       <>
+        {resumed && <p className="muted-text">{tr("The setup is finished. Carry on here.")}</p>}
         <p className="wiz-lead">{tr("Which laser?")}</p>
         {known && s.target === known
           ? <div className="wiz-found lt-still"><b>{known.name}</b><span className="muted-text">{KIND[known.kind]}{known.address && known.address !== "usb" && known.kind !== "usb" ? ` · ${known.address}` : ""}</span></div>
@@ -470,12 +475,19 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           </div>
         )}
         {target && no && <div className="lt-box"><p><b>{no[0]}</b></p><p>{no[1]}</p></div>}
-        {needsUsb && s.usb !== "no" && (
-          <div className="lt-box"><p><b>{s.usb === "restart" ? tr("Restart the computer to finish installing USBPcap") : tr("Recording this laser needs USBPcap")}</b></p>
-            {s.usb === "restart" ? <p>{tr("Then open this test again.")}</p> : <>
-              <p>{tr("It's a small free program from another developer that lets PiLight see what your app sends to the laser over USB.")}</p>
-              <ol className="lt-list"><li>{s.installs ? tr("Click Install USBPcap. PiLight downloads its installer from its developer and opens it. Windows asks for your permission.") : tr("Download USBPcap from its website and install it.")}</li><li>{tr("Restart the computer, then open this test again.")}</li></ol></>}
-            <div className="row">{s.usb !== "restart" && s.installs && <button className="btn primary" disabled={!!s.busy} onClick={() => run("usbpcap", async () => { await api.usbpcapInstall().finally(lookUsb); })}>{s.busy === "usbpcap" ? tr("Installing…") : tr("Install USBPcap")}</button>}{s.usb !== "restart" && <button className="btn" onClick={() => api.openUrl(USBPCAP)}>{tr("Open the USBPcap Website")}</button>}<button className="btn" onClick={lookUsb}>{tr("Check Again")}</button></div>
+        {needsUsb && s.usb === "restart" && (
+          <div className="lt-box"><p><b>{tr("Restart the computer to finish")}</b></p>
+            <p>{tr("Save your work first. After the restart, open PiLight, and this test comes back by itself.")}</p>
+            <div className="row"><button className="btn primary" disabled={!!s.busy} onClick={() => run("restart", async () => { resumeLaserTest(machine); await autosaveTick(); await api.restartComputer(); })}>{tr("Restart Now")}</button></div>
+          </div>
+        )}
+        {needsUsb && s.usb === "missing" && (
+          <div className="lt-box"><p><b>{tr("One-time setup")}</b></p>
+            <p>{s.installs
+              ? tr("PiLight needs a small free helper, USBPcap, to listen to this laser. Click Set Up and choose Yes when Windows asks. Then restart the computer. You only do this once.")
+              : tr("PiLight needs a small free helper, USBPcap, to listen to this laser. Download it from its website, install it and restart the computer. You only do this once.")}</p>
+            <div className="row">{s.installs && <button className="btn primary" disabled={!!s.busy} onClick={() => run("usbpcap", async () => { await api.usbpcapInstall().finally(lookUsb); })}>{s.busy === "usbpcap" ? tr("Setting up…") : tr("Set Up")}</button>}
+              {(!s.installs || s.error) && <button className="btn" onClick={() => { resumeLaserTest(machine); void api.openUrl(USBPCAP); }}>{tr("Open the USBPcap Website")}</button>}</div>
           </div>
         )}
         {target && no && caps.lastJob && s.target === known && (
@@ -485,7 +497,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
             <div className="row"><button className="btn" disabled={!!s.busy} onClick={fetchJob}>{s.busy || tr("Fetch the job")}</button></div>
           </>
         )}
-        {target && !no && (
+        {target && !no && !needsUsb && (
           <div className="grid2">
             <label className="field"><span className="field-label">{tr("Make and model")}</span><input value={s.model} placeholder={tr("Ortur Laser Master 3")} onChange={(e) => set({ model: e.target.value })} /></label>
             <label className="field"><span className="field-label">{tr("App that works with it")}</span>
@@ -508,7 +520,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           <>
             {target.kind === "serial" ? <p>{tr("Next, you'll add your laser to")}{" "}{app}{" "}{tr("once more, at an address PiLight gives you. Your usual one stays as it is. If")}{" "}{app}{" "}{tr("is connected to the laser now,")}{" "}<b>{tr("quit")}{" "}{app}</b>{" "}{tr("first: only one app can use the USB port.")}</p>
               : way === "bridge" ? <p>{tr("Next, you'll change the laser's address in")}{" "}{app}{" "}{tr("for a few minutes. At the end you change it back to")}{" "}<code>{target.address}</code>.</p>
-              : way === "usb" ? <p>{tr("You use {app} as you always do. Quit it now if it's open, and switch the laser on. Windows asks for your permission when you press Start recording. PiLight records only what goes to and from this laser, not your keyboard or anything else on USB.", { app })}</p>
+              : way === "usb" ? <p>{tr("Quit {app} if it's open, and switch the laser on. Then press Start recording and choose Yes when Windows asks. PiLight shows you what to do, one step at a time. It records only this laser, nothing else on your computer.", { app })}</p>
               : <p>{tr("You use")}{" "}{app}{" "}{tr("as you always do.")}{" "}<b>{tr("Quit")}{" "}{app}</b>{" "}{tr("now if it's open. Your Mac asks for your password when you press Start, so PiLight can")}{" "}{way === "redirect" ? tr("pass the connection through") : tr("listen to your laser's address")}{tr(". That ends when you finish.")}</p>}
             {OS === "mac" && (target.kind === "grbl" || target.kind === "ruida") && <button className="link-btn lt-left" onClick={() => set({ listen: !s.listen })}>{s.listen ? tr("Use the way that needs no password") : tr("I can't change the address in {app}", { app: String(app) })}</button>}
           </>

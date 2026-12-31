@@ -123,8 +123,9 @@ export const api = {
   findUsbLasers: () => invoke<UsbLaser[]>("find_usb_lasers"),
   /** laser test: can a laser on raw USB be recorded here (Windows with USBPcap), and what else is plugged in */
   usbRecorder: () => invoke<{ state: UsbRecorder; devices: { name: string; id: string }[]; installs: boolean }>("usb_recorder"),
-  /** fetch USBPcap's own installer, check it and open it; back when it's closed */
+  /** fetch USBPcap's own installer, check it and run it; back when it's done */
   usbpcapInstall: () => invoke<void>("usbpcap_install"),
+  restartComputer: () => invoke<void>("restart_computer"),
   /** a manufacturer's EZCAD markcfg (+ EZCAD.CFG's work area) → galvo settings; reads files only */
   jczLoadSettings: (path: string, galvo: import("./types").GalvoSettings) =>
     invoke<{ galvo: import("./types").GalvoSettings; workArea: [number, number] | null; found: string[]; corName: string | null; corPath: string | null }>("jcz_load_settings", { path, galvo }),
