@@ -16,7 +16,7 @@ export type MeasureHow =
   | { kind: "center"; bedZ: number }
   | { kind: "bedLift" }
   /** `distance`: what the sensor reads in focus, mm; without it, it's only read */
-  | { kind: "sensor"; distance?: number }
+  | { kind: "sensor"; distance?: number; steps?: number }
   /** the controller's own auto focus (Ruida) */
   | { kind: "own" };
 

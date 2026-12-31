@@ -20,7 +20,7 @@ export const PARAM_INFO: Record<TestParam, { label: string; short: string; unit:
 
 /** each setting's layer field, as `layerFieldsFor` names it */
 export const FIELD: Record<TestParam, string> = { speed: "speed", power: "power", interval: "interval", passes: "passes", frequency: "frequency", pulse: "qPulse" };
-type Fields = { has(key: string): boolean; range(key: string): { min?: number; max?: number } };
+type Fields = { has(key: string): boolean; range(key: string): { min?: number; max?: number }; pulseUnit?: string };
 
 /** What the rows and columns can vary on a laser with these layer fields (no Power on a fixed-power laser, Frequency only
  *  where it has one); an F2 Ultra's diode has no frequency or pulse width, as in the layer pane. */
@@ -35,7 +35,7 @@ export const leftParams = (s: Pick<TestSpec, "rows" | "cols" | "mode">, params: 
 export const settingTexts = (b: TestBase, list: TestParam[], f: Fields, su: SpeedUnit, lu: Units): string[] =>
   list.map((p) => {
     const v = p === "pulse" ? b.pulse ?? Math.min(200, f.range("qPulse").max ?? 200) : b[p];
-    return `${PARAM_INFO[p].label} ${p === "speed" ? fmtSpeed(v, su) : p === "interval" ? fmtLen(v, lu) : p === "power" ? `${v}%` : p === "passes" ? v : `${v} ${PARAM_INFO[p].unit}`}`;
+    return `${PARAM_INFO[p].label} ${p === "speed" ? fmtSpeed(v, su) : p === "interval" ? fmtLen(v, lu) : p === "power" ? `${v}%` : p === "passes" ? v : `${v} ${(p === "pulse" && f.pulseUnit) || PARAM_INFO[p].unit}`}`;
   }).concat(b.air !== false ? tr("Air assist on") : tr("Air assist off"));
 
 export interface Axis {

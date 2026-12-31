@@ -61,6 +61,7 @@ mod tests {
     #[test]
     fn knows_the_cox_card_but_not_every_cypress_chip() {
         assert_eq!(identify(0x04B4, 0x1004, "SEA-LASER"), Some(("bsl", "BSL galvo card")));
+        assert_eq!(identify(0x7580, 0x0101, "BSL-LASER"), Some(("bsl", "BSL galvo card")));
         assert_eq!(identify(0x04B4, 0x1004, "FX2 dev kit"), None);
         assert_eq!(identify(0x9588, 0x9899, "anything"), Some(("bjjcz", "EZCAD (BJJCZ) galvo card")));
         assert_eq!(identify(0x1FC9, 0x201E, ""), Some(("topwisdom", "TopWisdom controller")));

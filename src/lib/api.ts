@@ -132,8 +132,8 @@ export const api = {
   /** a lens corrections file (.cor): the table, and a warning if it's for another lens field */
   /** PiLight's field calibration (and the loaded .cor, if any) saved as an EZCAD .cor file */
   jczSaveCor: (machine: Machine, path: string) => invoke<void>("jcz_save_cor", { machine, path }),
-  jczLoadCor: (path: string, fieldSize: number) =>
-    invoke<[NonNullable<import("./types").GalvoSettings["cor"]>, string | null]>("jcz_load_cor", { path, fieldSize }),
+  jczLoadCor: (path: string, fieldSize: number, bsl: boolean) =>
+    invoke<[NonNullable<import("./types").GalvoSettings["cor"]>, string | null]>("jcz_load_cor", { path, fieldSize, bsl }),
   /** laser test: record the manufacturer's app talking to the laser (Mac; the system asks for the password) */
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
    *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)

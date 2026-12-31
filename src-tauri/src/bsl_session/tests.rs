@@ -31,6 +31,8 @@ struct Card {
     never_done: bool,
     /// "up" goes down on this card
     wrong_way: bool,
+    /// its lift is wired the other way round (the E3)
+    reversed: bool,
     /// it takes the head's move, and nothing moves
     stuck: bool,
     /// it answers as the card of issue 291 does
@@ -80,7 +82,7 @@ impl Pipe for Wire {
                 (3, 0xa0) => {
                     let steps = u16::from_be_bytes([d[8], d[9]]);
                     let was = c.busy_until.is_some_and(|t| t > now);
-                    let up = d[0] == 1;
+                    let up = (d[0] == 2) != c.reversed;
                     c.did.push(if up { Did::Up(steps) } else { Did::Down(steps, was) });
                     let um = steps as i64 * 1000 / 800;
                     c.height += if c.height == 0 || c.stuck { 0 } else if up != c.wrong_way { um } else { -um };
@@ -286,7 +288,7 @@ fn focus_says_how_it_ended() {
             let mut c = r.card.lock().unwrap();
             (c.height, c.stuck) = (height, stuck);
         }
-        r.tx.send(Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0) } }).unwrap();
+        r.tx.send(Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0), steps: None } }).unwrap();
         r.wait(says);
         assert_eq!(r.did(), did, "{says}");
         r.end();
@@ -301,12 +303,35 @@ fn focus_never_goes_on_the_wrong_way() {
         let mut c = r.card.lock().unwrap();
         (c.height, c.wrong_way) = (205_000, true);
     }
-    let focus = || Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0) } };
+    let focus = || Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0), steps: None } };
     r.tx.send(focus()).unwrap();
     r.wait("start with the head above");
     r.tx.send(focus()).unwrap();
     r.wait("can't raise");
     assert_eq!(r.did(), [Did::Up(800)]);
+    r.end();
+}
+
+/// A lift wired the other way round (the XLaserlab E3's): told so, Focus and the Z buttons go the right way at its own steps
+#[test]
+fn a_lift_wired_the_other_way_round() {
+    let r = rig();
+    {
+        let mut c = r.card.lock().unwrap();
+        (c.height, c.reversed) = (205_000, true);
+    }
+    // (the stand-in card counts 800 steps to a mm)
+    r.tx.send(Cmd::Measure { x: 0.0, y: 0.0, bed_w: 140.0, bed_h: 140.0, how: MeasureHow::Sensor { distance: Some(210.0), steps: Some(-800.0) } }).unwrap();
+    r.wait("Focused");
+    r.tx.send(Cmd::Line("$J=G91 G21 Z-1.000 F600 K-800".into())).unwrap();
+    r.tx.send(Cmd::Line("G1 X5".into())).unwrap();
+    r.wait("doesn't take G-code");
+    assert_eq!(r.did(), [Did::Up(800), Did::Up(3200), Did::Down(800, false)]);
+    let mut m = cox();
+    m.galvo.z_reverse = true;
+    r.tx.send(planned(job(&[0.0, 0.5]), m)).unwrap();
+    r.wait("Job finished");
+    assert_eq!(r.did()[3..], [Did::Burned(10), Did::Down(400, false), Did::Burned(10)]);
     r.end();
 }
 

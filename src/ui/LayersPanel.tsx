@@ -702,7 +702,7 @@ export function LayersPanel() {
               <MaterialPicker layerId={layer.id} />
             </>
           ) : layer.mode === "inner" ? (
-            <InnerSettings layer={layer} up={up} rng={rng} frequency={frequencyField()} pulse={has("qPulse")} />
+            <InnerSettings layer={layer} up={up} rng={rng} frequency={frequencyField()} pulse={has("qPulse") && fields.pulseUnit} />
           ) : layer.mode !== "tool" ? (
           <>
           <div className="grid2">
@@ -774,7 +774,7 @@ export function LayersPanel() {
                 {frequencyField()}
                 {/* the xTool F2 Ultra UV takes a frequency only (no pulse width in xTool Studio's jobs) */}
                 {has("qPulse") && (
-                  <Num label={sourceFirst ? t("Q-Pulse") : t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })}
+                  <Num label={sourceFirst ? t("Q-Pulse") : t("Pulse width")} unit={fields.pulseUnit} value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })}
                     hint={rng("qPulse").hint ?? (machine?.kind === "uv" ? t("Pulse length. Frequency and speed matter far more on a UV laser") : sourceFirst ? t("Pulse length (MOPA: shorter pulses for color marking)") : t("MOPA only — shorter pulses for color marking"))} />
                 )}
               </>
@@ -1252,7 +1252,7 @@ function SaveForm({ layerId, onDone }: { layerId: string; onDone: () => void }) 
 }
 
 /** Inner Engraving: what each dot gets. Where the dots are is the plugin's. */
-function InnerSettings({ layer, up, rng, frequency, pulse }: { layer: Layer; up: (p: Partial<Layer>) => void; rng: ReturnType<typeof layerFieldsFor>["range"]; frequency: React.ReactNode; pulse: boolean }) {
+function InnerSettings({ layer, up, rng, frequency, pulse }: { layer: Layer; up: (p: Partial<Layer>) => void; rng: ReturnType<typeof layerFieldsFor>["range"]; frequency: React.ReactNode; pulse: false | "ns" | "µs" }) {
   const c = useStore((s) => crystalOn(s.doc))?.crystal, n = (v: number) => v.toLocaleString();
   return (
     <>
@@ -1261,7 +1261,7 @@ function InnerSettings({ layer, up, rng, frequency, pulse }: { layer: Layer; up:
         <Num label={t("Speed")} unit="mm/s" value={layer.speed} min={Math.max(1, rng("speed").min ?? 0)} max={rng("speed").max} step={rng("speed").step ?? 10} onChange={(speed) => up({ speed })} hint={t("How fast the laser goes from one dot to the next")} />
         <Num label={t("Dot time")} unit="µs" value={layer.dotTime ?? INNER.dotTime} min={10} max={5000} step={10} onChange={(dotTime) => up({ dotTime })} hint={t("How long the laser fires for each dot. Longer makes brighter dots; too long makes the crystal milky or cracks it")} />
         {frequency}
-        {pulse && <Num label={t("Pulse width")} unit="ns" value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} />}
+        {pulse && <Num label={t("Pulse width")} unit={pulse} value={layer.pulseNs} min={rng("qPulse").min ?? 1} max={rng("qPulse").max} step={rng("qPulse").step ?? 1} onChange={(pulseNs) => up({ pulseNs })} />}
       </div>
       {c && <div className="muted-text">{t("{w} × {d} × {h} mm, {dots} dots in {layers} layers, engraved from the bottom up", { w: c.width, d: c.depth, h: c.height, dots: n(c.dots), layers: n(c.layers) })}</div>}
     </>

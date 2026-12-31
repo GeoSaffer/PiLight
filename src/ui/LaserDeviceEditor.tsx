@@ -553,8 +553,8 @@ const SETTING_LABEL: Record<string, string> = {
   offsetX: tr("Offset X (mm)"), offsetY: tr("Offset Y (mm)"), angle: tr("Rotation (°)"), frameSpeed: tr("Frame speed (mm/s)"), jumpSpeed: tr("Jump speed (mm/s)"),
   minJumpDelay: tr("Min jump delay (µs)"), maxJumpDelay: tr("Max jump delay (µs)"), jumpDistanceLimit: tr("Jump distance limit (mm)"),
   laserOnDelay: tr("Laser on delay (µs)"), laserOffDelay: tr("Laser off delay (µs)"), endDelay: tr("End delay (µs)"), polygonDelay: tr("Polygon delay (µs)"),
-  ticklePulseUs: tr("Tickle pulse (µs)"), tickleKhz: tr("Tickle frequency (kHz)"), fpkStartPower: tr("FPK start power (%)"), fpkIncrement: tr("FPK increment"), zStepsPerMm: tr("Powered Z (steps per mm, 0 = not known)"), focusDistance: tr("Focus distance (mm, 0 = not known)"),
-  fiberType: tr("Fiber type"), qPulse: tr("Q-pulse control"), pwm: tr("PWM power control"), tickle: tr("Tickle"),
+  ticklePulseUs: tr("Tickle pulse (µs)"), tickleKhz: tr("Tickle frequency (kHz)"), fpkStartPower: tr("FPK start power (%)"), fpkIncrement: tr("FPK increment"), zStepsPerMm: tr("Powered Z (steps per mm, 0 = not known)"), zReverse: tr("Powered Z the other way round"), focusDistance: tr("Focus distance (mm, 0 = not known)"),
+  fiberType: tr("Fiber type"), qPulse: tr("Q-pulse control"), qPulseUs: tr("Q-pulse in µs sets the source (UV)"), pwm: tr("PWM power control"), tickle: tr("Tickle"),
   sourceOutput: tr("Source output (from 0, -1 = none)"), sourceHigh: tr("Source output high for blue"), irScale1: tr("Infrared scale, galvo 1 (%)"), irScale2: tr("Infrared scale, galvo 2 (%)"), jobOutput: tr("Output on during jobs (from 0, -1 = none)"),
 };
 const labelFor = (k: string) => {
@@ -812,11 +812,13 @@ function VariantsEdit({ j, d, files, setPkg }: { j: Json; d: DriverDescriptor; f
   ]);
   const lensFile = async (i: number) => {
     const { chooseCor } = await import("../lib/jczFiles");
-    const g = await chooseCor({ fieldSize: vs[i].set?.["corrections.lens"]?.fieldSize ?? j.corrections?.lens?.fieldSize ?? j.laser.workArea?.x } as GalvoSettings);
+    const g = await chooseCor({ fieldSize: vs[i].set?.["corrections.lens"]?.fieldSize ?? j.corrections?.lens?.fieldSize ?? j.laser.workArea?.x } as GalvoSettings, undefined, j.driver.id === "bsl");
     if (!g?.cor) return;
     const path = `lens/${vs[i].id}.json`;
     const nf = { ...files, [path]: g.cor };
-    const set = { ...(vs[i].set ?? {}), "corrections.lens": { ...(vs[i].set?.["corrections.lens"] ?? {}), fieldSize: g.fieldSize, cor: path } };
+    // a BSL card's file sets the scales too
+    const mirrors = j.driver.id === "bsl" ? { "driver.settings.galvo1": g.galvo1, "driver.settings.galvo2": g.galvo2 } : {};
+    const set = { ...(vs[i].set ?? {}), ...mirrors, "corrections.lens": { ...(vs[i].set?.["corrections.lens"] ?? {}), fieldSize: g.fieldSize, cor: path } };
     put(vs.map((x, n) => (n === i ? { ...x, set } : x)), nf);
   };
   return (

@@ -1041,7 +1041,7 @@ export async function focusLaser() {
   setState({ measuring: true });
   if (!(await pluginsReady())) return;
   try {
-    await api.measureHeight(s.session, { x: 0, y: 0 }, placedMachine(s.machine), own ? { kind: "own" } : { kind: "sensor", distance });
+    await api.measureHeight(s.session, { x: 0, y: 0 }, placedMachine(s.machine), own ? { kind: "own" } : { kind: "sensor", distance, steps: cardZSteps(s.machine) });
   } catch (e) {
     setState({ measuring: false });
     toast(String(e), "error");
@@ -1299,8 +1299,11 @@ export function canJogZ(m: Machine | null | undefined) {
   return c.jogZ && (m.motion === "galvo" ? c.galvoCard && focuses : !!m.zAxis || focuses);
 }
 
+/** Below 0 where the lift is wired the other way round. */
+const cardZSteps = (m: Machine) => (m.galvo?.zReverse ? -1 : 1) * (m.galvo?.zStepsPerMm || 800);
+
 /** What a galvo card needs to know besides: its Z steps per mm (the COX's when nobody has said). */
-const zSteps = (s: AppState) => (s.machine && capsFor(s.machine).galvoCard && !simulating(s) ? ` K${s.machine.galvo?.zStepsPerMm || 800}` : "");
+const zSteps = (s: AppState) => (s.machine && capsFor(s.machine).galvoCard && !simulating(s) ? ` K${cardZSteps(s.machine)}` : "");
 
 export function jogZ(up: number) {
   const s = getState();

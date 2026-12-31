@@ -406,7 +406,7 @@ export interface GalvoSettings {
   corFile: string;
   /** the lens's full field, mm (0 = the work area's width); from the manufacturer's EZCAD markcfg */
   fieldSize?: number;
-  /** the manufacturer's lens correction table (EZCAD .cor), read in by Rust; PiLight only checks it's there */
+  /** the manufacturer's lens correction table (a .cor of EZCAD or a BSL card), read in by Rust; PiLight only checks it's there */
   cor?: { unitsPerMm: number; dx: number[]; dy: number[] } | null;
   frameSpeed: number;
   maxSpeed: number;
@@ -423,6 +423,8 @@ export interface GalvoSettings {
   maxFreqKhz: number;
   fiberType: string;
   qPulse: boolean;
+  /** UV on a BSL card: the layer's Q-pulse is in µs and is what sets the source, as in LightBurn (the XLaserlab E3) */
+  qPulseUs?: boolean;
   tickle: boolean;
   ticklePulseUs: number;
   tickleKhz: number;
@@ -431,6 +433,8 @@ export interface GalvoSettings {
   fpkIncrement: number;
   /** the powered Z's motor steps per mm (BSL cards; 0 or none = not known, so jobs don't move Z) */
   zStepsPerMm?: number;
+  /** BSL cards: the lift is wired the other way round than the COX's (the XLaserlab E3) */
+  zReverse?: boolean;
   /** what the height sensor reads when this lens is in focus, mm (BSL cards with auto focus; 0 or none = not entered yet, so
    *  Focus asks for it) */
   focusDistance?: number;

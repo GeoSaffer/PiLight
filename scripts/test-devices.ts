@@ -832,7 +832,7 @@ writeFileSync(join(root, "target/catalog-machines.json"), JSON.stringify(LASER_C
     if (k.buttonStart !== old.v2(m) || k.lastJob !== old.v2(m) || k.ownFocus !== old.v2(m)) why("button start / last job / own focus");
     if (k.recorder !== old.recorder(m)) why(`recorder ${k.recorder}`);
     if ((!!k.powerKnown && !k.powerKnown.includes(m.kind)) !== old.powerUnknown(m)) why("power unknown");
-    if (k.corFile !== old.jcz(m)) why("correction file");
+    if (k.corFile !== (old.jcz(m) || m.controller === "bsl")) why("correction file");
     if (k.galvoCard !== old.galvoCard(m) || !!d?.galvoCard !== old.galvoCard(m)) why("galvo card");
     if ((k.makerApp ?? null) !== old.makerApp(m) || (old.makerApp(m) && makerAppFor(m) !== old.makerApp(m))) why("maker's app");
     if (!!k.note !== old.s1(m)) why("note");
@@ -1412,6 +1412,14 @@ for (const name of ["F1 / F1 Ultra", "F2", "F2 Ultra", "F2 Ultra UV"]) {
     return fromCatalog(profiles, maker, model, model.powers[0])!;
   };
   const cox = find("ComMarker", "COX");
+  // the XLaserlab E3: set by its Q-pulse in µs, no power, and its lift wired the other way round
+  {
+    const e3 = find("XLaserlab", "E3 (10 W UV) (150"), f = layerFieldsFor(e3);
+    ok(e3.kind === "uv" && e3.controller === "bsl" && e3.fixedPower && !f.has("power") && f.has("qPulse"), "E3: UV on a BSL card, no power");
+    ok(f.pulseUnit === "µs" && f.range("qPulse").max === 20 && f.range("frequency").min === 40 && layerFieldsFor(cox).pulseUnit === "ns", "E3: its Q-pulse in µs, as in LightBurn");
+    ok(e3.galvo?.zReverse && e3.galvo.zStepsPerMm === 1600 && !e3.galvo.focusDistance && !cox.galvo?.zReverse, "E3: 1600 steps per mm, the other way round");
+    ok(e3.bedW === 150 && e3.galvo?.galvo1.scale === 92.5 && !e3.galvo.cor, "E3: the 150 mm lens, near its size without a correction file");
+  }
   ok(cox.zAxis && cox.galvo?.zStepsPerMm === 800 && layerFieldsFor(cox).has("zStep"), "COX: steps Z down in a job, 800 steps per mm");
   // Focus: every lens its own distance, known only for the COX's 140 mm lens
   {

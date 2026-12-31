@@ -844,7 +844,7 @@ export function BurnFields({ m, layer, setLayer }: { m: Machine; layer: Layer; s
         <Num label={t("Frequency")} unit="kHz" value={layer.frequencyKhz} min={r("frequency").min ?? 1} max={r("frequency").max} step={r("frequency").step ?? 5} onChange={(frequencyKhz) => setLayer({ frequencyKhz })} />
       )}
       {f.has("qPulse") && (
-        <Num label={t("Q-Pulse")} unit="ns" value={layer.pulseNs} min={r("qPulse").min ?? 1} max={r("qPulse").max} step={r("qPulse").step ?? 1} onChange={(pulseNs) => setLayer({ pulseNs })} />
+        <Num label={t("Q-Pulse")} unit={f.pulseUnit} value={layer.pulseNs} min={r("qPulse").min ?? 1} max={r("qPulse").max} step={r("qPulse").step ?? 1} onChange={(pulseNs) => setLayer({ pulseNs })} />
       )}
     </>
   );

@@ -212,6 +212,9 @@ pub struct GalvoSettings {
     /// fiber sources: the source's make, Q-pulse width per layer, standby tickle, first pulse killer
     pub fiber_type: String,
     pub q_pulse: bool,
+    /// UV on a BSL card: the layer's Q-pulse, in µs here, is how long the card's laser signal is on in each period, as
+    /// LightBurn sends it (the XLaserlab E3). Off: from the power (`bsl::pulse`)
+    pub q_pulse_us: bool,
     pub tickle: bool,
     pub tickle_pulse_us: f64,
     pub tickle_khz: f64,
@@ -220,6 +223,8 @@ pub struct GalvoSettings {
     pub fpk_increment: f64,
     /// the powered Z's motor steps per mm (0 = not known: PiLight then won't move Z in a job). 800 on the COX
     pub z_steps_per_mm: f64,
+    /// BSL cards: the lift is wired the other way round than the COX's (the XLaserlab E3)
+    pub z_reverse: bool,
     /// BSL cards in lasers with two sources (blue and infrared): the card output, counted from 0, that picks the
     /// source, set at the start of each job. Below 0: none, and nothing is sent
     pub source_output: i32,
@@ -301,6 +306,7 @@ impl Default for GalvoSettings {
             max_freq_khz: 30.0,
             fiber_type: String::new(),
             q_pulse: false,
+            q_pulse_us: false,
             tickle: false,
             tickle_pulse_us: 1.0,
             tickle_khz: 5.0,
@@ -308,6 +314,7 @@ impl Default for GalvoSettings {
             fpk_start_power: 10.0,
             fpk_increment: 10.0,
             z_steps_per_mm: 0.0,
+            z_reverse: false,
             source_output: -1,
             source_high: true, // the Mecpow X1's; the other way round, the invisible infrared beam would fire instead of blue
             ir_scale1: 0.0,

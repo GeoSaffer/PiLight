@@ -277,7 +277,7 @@ export function GalvoCalibrate({ m, onSave }: { m: Machine; onSave: (c: FieldCor
               <Num label={t("Frequency")} unit="kHz" value={v.frequencyKhz} min={fields.range("frequency").min ?? 1} max={fields.range("frequency").max} step={fields.range("frequency").step ?? 5} onChange={(frequencyKhz) => setBurn({ frequencyKhz })} />
             )}
             {fields.has("qPulse") && (
-              <Num label={t("Q-Pulse")} unit="ns" value={v.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => setBurn({ pulseNs })} />
+              <Num label={t("Q-Pulse")} unit={fields.pulseUnit} value={v.pulseNs} min={fields.range("qPulse").min ?? 1} max={fields.range("qPulse").max} step={fields.range("qPulse").step ?? 1} onChange={(pulseNs) => setBurn({ pulseNs })} />
             )}
           </div>
           <div className="muted-text">{t("Dots too faint or burned through? Change these and burn again on fresh scrap.")}</div>

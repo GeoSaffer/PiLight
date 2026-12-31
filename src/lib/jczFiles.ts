@@ -1,6 +1,6 @@
 // JCZ (EZCAD) lasers: the manufacturer's files. The settings file (`markcfg<N>`, N = the lens) is read once,
 // when someone adds a JCZ laser of their own; the lens corrections file (`.cor`) can also be chosen later in
-// Device Settings ▸ Advanced. Both come on the laser's USB stick or the manufacturer's download.
+// Device Settings ▸ Advanced; a BSL card has such a file too (`lcsparam….cor`). Both come on the laser's USB stick or the manufacturer's download.
 import { t } from "./i18n";
 import { open as openFile } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
@@ -8,8 +8,8 @@ import { toast } from "./store";
 import type { GalvoSettings } from "./types";
 
 /** Ask for a lens corrections file; `suggest` is the one the settings file names (found next to it). Returns the
- *  galvo settings with it, or null if none was chosen. A file for another lens field is warned about, still used. */
-export async function chooseCor(g: GalvoSettings, suggest?: { name: string | null; path: string | null }): Promise<GalvoSettings | null> {
+ *  galvo settings with it, or null if none was chosen. `bsl`: for a BSL card, whose file sets the mirrors' scales too. A file for another lens field is warned about, still used. */
+export async function chooseCor(g: GalvoSettings, suggest?: { name: string | null; path: string | null }, bsl = false): Promise<GalvoSettings | null> {
   const f = await openFile({
     multiple: false,
     title: suggest?.name ? t("Now choose the lens corrections file (the settings name {name})", { name: String(suggest.name) }) : t("Choose the lens corrections file (.cor)"),
@@ -21,10 +21,11 @@ export async function chooseCor(g: GalvoSettings, suggest?: { name: string | nul
     return null;
   }
   try {
-    const [cor, warn] = await api.jczLoadCor(f, g.fieldSize ?? 0);
+    const [cor, warn] = await api.jczLoadCor(f, g.fieldSize ?? 0, bsl);
     // as LightBurn: the lens field comes from the corrections file itself (65536 ÷ its units per mm)
     const fieldSize = Math.round((65536 / cor.unitsPerMm) * 100) / 100;
     toast(warn ? t("{v}. PiLight uses the file's {fieldSize} mm.", { v: String(warn.split(".")[0]), fieldSize: String(fieldSize) }) : t("Lens corrections loaded ({v}, {fieldSize} mm field).", { v: String(f.split(/[\\/]/).pop()), fieldSize: String(fieldSize) }), warn ? "error" : "info");
+    if (bsl) return { ...g, cor, fieldSize, galvo1: { ...g.galvo1, scale: 100 }, galvo2: { ...g.galvo2, scale: 100 } };
     return { ...g, cor, fieldSize };
   } catch (e) {
     toast(String(e), "error");

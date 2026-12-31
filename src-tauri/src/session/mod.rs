@@ -332,6 +332,9 @@ pub enum MeasureHow {
     Sensor {
         #[serde(default)]
         distance: Option<f64>,
+        /// its lift's motor steps per mm, below 0 where the lift is wired the other way round; none: as the COX's
+        #[serde(default)]
+        steps: Option<f64>,
     },
     /// its controller's own auto focus (Ruida): nothing to tell it
     Own,
@@ -468,8 +471,8 @@ mod tests {
         assert!(matches!(r(r#"{"kind":"atPoint","bedBelowFocus":1.25}"#), MeasureHow::AtPoint { bed_below_focus } if bed_below_focus == 1.25));
         assert!(matches!(r(r#"{"kind":"center","bedZ":7.62}"#), MeasureHow::Center { bed_z } if bed_z == 7.62));
         assert!(matches!(r(r#"{"kind":"bedLift"}"#), MeasureHow::BedLift));
-        assert!(matches!(r(r#"{"kind":"sensor"}"#), MeasureHow::Sensor { distance: None }));
-        assert!(matches!(r(r#"{"kind":"sensor","distance":187.5}"#), MeasureHow::Sensor { distance: Some(d) } if d == 187.5));
+        assert!(matches!(r(r#"{"kind":"sensor"}"#), MeasureHow::Sensor { distance: None, steps: None }));
+        assert!(matches!(r(r#"{"kind":"sensor","distance":187.5,"steps":-1600}"#), MeasureHow::Sensor { distance: Some(d), steps: Some(k) } if d == 187.5 && k == -1600.0));
         assert!(matches!(r(r#"{"kind":"own"}"#), MeasureHow::Own));
         assert!(serde_json::from_str::<MeasureHow>(r#"{"kind":"guess"}"#).is_err());
     }

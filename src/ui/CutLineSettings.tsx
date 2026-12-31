@@ -38,7 +38,7 @@ export function CutLineSettings({ layer }: { layer: Layer }) {
         {has("power") && <Num label={t("Power")} unit="%" value={layer.powerMax} min={power.min ?? 0} max={power.max ?? 100} step={power.step ?? 1} onChange={(powerMax) => up({ powerMax })} />}
         <Num label={t("Passes")} value={layer.passes} min={1} max={100} step={1} onChange={(v) => up({ passes: Math.round(v) })} />
         {has("frequency") && <Num label={t("Frequency")} unit="kHz" value={layer.frequencyKhz} min={freq.min ?? 1} max={freq.max} step={freq.step ?? 5} onChange={(frequencyKhz) => up({ frequencyKhz })} />}
-        {has("qPulse") && has("frequency") && <Num label={t("Pulse width")} unit="ns" value={layer.pulseNs} min={pulse.min ?? 1} max={pulse.max} step={pulse.step ?? 1} onChange={(pulseNs) => up({ pulseNs })} />}
+        {has("qPulse") && has("frequency") && <Num label={t("Pulse width")} unit={fields.pulseUnit} value={layer.pulseNs} min={pulse.min ?? 1} max={pulse.max} step={pulse.step ?? 1} onChange={(pulseNs) => up({ pulseNs })} />}
       </div>
       <Toggle label={t("Air assist")} value={layer.airAssist} onChange={(airAssist) => up({ airAssist })} />
       {more}

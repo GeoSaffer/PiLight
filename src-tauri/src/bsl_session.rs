@@ -198,7 +198,7 @@ impl<R: Runtime> Session<R> for Bsl {
             };
             let mut run = ZRun { stretches: rest.len(), down: 0, steps_per_mm: k, rest: VecDeque::new() };
             // a focus offset: down to the first depth before anything burns
-            if let Err(e) = lower(&mut self.link, &mut self.seq, *first_down, &mut run.down, &mut |_| {}) {
+            if let Err(e) = lower(&mut self.link, &mut self.seq, machine.galvo.z_reverse, *first_down, &mut run.down, &mut |_| {}) {
                 h.alert(e);
                 return Next::Go;
             }
@@ -343,7 +343,7 @@ impl<R: Runtime> Session<R> for Bsl {
             crate::session::emit(&h.app, "xtool-height", HeightMsg { height: None, ok: false });
             return;
         }
-        let MeasureHow::Sensor { distance: Some(target) } = how else {
+        let MeasureHow::Sensor { distance: Some(target), steps } = how else {
             // Device Settings ▸ Read It Now: nothing moves
             let r = read_height(&mut self.link, &mut self.screen);
             match &r {
@@ -355,7 +355,7 @@ impl<R: Runtime> Session<R> for Bsl {
             return;
         };
         h.console("info", "Focusing… (the head moves; the laser stays off)".into());
-        let r = self.focus(h, target);
+        let r = self.focus(h, target, steps.filter(|k| k.is_finite() && *k != 0.0).unwrap_or(bsl::Z_STEPS_PER_MM));
         match &r {
             // shown over the app, not only in the Console: a head that doesn't move looks like a button that doesn't work
             Ok((d, true)) => h.all_clear(format!("Focused ✓ (the sensor reads {d:.1} mm)")),
@@ -382,10 +382,11 @@ impl<R: Runtime> Session<R> for Bsl {
         self.last_poll = Instant::now();
     }
 
-    /// The Move pane's Z buttons, as `$J=G91 G21 Z1.000 F600 K800` (K: the laser's Z steps per mm); no G-code otherwise.
+    /// The Move pane's Z buttons, as `$J=G91 G21 Z1.000 F600 K800` (K: the laser's Z steps per mm, below 0 where its lift is
+    /// wired the other way round); no G-code otherwise.
     fn line(&mut self, h: &Host<R>, l: String) {
         let word = |k: char| l.split_whitespace().find_map(|w| w.strip_prefix(k).and_then(|v| v.parse::<f64>().ok())).filter(|v| v.is_finite());
-        let (Some(up), Some(k), true) = (word('Z'), word('K').filter(|k| *k > 0.0), l.starts_with("$J=G91 ")) else {
+        let (Some(up), Some(k), true) = (word('Z'), word('K').filter(|k| *k != 0.0), l.starts_with("$J=G91 ")) else {
             return h.console("error", format!("This laser doesn't take G-code lines ({l})."));
         };
         if self.run.is_some() {
@@ -595,8 +596,9 @@ fn next_strip<R: Runtime>(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: 
 }
 
 /// Lower the head to `to` motor steps below where the job began, and wait until it's there. `down` gets the steps as
-/// soon as the card has taken the move. The move is Focus's, as recorded; only ever down.
-fn lower(link: &mut BslLink, seq: &mut u8, to: i64, down: &mut i64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
+/// soon as the card has taken the move. The move is Focus's, as recorded; only ever down. `reverse`: this laser's lift is
+/// wired the other way round.
+fn lower(link: &mut BslLink, seq: &mut u8, reverse: bool, to: i64, down: &mut i64, listen: &mut dyn FnMut(&mut bool)) -> Result<(), String> {
     let steps = to - *down;
     if steps <= 0 {
         return Ok(());
@@ -605,7 +607,7 @@ fn lower(link: &mut BslLink, seq: &mut u8, to: i64, down: &mut i64, listen: &mut
     for p in bsl::before_motor() {
         link.status(&p)?;
     }
-    link.command(&bsl::packet(bump(seq), &bsl::z_down(n)))?;
+    link.command(&bsl::packet(bump(seq), &bsl::z_move(n as u32, reverse)))?;
     *down += steps;
     // ~2 s for the recorded 15.6 mm move
     wait_idle(link, Duration::from_secs(5 + steps as u64 / 2400), listen).map_err(|_| "The head didn't finish moving down in time, so PiLight stopped the job.".to_string())
@@ -625,7 +627,7 @@ fn next_depth<R: Runtime>(link: &mut BslLink, seq: &mut u8, screen: &mut u8, r: 
     }
     *screen = screen.wrapping_add(2);
     let (job, to) = z.rest.pop_front().unwrap();
-    lower(link, seq, to, &mut z.down, &mut |give_up| {
+    lower(link, seq, r.machine.galvo.z_reverse, to, &mut z.down, &mut |give_up| {
         let before = *heard;
         heard.listen(h, "The laser is busy; stop it first.");
         if *heard == Heard::Stop && before != Heard::Stop {
@@ -692,7 +694,8 @@ const Z_JOG_MM: f64 = 10.0;
 
 impl Bsl {
     /// Move the head up (+) or down by `up` mm, laser off. The first way up on a connection is 1 mm, checked with the
-    /// height sensor: how to go up was worked out, not recorded (`bsl::z_up`), and down is where the material is.
+    /// height sensor: how to go up is from another laser's recording (`bsl::z_move`), and down is where the material is.
+    /// `k`: motor steps per mm, below 0 where the lift is wired the other way round.
     fn move_z<R: Runtime>(&mut self, h: &Host<R>, up: f64, k: f64) -> Result<(), String> {
         const TRY_MM: f64 = 1.0;
         let mut left = up;
@@ -726,11 +729,11 @@ impl Bsl {
     }
 
     fn step_z(&mut self, up: f64, k: f64) -> Result<(), String> {
-        let steps = (up.abs() * k).round();
-        if !(1.0..=u16::MAX as f64).contains(&steps) {
+        let steps = (up.abs() * k.abs()).round();
+        if !(1.0..=200_000.0).contains(&steps) {
             return Err("That step is too small or too large for this laser. Check Z steps per mm in Device Settings.".into());
         }
-        let body = if up > 0.0 { bsl::z_up(steps as u16) } else { bsl::z_down(steps as u16) };
+        let body = bsl::z_move(steps as u32, (up > 0.0) != (k < 0.0));
         for p in bsl::before_motor() {
             self.link.status(&p)?;
         }
@@ -796,7 +799,7 @@ impl Bsl {
 
     /// Auto focus: move the head, down or up, until the sensor reads the lens's own distance. Each move is checked with
     /// the sensor before the next. Gives what the sensor reads in the end, and whether the head had to move.
-    fn focus<R: Runtime>(&mut self, h: &Host<R>, target: f64) -> Result<(f64, bool), String> {
+    fn focus<R: Runtime>(&mut self, h: &Host<R>, target: f64, k: f64) -> Result<(f64, bool), String> {
         if !bsl::FOCUS_RANGE_MM.contains(&target) {
             return Err(format!("A focus distance of {target:.1} mm can't be right. Check it in Device Settings."));
         }
@@ -808,9 +811,9 @@ impl Bsl {
             let Some(closer) = focus_step(d, target, tried)? else { return Ok((d, i > 0)) };
             if closer < 0.0 {
                 // (the first way up on a connection is a short one, checked there)
-                self.move_z(h, -closer, bsl::Z_STEPS_PER_MM).map_err(|e| format!("{e} {FROM_ABOVE}"))?;
+                self.move_z(h, -closer, k).map_err(|e| format!("{e} {FROM_ABOVE}"))?;
             } else {
-                self.step_z(-closer, bsl::Z_STEPS_PER_MM)?;
+                self.step_z(-closer, k)?;
                 tried = true;
             }
             let before = d;

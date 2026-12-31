@@ -148,7 +148,7 @@ function OutlineFields({ cut, source, sources, onChange }: { cut: TestCut; sourc
  *  `varied`: what the rows and columns set instead, which can be set here too, for tests that don't vary it. */
 function BaseFields({ base, params, varied = [], onChange }: { base: TestBase; params: TestParam[]; varied?: TestParam[]; onChange: (p: Partial<TestBase>) => void }) {
   const machine = useStore((s) => s.machine);
-  const { range } = layerFieldsFor(machine);
+  const { range, pulseUnit } = layerFieldsFor(machine);
   const has = (p: TestParam) => params.includes(p);
   const speed = range("speed"), power = range("power"), khz = range("frequency"), ns = range("qPulse");
   const shown = varied.filter(has).map((p) => PARAM_INFO[p].label);
@@ -160,7 +160,7 @@ function BaseFields({ base, params, varied = [], onChange }: { base: TestBase; p
         <Num label={t("Passes")} value={base.passes} min={1} max={100} step={1} onChange={(x) => onChange({ passes: Math.round(x) })} />
         {has("interval") && <Num label={t("Line interval")} unit="mm" pick="layer.interval" value={base.interval} min={0.001} step={0.01} onChange={(x) => onChange({ interval: x })} />}
         {has("frequency") && <Num label={t("Frequency")} unit="kHz" value={base.frequency} min={khz.min ?? 1} max={khz.max} onChange={(x) => onChange({ frequency: x })} />}
-        {has("pulse") && <Num label={t("Q-Pulse")} unit="ns" value={base.pulse ?? Math.min(200, ns.max ?? 200)} min={ns.min ?? 1} max={ns.max} onChange={(x) => onChange({ pulse: x })} />}
+        {has("pulse") && <Num label={t("Q-Pulse")} unit={pulseUnit} value={base.pulse ?? Math.min(200, ns.max ?? 200)} min={ns.min ?? 1} max={ns.max} onChange={(x) => onChange({ pulse: x })} />}
       </div>
       <Toggle label={t("Air assist")} value={base.air !== false} onChange={(air) => onChange({ air })} />
       {shown.length > 0 && <div className="muted-text">{t("In this test the rows and columns set these instead: {list}.", { list: shown.join(", ") })}</div>}

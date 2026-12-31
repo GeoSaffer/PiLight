@@ -1491,11 +1491,16 @@ fn jcz_load_settings(path: String, galvo: pilight_core::machine::GalvoSettings) 
     Ok(MakerGalvo { galvo: g, work_area, found, cor_name: cfg.cor_name.clone(), cor_path: cor_path.map(|p| p.display().to_string()) })
 }
 
-/// Step 2: read a lens corrections file (EZCAD `.cor`). Says when it was made for another lens field than
+/// Step 2: read a lens corrections file (EZCAD `.cor`, or a BSL card's with `bsl`). Says when it was made for another lens field than
 /// `field_size`, but returns it anyway: the user decides.
 #[tauri::command]
-fn jcz_load_cor(path: String, field_size: f64) -> R<(pilight_core::jcz::CorTable, Option<String>)> {
-    let t = pilight_core::jcz::CorTable::parse(&std::fs::read(&path).map_err(|e| format!("Couldn't read {path}: {e}"))?)?;
+fn jcz_load_cor(path: String, field_size: f64, bsl: bool) -> R<(pilight_core::jcz::CorTable, Option<String>)> {
+    let b = std::fs::read(&path).map_err(|e| format!("Couldn't read {path}: {e}"))?;
+    if bsl {
+        // a BSL card's file says both the lens's reach and its work area, so there's nothing to compare it with
+        return Ok((pilight_core::bsl_cor::parse(&b)?, None));
+    }
+    let t = pilight_core::jcz::CorTable::parse(&b)?;
     let warn = (field_size > 0.0 && (t.field_mm() - field_size).abs() > 0.5)
         .then(|| format!("This corrections file is for a {:.0} mm lens field, but the laser's settings say {field_size} mm. It's used anyway; choose another if that's wrong.", t.field_mm()));
     Ok((t, warn))

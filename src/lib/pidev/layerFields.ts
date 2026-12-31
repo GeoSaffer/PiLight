@@ -24,6 +24,8 @@ export interface LayerFields {
   range(key: string): FieldRange;
   /** the source's settings (frequency, Q-pulse) sit with Speed */
   sourceFirst: boolean;
+  /** what the Q-pulse is in: µs on UV lasers whose card takes it as LightBurn does, else ns */
+  pulseUnit: "ns" | "µs";
   /** the laser's own fields (GRBL devices), shown after the standard ones */
   custom: CustomField[];
   driver?: DriverDescriptor;
@@ -101,6 +103,7 @@ export function layerFieldsFor(m: Machine | null | undefined): LayerFields {
       return r;
     },
     sourceFirst: !!d?.layerFields.sourceFirst,
+    pulseUnit: m?.kind === "uv" && m.galvo?.qPulseUs ? "µs" : "ns",
     custom: (m?.customFields ?? customFieldsOf(lf) ?? []).filter((f) => !hidden.has(f.key)),
     driver: d,
   };

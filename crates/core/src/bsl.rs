@@ -121,6 +121,13 @@ pub fn pulse(freq_khz: f64, power: f64) -> (u32, u32) {
     (period as u32, (period * duty).round() as u32)
 }
 
+/// Period and on-time ticks for a UV source set by its Q-pulse, µs: LightBurn sent 40 kHz and 5 µs to an XLaserlab E3 as
+/// 1200 / 240 (2026-12-31). Its own software went as far as nine tenths of the period, so no further here.
+pub fn q_pulse(freq_khz: f64, us: f64) -> (u32, u32) {
+    let period = (TICKS_PER_US * 1000.0 / freq_khz.max(0.1)).round().max(1.0);
+    (period as u32, (us.max(0.0) * TICKS_PER_US).min(period * 0.9).round() as u32)
+}
+
 /// What a fiber or MOPA source is set to. These sources don't use the pulse on-time of `laser_rec`: power is a level
 /// of its own. The record layouts are from a USB recording of a Gweike G2 (fiber, 2026-12-18) and, for MOPA, facts read
 /// from schmnr/beambench (Gweike G3); mirecta/sealaser-galvo (G2) agrees with both. Works on a G2; MOPA not yet tried.
@@ -195,23 +202,29 @@ pub struct Field {
     h: f64,
     k: f64,
     g: GalvoSettings,
+    /// the manufacturer's lens correction goes on top (`bsl_cor`)
+    cor: bool,
 }
 
 impl Field {
     pub fn new(m: &Machine) -> Field {
         // lens A is 140 mm; a bigger lens spreads the same units over more mm
-        let k = UNITS_PER_MM_140 * 140.0 / m.bed_w.max(1.0);
-        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone() }
+        let k = m.galvo.cor.as_ref().map_or(UNITS_PER_MM_140 * 140.0 / m.bed_w.max(1.0), |c| c.units_per_mm);
+        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone(), cor: m.galvo.cor.is_some() }
     }
 
     /// The same mapping for another card, with its own units per mm (JCZ: 65536 over the lens).
     pub fn with_units_per_mm(m: &Machine, k: f64) -> Field {
-        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone() }
+        Field { w: m.bed_w, h: m.bed_h, k, g: m.galvo.clone(), cor: false }
     }
 
     /// Field units (first, second) for design point x, y (mm).
     pub fn units(&self, x: f64, y: f64) -> (u32, u32) {
         let (u, v) = self.units_f(x, y);
+        let (u, v) = match &self.g.cor {
+            Some(c) if self.cor => c.apply(u, v),
+            _ => (u, v),
+        };
         let r = |t: f64| t.round().clamp(0.0, 65535.0) as u32;
         (r(u), r(v))
     }
@@ -363,7 +376,7 @@ fn section_set(s: &crate::plan::Section, m: &Machine, width: &mut Option<u16>) -
         let ns = (m.kind == LaserKind::Mopa).then_some(s.layer.pulse_ns);
         FiberSet::new(freq, power, ns).records(width)
     } else {
-        let (period, on) = pulse(freq, power);
+        let (period, on) = if m.kind == LaserKind::Uv && m.galvo.q_pulse_us { q_pulse(freq, s.layer.pulse_ns) } else { pulse(freq, power) };
         vec![laser_rec(period, on)]
     })
 }
@@ -609,8 +622,9 @@ pub fn hello_jump() -> Vec<u8> {
 // card relays to over the status channel (`aa c1 0c <n> <request>`, then `aa c1 04 <n>` fetches the
 // answer). It read 225.600 mm; Studio sent one head move of 12,480 steps (15.6 mm: 800 steps/mm) and a
 // 2000 wait, then read 210.000 mm and stopped. So the target is 210.0 mm with that lens (140 mm; each
-// lens has its own, Device Settings ▸ Focus distance) and a positive move brings the head closer. A move away was
-// never recorded: see `z_up`, whose first use on a connection is a short one checked with the sensor.
+// lens has its own, Device Settings ▸ Focus distance) and a positive move brings the head closer. The other
+// direction is from a recording of an XLaserlab E3 (`z_move`); the first way up on a connection is a short one checked
+// with the sensor.
 
 /// Head motor steps per mm.
 pub const Z_STEPS_PER_MM: f64 = 800.0;
@@ -664,26 +678,18 @@ pub fn parse_distance(reply: &[u8]) -> Option<f64> {
 
 /// Move the head `mm` closer to the material (positive only: see above), then the 2000 wait Studio sent.
 pub fn z_closer(mm: f64) -> Vec<u8> {
-    z_down((mm.clamp(0.0, FOCUS_MAX_MOVE_MM) * Z_STEPS_PER_MM).round() as u16)
+    z_move((mm.clamp(0.0, FOCUS_MAX_MOVE_MM) * Z_STEPS_PER_MM).round() as u32, false)
 }
 
-/// The same move in motor steps.
-pub fn z_down(steps: u16) -> Vec<u8> {
-    z_move(steps, false)
-}
-
-/// The same move the other way, away from the material. **Not recorded, and not tried on a laser yet**: byte 0 of the
-/// motor record is the rotary's direction (see `rotary_turn`), so it should turn Z round too. Byte 1 doesn't: with it at
-/// 1 an Omni XE's head still went down, by the 1.0 mm asked (issue 265). The session checks the first move up with the
-/// height sensor before it trusts it.
-pub fn z_up(steps: u16) -> Vec<u8> {
-    z_move(steps, true)
-}
-
-fn z_move(steps: u16, away: bool) -> Vec<u8> {
+/// The same move in motor steps, the COX's way down or the other way round. Bit 1 of the motor record's first byte turns Z
+/// (bit 0 turns the rotary, see `rotary_turn`): an XLaserlab E3's own software sent 00 for 5 mm up and 02 for 5 mm down,
+/// 8000 steps each, and 02 for auto focus (2026-12-31). So the E3's lift is wired the other way round than the COX's, where
+/// 00 is down (`GalvoSettings::z_reverse`). 02 is not tried on a COX or an Omni X yet; 01, and byte 1, both went down there
+/// (issue 265). The session checks the first move up with the height sensor.
+pub fn z_move(steps: u32, other: bool) -> Vec<u8> {
     let mut d = vec![0u8; 24];
-    d[0] = away as u8;
-    d[8..10].copy_from_slice(&steps.to_be_bytes());
+    d[0] = if other { 2 } else { 0 };
+    d[6..10].copy_from_slice(&steps.to_be_bytes());
     // the rest as recorded: 07 d0, 27 10, ff 00 00 19 00 ff, 12 c0, 14 00
     d[10..24].copy_from_slice(&[0x07, 0xd0, 0x27, 0x10, 0xff, 0x00, 0x00, 0x19, 0x00, 0xff, 0x12, 0xc0, 0x14, 0x00]);
     [record(3, 0xa0, &d), record(0x0a, 0, &[0, 0, 0x07, 0xd0])].concat()
@@ -800,6 +806,44 @@ mod tests {
         assert_eq!(packet(1, &tried(rotary_turn(-3200, 5333.33))), hex("fe ff 00 2c 01 00 03 a0 1c 00 00 00 00 00 0c 80 00 00 00 00 01 f4 09 42 ff 00 00 19 00 ff 12 c0 14 00 0a 00 08 00 00 00 07 d0 00 7a"));
         // a slow rotary starts slower than it runs
         assert_eq!((rotary_top(400.0), rotary_start(rotary_top(400.0))), (178, 44));
+    }
+
+    #[test]
+    fn the_xlaserlab_e3s_messages() {
+        // its Z moves, but for the speed values after the steps
+        let sent = |r: Vec<u8>| r[4..14].to_vec();
+        assert_eq!(sent(z_move(8000, false)), hex("00 00 00 00 00 00 00 00 1f 40"));
+        assert_eq!(sent(z_move(19679, true)), hex("02 00 00 00 00 00 00 00 4c df"));
+        // LightBurn: 40 kHz, a 5 µs Q-pulse
+        assert_eq!(q_pulse(40.0, 5.0), (1200, 240));
+        assert_eq!(q_pulse(50.0, 200.0), (960, 864));
+        // a longer status than the COX's, with the same fields first
+        let r = hex("fe ff 00 28 80 01 aa 05 00 00 03 00 00 00 00 00 00 00 00 00 7f f1 ff fc 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 af");
+        assert_eq!(parse_status(&r), Some(Status { state: 3, done: false, free: 0x7ff1 }));
+    }
+
+    #[test]
+    fn uv_is_set_by_its_q_pulse_where_the_laser_says_so() {
+        use crate::plan::{Mv, Section};
+        let mut m = Machine { bed_w: 150.0, bed_h: 150.0, kind: LaserKind::Uv, ..Default::default() };
+        m.galvo.max_freq_khz = 200.0;
+        let layer = crate::model::Layer { frequency_khz: 40.0, pulse_ns: 5.0, ..Default::default() };
+        let mv = |x: f64, rapid: bool| Mv { x, y: 75.0, power: if rapid { 0.0 } else { 0.5 }, feed: 30000.0, rapid };
+        let job = Job { sections: vec![Section { layer, moves: vec![mv(70.0, true), mv(80.0, false)].into(), depth: 0.0, repeat: 1 }], start: crate::model::Pt::new(75.0, 75.0) };
+        let has = |m: &Machine, r: Vec<u8>| { let j = encode_job(&job, m); j.start.contains(&r) };
+        assert!(!has(&m, laser_rec(1200, 240)));
+        m.galvo.q_pulse_us = true;
+        assert!(has(&m, laser_rec(1200, 240)));
+        m.kind = LaserKind::Co2;
+        assert!(!has(&m, laser_rec(1200, 240)));
+    }
+
+    #[test]
+    fn the_manufacturers_correction_goes_on_top() {
+        use crate::jcz::{CorTable, COR_N};
+        let mut m = Machine { bed_w: 150.0, bed_h: 150.0, galvo: GalvoSettings::default(), ..Default::default() };
+        m.galvo.cor = Some(CorTable { units_per_mm: 300.0, dx: vec![100; COR_N * COR_N], dy: vec![-50; COR_N * COR_N] });
+        assert_eq!(Field::new(&m).units(85.0, 65.0), (CENTRE + 3000 - 100, CENTRE + 3000 + 50));
     }
 
     #[test]

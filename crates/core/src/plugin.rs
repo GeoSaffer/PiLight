@@ -682,7 +682,11 @@ static BSL: Planned = Planned {
     id: "bsl", name: "BSL galvo", controller: Controller::Bsl, ext: "bsl",
     // the ComMarker COX's BSL card (2026-12-02): Cypress 04B4:1004, "SEATHINKING" / "SEA-LASER". 04B4:1004 is also
     // Cypress's stock number, so it only counts with the SEA-LASER name.
-    usb: &[UsbId { vid: 0x04B4, pid: 0x1004, product: "SEA-LASER", name: "BSL galvo card" }],
+    usb: &[
+        UsbId { vid: 0x04B4, pid: 0x1004, product: "SEA-LASER", name: "BSL galvo card" },
+        // the XLaserlab E3's (2026-12-31): "SEATHINKING" / "BSL-LASER", with the card maker's own number
+        UsbId { vid: 0x7580, pid: 0x0101, product: "", name: "BSL galvo card" },
+    ],
 };
 static RUIDA: Ruida = Ruida;
 static TOPWISDOM: Topwisdom = Topwisdom;

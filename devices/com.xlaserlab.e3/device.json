@@ -1,0 +1,64 @@
+{
+  "pidev": 1,
+  "id": "com.xlaserlab.e3",
+  "version": "1.0.0",
+  "manufacturer": "XLaserlab",
+  "model": "E3 (10 W UV)",
+  "author": "PiLight",
+  "app": "eDone",
+  "about": "UV galvo on a BSL card, with auto focus. Its commands match recordings of LightBurn and eDone, but it hasn't been run with PiLight yet: start on scrap. For exact sizes, load your lens's .cor file from eDone's config folder (Device Settings ▸ Advanced ▸ Lens calibration ▸ Load…).",
+  "laser": {
+    "kind": "uv",
+    "motion": "galvo",
+    "watts": [10],
+    "features": { "autoFocus": true, "zAxis": true }
+  },
+  "driver": {
+    "id": "bsl",
+    "settings": {
+      "galvo2IsX": true,
+      "frameSpeed": 4000,
+      "jumpSpeed": 4000,
+      "minJumpDelay": 200,
+      "maxJumpDelay": 400,
+      "jumpDistanceLimit": 10,
+      "laserOnDelay": 100,
+      "laserOffDelay": 100,
+      "polygonDelay": 100,
+      "qPulse": true,
+      "qPulseUs": true,
+      "zStepsPerMm": 1600,
+      "zReverse": true
+    }
+  },
+  "connect": { "start": "usb", "usb": {} },
+  "layerFields": {
+    "hide": ["power"],
+    "ranges": {
+      "speed": { "max": 7000 },
+      "frequency": { "min": 40, "max": 200 },
+      "qPulse": { "min": 1, "max": 20, "default": 5, "hint": "How long the Q-switch signal is on in each pulse, as in LightBurn. With frequency and speed it sets how strongly it marks" }
+    }
+  },
+  "variants": [
+    {
+      "id": "150",
+      "label": "150 mm lens",
+      "default": true,
+      "set": {
+        "laser.workArea": { "x": 150, "y": 150 },
+        "driver.settings.galvo1": { "reverse": false, "scale": 92.5, "bulge": 1, "skew": 1, "trapezoid": 1 },
+        "driver.settings.galvo2": { "reverse": false, "scale": 94.4, "bulge": 1, "skew": 1, "trapezoid": 1 }
+      }
+    },
+    {
+      "id": "70",
+      "label": "70 mm lens",
+      "set": {
+        "laser.workArea": { "x": 70, "y": 70 },
+        "driver.settings.galvo1": { "reverse": false, "scale": 84.7, "bulge": 1, "skew": 1, "trapezoid": 1 },
+        "driver.settings.galvo2": { "reverse": false, "scale": 86.4, "bulge": 1, "skew": 1, "trapezoid": 1 }
+      }
+    }
+  ]
+}

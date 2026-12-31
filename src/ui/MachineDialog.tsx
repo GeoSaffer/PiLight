@@ -386,6 +386,9 @@ function MotionPage({ m, up }: DeviceTabProps) {
           {m.zAxis && m.galvo && capsFor(m).jobZ && capsFor(m).galvoCard && (
             <Num label={t("Z steps per mm")} value={m.galvo.zStepsPerMm ?? 0} min={0} step={10} onChange={(zStepsPerMm) => up({ galvo: { ...m.galvo!, zStepsPerMm } })} hint={t("How many motor steps move the head 1 mm. 0 = not known: PiLight then won't run a job that steps Z. A wrong value moves the head the wrong distance, so try it with a small step, high above the material")} />
           )}
+          {m.galvo && m.controller === "bsl" && (m.zAxis || canJogZ(m)) && (
+            <Toggle label={t("Reverse Z")} value={!!m.galvo.zReverse} onChange={(zReverse) => up({ galvo: { ...m.galvo!, zReverse } })} hint={t("Turn on if the head goes the wrong way: up when it should go down")} />
+          )}
           <Num label={t("Max height (optional)")} unit="mm" value={m.maxHeight ?? 0} min={0} step={5} onChange={(maxHeight) => up({ maxHeight })} hint={t("Tallest object that fits under the head; 0 if it doesn't matter")} />
         </section>}
         {m.galvo && m.controller === "bsl" && (
@@ -752,11 +755,11 @@ function LensCalibration({ m, up }: DeviceTabProps) {
   const units = useStore((s) => s.units);
   const g: GalvoSettings = { ...DEFAULT_GALVO, ...m.galvo };
   const c = g.correction ?? null;
-  const files = capsFor(m).corFile;
+  const files = capsFor(m).corFile, bsl = m.controller === "bsl";
   if (!files && !c) return null;
   const load = async () => {
-    const next = await chooseCor(g);
-    if (next) up({ galvo: { ...g, cor: next.cor, fieldSize: next.fieldSize, correction: null } });
+    const next = await chooseCor(g, undefined, bsl);
+    if (next) up({ galvo: { ...next, correction: null } });
   };
   const save = async () => {
     const path = await saveFile({ defaultPath: `${m.name.replace(/[\\/:*?"<>|]/g, "")} field.cor`, filters: [{ name: "Lens correction", extensions: ["cor"] }] });
@@ -778,8 +781,8 @@ function LensCalibration({ m, up }: DeviceTabProps) {
       {!g.cor && !c && <div className="muted-text">{t("None")}</div>}
       {calStale(m) && <div className="galvo-cal-warn">{t("Settings on this page have changed since: calibrate again (Tools ▸ Calibrate Laser…).")}</div>}
       <div className="row">
-        {files && <button className="btn small" onClick={load} title={t("A .cor file: from the device's USB stick, the manufacturer's download, or saved here. It replaces the calibration this device has now")}>{t("Load…")}</button>}
-        {files && <button className="btn small" disabled={!g.cor && !c} onClick={save} title={t("Everything here as one .cor file, to load again later, or for EZCAD or LightBurn on this device")}>{t("Save…")}</button>}
+        {files && <button className="btn small" onClick={load} title={bsl ? t("The .cor file of this lens, from the config folder of the manufacturer's software. It replaces the calibration this device has now") : t("A .cor file: from the device's USB stick, the manufacturer's download, or saved here. It replaces the calibration this device has now")}>{t("Load…")}</button>}
+        {files && !bsl && <button className="btn small" disabled={!g.cor && !c} onClick={save} title={t("Everything here as one .cor file, to load again later, or for EZCAD or LightBurn on this device")}>{t("Save…")}</button>}
         <button className="btn small" disabled={!g.cor && !c} onClick={() => up({ galvo: { ...g, cor: null, correction: null } })} title={t("Clears the correction file and the calibration. Each mirror's Scale stays")}>{t("Remove")}</button>
       </div>
     </section>
@@ -809,7 +812,7 @@ function GalvoTab({ m, up }: DeviceTabProps) {
       </div>
     );
   };
-  const jcz = capsFor(m).corFile;
+  const jcz = m.controller === "bjjcz";
   const rotation = <Num label={t("Rotation")} unit="°" value={g.angle} step={0.1} onChange={(angle) => set({ angle })} />;
   return (
     <>
