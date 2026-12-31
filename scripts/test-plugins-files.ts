@@ -31,6 +31,10 @@ export default function (check: (ok: boolean, what: string) => void) {
     void known(new Uint8Array(9)).then((k) => { if (k) throw new Error("not the reader PiLight knows"); });
   }
   check(readPreview({ scene: { solids: [{ kind: "box", size: [1, 1, 1], look: "dark" }] } }, null)?.scene?.solids[0].look === "dark", "glass that's dark inside, for a photo");
+  {
+    const by = { when: [{ field: "f", is: [".png", ".jpg"] }] }, one = (name: string) => ({ f: { name, size: 1, key: "k" } });
+    check(showing(by, one("a.b.PNG")) && !showing(by, one("a.stl")) && !showing(by, one("png")) && !showing(by, { f: null }), "a field shown by the kind of file");
+  }
   check(no(() => readFields([file])) && no(() => readFields([file], true)), "none in a panel");
   check(no(() => readForm({ title: "x", fields: [file], remember: ["f"] })), "a file isn't remembered");
   {

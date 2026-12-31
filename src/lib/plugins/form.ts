@@ -16,7 +16,7 @@ export interface Picked { name: string; size: number; key: string }
 export interface Placed { x: number; y: number; z: number; a: number; b: number; c: number; size: number }
 export type Value = number | string | boolean | Stroke[] | View | string[] | Picked | Placed | null;
 export type Values = Record<string, Value>;
-/** Shown only while the choice (or check box) `field` has one of these values; a file: "there" once there is one */
+/** Shown only while the choice (or check box) `field` has one of these values; a file: "there" once there is one, or what its name ends in, such as ".png" */
 export interface When { field: string; is: string[] }
 interface Base { id: string; label: string; hint: string; when?: When[] }
 export type Field =
@@ -135,7 +135,7 @@ const readWhen = (v: unknown): { when?: When[] } => {
   return { when: list(Array.isArray(v) ? v : [v], "when", 5).map((v) => { const o = object(v, "when", ["field", "is"]); return { field: plain(o.field, 40), is: list(o.is, "when: is", 300).map(String) }; }) };
 };
 /** Whether a field shows, for the values as they are */
-export const showing = (f: { when?: When[] }, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)); });
+export const showing = (f: { when?: When[] }, values: Values) => (f.when ?? []).every((w) => { const v = values[w.field]; return w.is.includes(v === null ? "" : typeof v === "object" ? "there" : String(v)) || (!!v && typeof v === "object" && "name" in v && w.is.some((x) => x[0] === "." && v.name.toLowerCase().endsWith(x))); });
 
 /** What a text field holds, on one line or more */
 const said = (v: unknown, most: number, lines: boolean) => (lines && typeof v === "string" ? v.split(/\r\n?|\n/).map((l) => plain(l, most)).join("\n").slice(0, most) : plain(v, most));
