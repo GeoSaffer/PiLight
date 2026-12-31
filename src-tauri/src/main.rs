@@ -29,6 +29,7 @@ mod ai;
 mod mcp;
 mod updater;
 mod store_app;
+mod usbpcap_setup;
 mod device_index;
 mod computer_id;
 // the plugin registry, or what stands in for it (build.rs)
@@ -1455,6 +1456,21 @@ async fn find_usb_lasers() -> R<Vec<usbscan::UsbLaser>> {
     tauri::async_runtime::spawn_blocking(usbscan::find).await.map_err(|e| e.to_string())
 }
 
+/// Laser test: can another app's USB laser be recorded here (`laserlink::usbpcap`), and what else is on USB.
+#[tauri::command]
+async fn usb_recorder() -> R<serde_json::Value> {
+    tauri::async_runtime::spawn_blocking(|| serde_json::json!({ "state": laserlink::usbpcap::state(), "devices": laserlink::usbpcap::devices(), "installs": !store_app::packaged() })).await.map_err(|e| e.to_string())
+}
+
+/// Fetch USBPcap's own installer and open it (`usbpcap_setup`). Not in the Microsoft Store version, which links to its website.
+#[tauri::command]
+async fn usbpcap_install() -> R<()> {
+    if store_app::packaged() {
+        return Err("Get USBPcap from its website.".into());
+    }
+    tauri::async_runtime::spawn_blocking(usbpcap_setup::install).await.map_err(|e| e.to_string())?
+}
+
 /// What PiLight says about a galvo card on USB whose driver isn't written yet.
 fn usb_galvo_status(controller: &str) -> R<String> {
     let what = if controller == "bsl" { "BSL galvo card" } else { "EZCAD galvo card" };
@@ -2098,6 +2114,8 @@ fn main() {
             set_ui_scale,
             min_overscan,
             find_usb_lasers,
+            usb_recorder,
+            usbpcap_install,
             jcz_load_settings,
             jcz_load_cor,
             jcz_save_cor,

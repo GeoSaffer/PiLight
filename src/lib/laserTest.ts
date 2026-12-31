@@ -6,19 +6,21 @@ import { isIp, isUsbAddress } from "./connKinds";
 import type { Machine } from "./types";
 
 /** A laser to record, by how it's reached: "serial" (GRBL on USB), "grbl" and "ruida" (network), "xtool", "network"
- *  (anything else on the network) or "usb" (a galvo card on raw USB: not yet). */
+ *  (anything else on the network) or "usb" (a galvo card, or anything else on raw USB: on Windows, with USBPcap). */
 export interface Target {
   kind: "serial" | "grbl" | "ruida" | "xtool" | "network" | "usb";
   /** what it says it is, or its name in PiLight */
   name: string;
-  /** USB port, or IP address (with :port when it isn't the usual one); "usb" for an xTool on its USB cable */
+  /** USB port, or IP address (with :port when it isn't the usual one); "usb" for an xTool on its USB cable. A "usb" kind has its USB
+   *  numbers ("04b4:1004") or its PiLight controller ("bsl") */
   address: string;
   baud: number;
 }
 
 /** How it's recorded: "bridge" (the app talks to PiLight, which passes everything on; no password), "listen" (the Mac's
- *  own network recorder) or "redirect" (xTool Studio through PiLight). The last two change nothing in the app. */
-export type Way = "bridge" | "listen" | "redirect";
+ *  own network recorder), "redirect" (xTool Studio through PiLight) or "usb" (Windows, with USBPcap). Only the bridge
+ *  changes something in the app. */
+export type Way = "bridge" | "listen" | "redirect" | "usb";
 export type Os = "mac" | "windows" | "linux";
 
 export const STEPS = [
@@ -44,7 +46,7 @@ export const pressFor = (id: (typeof STEPS)[number]["id"]): "Frame" | "Start" | 
 /** PiLight's laser as something to record; null while its address isn't known (it has to be found or typed). */
 export function targetOf(m: Machine): Target | null {
   const base = { name: m.name, address: m.address ?? "", baud: m.baud || 115200 };
-  if (m.connKind === "usb-galvo" || m.connKind === "topwisdom" || m.controller === "bsl" || m.controller === "bjjcz") return { ...base, kind: "usb", address: "" };
+  if (m.connKind === "usb-galvo" || m.connKind === "topwisdom" || m.controller === "bsl" || m.controller === "bjjcz") return { ...base, kind: "usb", address: m.controller };
   const net = isIp(base.address);
   if (m.controller === "ruida") return net ? { ...base, kind: "ruida" } : null;
   const rec = capsFor(m).recorder;
@@ -65,9 +67,12 @@ export function targetsFound(usb: { port: string; controller?: string; desc: str
         address: n.usb ? "usb" : n.address, baud: 115200,
       };
     }),
-    ...cards.map((u): Target => ({ kind: "usb", name: u.name, address: "", baud: 0 })),
+    ...cards.map((u): Target => ({ kind: "usb", name: u.name, address: usbId(u.vid, u.pid), baud: 0 })),
   ];
 }
+
+/** USB numbers as Rust's recorder takes them. */
+export const usbId = (vid: number, pid: number) => [vid, pid].map((n) => n.toString(16).padStart(4, "0")).join(":");
 
 /** The app to suggest for a laser just picked: xTool Studio runs only xTools; any other choice stays. */
 export const appFor = (kind: Target["kind"], now: string): string =>
@@ -78,26 +83,25 @@ export const appFor = (kind: Target["kind"], now: string): string =>
 export const leastBytes = (kind: Target["kind"]): number => (kind === "xtool" ? 2000 : 1);
 
 export const wayFor = (t: Target, listen: boolean): Way =>
-  t.kind === "xtool" ? "redirect" : t.kind === "network" || (listen && t.kind !== "serial") ? "listen" : "bridge";
+  t.kind === "usb" ? "usb" : t.kind === "xtool" ? "redirect" : t.kind === "network" || (listen && t.kind !== "serial") ? "listen" : "bridge";
 
 /** Why this laser's app can't be recorded on this computer: [heading, text]; null when it can. */
 export function cantRecord(t: Target, os: Os): [string, string] | null {
-  // Windows' own USB trace has no data bytes (tried 2026-12-17); seeing them takes an extra driver (USBPcap)
-  if (t.kind === "usb")
-    return [tr("This laser can't be recorded"), os === "linux"
-      ? tr("PiLight can't yet see what another app sends over USB to a galvo laser like this one. You can still test the laser with PiLight itself.")
-      : tr("PiLight can't see what another app sends over USB to a galvo laser like this one: {os} doesn't allow it without an extra driver. You can still test the laser with PiLight itself.", { os: os === "windows" ? "Windows" : "macOS" })];
+  // Windows' own USB trace has no data bytes (tried 2026-12-17); USBPcap, which the person installs, shows them (2026-12-30)
+  if (t.kind === "usb" && os !== "windows")
+    return [tr("This laser needs a Windows computer to record"), tr("PiLight can record what another app sends over USB to a laser like this one only on Windows. You can still test the laser here with PiLight itself.")];
   if (os !== "mac" && (t.kind === "xtool" || t.kind === "network"))
     return [tr("This laser needs a Mac to record"), t.kind === "xtool" ? tr("PiLight can record xTool lasers only on a Mac so far.") : tr("PiLight can record this kind of laser only on a Mac so far.")];
   return null;
 }
 
 /** What `api.recorderStart` needs: the address, the laser's ports and the way. */
-export function startArgs(t: Target, listen: boolean): { host: string; ports: number[]; way: "redirect" | "point" | "serial" | "ruida" | "listen"; baud: number } {
+export function startArgs(t: Target, listen: boolean): { host: string; ports: number[]; way: "redirect" | "point" | "serial" | "ruida" | "listen" | "usb"; baud: number } {
   const baud = t.baud || 115200;
+  if (t.kind === "usb") return { host: t.address, ports: [], way: "usb", baud };
   if (t.kind === "serial") return { host: t.address, ports: [], way: "serial", baud };
   const [host, port] = t.address.split(":");
   const w = wayFor(t, listen);
-  if (w !== "bridge") return { host, ports: [], way: w, baud };
+  if (w === "listen" || w === "redirect") return { host, ports: [], way: w, baud };
   return t.kind === "ruida" ? { host, ports: [], way: "ruida", baud } : { host, ports: [Number(port) || 23], way: "point", baud };
 }

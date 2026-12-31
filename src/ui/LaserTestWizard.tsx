@@ -7,7 +7,7 @@ import { t as tr } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { downloadDir, join } from "@tauri-apps/api/path";
-import { api } from "../lib/api";
+import { api, type UsbRecorder } from "../lib/api";
 import { linkOf } from "../lib/connKinds";
 import { connectLaser, disconnectLaser, frameJob, pauseResume, setJobsHere, startJob, stopLaser } from "../lib/actions";
 import { rectPath } from "../lib/geom";
@@ -20,7 +20,8 @@ import { Num } from "./fields";
 
 const OS: Os = typeof navigator === "undefined" || /Mac/.test(navigator.platform) ? "mac" : /Win/.test(navigator.platform) ? "windows" : "linux";
 const APPS = ["LightBurn", "xTool Studio", "Another app"];
-const KIND: Record<Target["kind"], string> = { serial: "USB", grbl: "Network", ruida: "Network", xtool: "xTool", network: "Network", usb: tr("USB galvo") };
+const KIND: Record<Target["kind"], string> = { serial: "USB", grbl: "Network", ruida: "Network", xtool: "xTool", network: "Network", usb: "USB" };
+const USBPCAP = "https://desowin.org/usbpcap/";
 
 type Answer = "worked" | "failed" | "skipped";
 interface Result { answer: Answer; comment: string; bytes: number; seen: string[] }
@@ -51,6 +52,7 @@ interface State {
   app: string; other: string; model: string;
   at: number; results: (Result | undefined)[]; seen: string[]; from: number; rec: Rec | null;
   quiet: boolean; failing: boolean; stopping: boolean; leaving: boolean; comment: string; power: number;
+  usb: UsbRecorder; installs: boolean; others: { name: string; id: string }[];
   text: string; job: string; note: string; contact: string; saved: boolean; issue: string; posting: boolean;
 }
 
@@ -63,6 +65,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     other: machine && !APPS.includes(makerAppFor(machine)) ? makerAppFor(machine) : "", model: machine?.name ?? "",
     at: 0, results: [], seen: [], from: 0, rec: null,
     quiet: false, failing: false, stopping: false, leaving: false, comment: "", power: 10,
+    usb: "no", installs: false, others: [],
     text: "", job: "", note: "", contact: "", saved: false, issue: "", posting: false,
   }));
   // async work reads the newest state, not the one it started with
@@ -82,6 +85,8 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   const app = s.app === "Another app" ? s.other.trim() || tr("your laser app") : s.app;
   const way = target ? wayFor(target, s.listen) : "bridge";
   const no = target && cantRecord(target, OS);
+  // a laser on raw USB takes USBPcap, a small program the person installs once
+  const needsUsb = target?.kind === "usb" && !no && s.usb !== "ready";
   const caps = capsFor(machine);
   // said before anything is run: the laser in PiLight can't be recorded with another app (unless it keeps its last job)
   const knownNo = known && !caps.lastJob ? cantRecord(known, OS) : null;
@@ -153,6 +158,9 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     await api.recorderClear().catch(() => {});
   };
   useEffect(() => () => { void letGo(); api.connlogEnd().catch(() => {}); }, []);
+
+  const lookUsb = () => api.usbRecorder().then((u) => set({ usb: u.state, installs: u.installs, others: u.devices })).catch(() => {});
+  useEffect(() => { if (OS === "windows" && s.page === "laser") void lookUsb(); }, [s.page]);
 
   const find = () => run("find", async () => {
     set({ found: null, target: null });
@@ -271,6 +279,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     set({ job, page: "send" });
   });
 
+  const onUsb = target?.kind === "serial" || target?.kind === "usb";
   const report = () => ({
     kind: "laser-test",
     // the laser picked in PiLight, unless another one was chosen or typed for the recording
@@ -280,7 +289,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     app: mine ? undefined : app,
     connection: mine
       ? { kind: getState().connKind, link: linkOf({ ...machine!, connKind: getState().connKind, address }) }
-      : { kind: target?.kind === "serial" ? "USB" : "Network", link: `${target?.kind === "serial" ? "USB" : "Network"}, ${s.job ? "last job" : way}` },
+      : { kind: onUsb ? "USB" : "Network", link: `${onUsb ? "USB" : "Network"}, ${s.job ? "last job" : way}${target?.kind === "usb" ? ` ${target.address}` : ""}` },
     steps: s.job
       ? [{ id: "job", title: tr("Last job"), answer: "worked", seen: [s.job] }]
       : steps.map((x, i) => {
@@ -313,6 +322,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
     ? <>{tr("In")}{" "}{app}{tr(", check that you picked the new laser at")}{" "}{there}{tr(". Your usual one goes straight to the USB cable, where PiLight can't see it.")}</>
     : way === "bridge"
     ? <>{tr("Check that the laser's address in")}{" "}{app}{" "}{tr("is")}{" "}{there}.</>
+    : way === "usb" ? <>{tr("Stop the recording, unplug the laser's USB cable and plug it in again. Then start the recording again, and leave the laser on until you finish.")}</>
     : <>{tr("Quit")}{" "}{app}{" "}{tr("completely and open it again, then connect.")}</>;
   const putBack = !mine && !s.job && way === "bridge" && target && (
     <div className="lt-box"><p><b>{tr("Put")}{" "}{app}{" "}{tr("back:")}</b> {target.kind === "serial"
@@ -411,7 +421,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
   // ------------------------------------------------------------------ pages: [body, buttons]
   const doneText = s.at + 1 < steps.length ? tr("Done, next step") : tr("Done, finish");
   const bytes = (s.rec?.bytes ?? 0) - s.from;
-  const laserReady = !!target && !no && !!s.model.trim() && (!s.typed || /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(target.address)) && (s.app !== "Another app" || !!s.other.trim());
+  const laserReady = !!target && !no && !!s.model.trim() && !needsUsb && (!s.typed || (target.kind === "usb" ? !!target.address : /^\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(target.address))) && (s.app !== "Another app" || !!s.other.trim());
   const gap = <span className="spacer" />;
   const pages: Record<Page, () => [JSX.Element, JSX.Element | null]> = {
     who: () => [
@@ -432,17 +442,17 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
       <>
         <p className="wiz-lead">{tr("Which laser?")}</p>
         {known && s.target === known
-          ? <div className="wiz-found lt-still"><b>{known.name}</b><span className="muted-text">{KIND[known.kind]}{known.address && known.address !== "usb" ? ` · ${known.address}` : ""}</span></div>
+          ? <div className="wiz-found lt-still"><b>{known.name}</b><span className="muted-text">{KIND[known.kind]}{known.address && known.address !== "usb" && known.kind !== "usb" ? ` · ${known.address}` : ""}</span></div>
           : s.found === null ? <p className="muted-text" role="status">{tr("Looking for lasers on USB and your network…")}</p>
           : <>
               {s.found.map((f, i) => (
                 <button key={i} className={`wiz-found${!s.typed && s.target === f ? " on" : ""}`} aria-pressed={!s.typed && s.target === f}
                   onClick={() => set({ target: f, typed: false, listen: false, app: appFor(f.kind, s.app) })}>
-                  <b>{f.name || tr("Laser")}</b><span className="muted-text">{KIND[f.kind]}{f.address && f.address !== "usb" ? ` · ${f.address}` : ""}</span>
+                  <b>{f.name || tr("Laser")}</b><span className="muted-text">{KIND[f.kind]}{f.address && f.address !== "usb" && f.kind !== "usb" ? ` · ${f.address}` : ""}</span>
                 </button>
               ))}
               <button className={`wiz-found${s.typed ? " on" : ""}`} aria-pressed={s.typed} onClick={() => set({ typed: true, target: null, listen: false })}>
-                <b>{s.found.length ? tr("It isn't listed") : tr("Type its address")}</b><span className="muted-text">{tr("For a laser on your network")}</span>
+                <b>{s.found.length ? tr("It isn't listed") : tr("Type its address")}</b><span className="muted-text">{s.others.length ? tr("For a laser on your network, or another one on USB") : tr("For a laser on your network")}</span>
               </button>
               {!s.found.length && <p className="muted-text">{tr("No laser found. Check it's on and plugged in, and that no other app is connected to it.")}</p>}
             </>}
@@ -450,13 +460,24 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
         {s.typed && (
           <div className="grid2">
             <label className="field"><span className="field-label">{tr("Its controller")}</span>
-              <select value={s.kind} onChange={(e) => set({ kind: e.target.value as Target["kind"], app: appFor(e.target.value as Target["kind"], s.app) })}>
-                <option value="grbl">{tr("GRBL (most diode lasers)")}</option><option value="ruida">{tr("Ruida (most CO2 lasers)")}</option><option value="xtool">xTool</option><option value="network">{tr("Something else, or not sure")}</option>
+              <select value={s.kind} onChange={(e) => set({ kind: e.target.value as Target["kind"], address: "", app: appFor(e.target.value as Target["kind"], s.app) })}>
+                <option value="grbl">{tr("GRBL (most diode lasers)")}</option><option value="ruida">{tr("Ruida (most CO2 lasers)")}</option><option value="xtool">xTool</option><option value="network">{tr("Something else, or not sure")}</option>{s.others.length > 0 && <option value="usb">{tr("Something else on USB")}</option>}
               </select></label>
-            <label className="field"><span className="field-label">{tr("Its IP address")}</span><input value={s.address} placeholder="192.168.1.50" spellCheck={false} onChange={(e) => set({ address: e.target.value })} /></label>
+            {s.kind === "usb"
+              ? <label className="field"><span className="field-label">{tr("Which one is the laser?")}</span>
+                  <select value={s.address} onChange={(e) => set({ address: e.target.value })}><option value="">{tr("Choose…")}</option>{s.others.map((o) => <option key={o.id} value={o.id}>{o.name}{o.name === o.id ? "" : ` (${o.id})`}</option>)}</select></label>
+              : <label className="field"><span className="field-label">{tr("Its IP address")}</span><input value={s.address} placeholder="192.168.1.50" spellCheck={false} onChange={(e) => set({ address: e.target.value })} /></label>}
           </div>
         )}
         {target && no && <div className="lt-box"><p><b>{no[0]}</b></p><p>{no[1]}</p></div>}
+        {needsUsb && s.usb !== "no" && (
+          <div className="lt-box"><p><b>{s.usb === "restart" ? tr("Restart the computer to finish installing USBPcap") : tr("Recording this laser needs USBPcap")}</b></p>
+            {s.usb === "restart" ? <p>{tr("Then open this test again.")}</p> : <>
+              <p>{tr("It's a small free program from another developer that lets PiLight see what your app sends to the laser over USB.")}</p>
+              <ol className="lt-list"><li>{s.installs ? tr("Click Install USBPcap. PiLight downloads its installer from its developer and opens it. Windows asks for your permission.") : tr("Download USBPcap from its website and install it.")}</li><li>{tr("Restart the computer, then open this test again.")}</li></ol></>}
+            <div className="row">{s.usb !== "restart" && s.installs && <button className="btn primary" disabled={!!s.busy} onClick={() => run("usbpcap", async () => { await api.usbpcapInstall().finally(lookUsb); })}>{s.busy === "usbpcap" ? tr("Installing…") : tr("Install USBPcap")}</button>}{s.usb !== "restart" && <button className="btn" onClick={() => api.openUrl(USBPCAP)}>{tr("Open the USBPcap Website")}</button>}<button className="btn" onClick={lookUsb}>{tr("Check Again")}</button></div>
+          </div>
+        )}
         {target && no && caps.lastJob && s.target === known && (
           <>
             <p>{tr("It can still learn something: this laser keeps the last job it ran, and PiLight can ask for a copy.")}</p>
@@ -487,6 +508,7 @@ function Wizard({ machine, runBy }: { machine: Machine | null; runBy?: "pilight"
           <>
             {target.kind === "serial" ? <p>{tr("Next, you'll add your laser to")}{" "}{app}{" "}{tr("once more, at an address PiLight gives you. Your usual one stays as it is. If")}{" "}{app}{" "}{tr("is connected to the laser now,")}{" "}<b>{tr("quit")}{" "}{app}</b>{" "}{tr("first: only one app can use the USB port.")}</p>
               : way === "bridge" ? <p>{tr("Next, you'll change the laser's address in")}{" "}{app}{" "}{tr("for a few minutes. At the end you change it back to")}{" "}<code>{target.address}</code>.</p>
+              : way === "usb" ? <p>{tr("You use {app} as you always do. Quit it now if it's open, and switch the laser on. Windows asks for your permission when you press Start recording. PiLight records only what goes to and from this laser, not your keyboard or anything else on USB.", { app })}</p>
               : <p>{tr("You use")}{" "}{app}{" "}{tr("as you always do.")}{" "}<b>{tr("Quit")}{" "}{app}</b>{" "}{tr("now if it's open. Your Mac asks for your password when you press Start, so PiLight can")}{" "}{way === "redirect" ? tr("pass the connection through") : tr("listen to your laser's address")}{tr(". That ends when you finish.")}</p>}
             {OS === "mac" && (target.kind === "grbl" || target.kind === "ruida") && <button className="link-btn lt-left" onClick={() => set({ listen: !s.listen })}>{s.listen ? tr("Use the way that needs no password") : tr("I can't change the address in {app}", { app: String(app) })}</button>}
           </>

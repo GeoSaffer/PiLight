@@ -41,7 +41,7 @@ keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync
 [target.'cfg(target_os = "windows")'.dependencies]
 # a file double-clicked while PiLight runs goes to that PiLight (open_files.rs)
 tauri-plugin-single-instance = "2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_IO", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_IO", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_Security", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # finds a photo's subject (finder.rs) with Microsoft's ONNX Runtime, opened from PiLight's own folder; a Mac has its own way
 [target.'cfg(not(target_os = "macos"))'.dependencies]

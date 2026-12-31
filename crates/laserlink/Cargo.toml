@@ -16,5 +16,9 @@ if-addrs = "0.13"
 pilight-core = { path = "../core" }
 xtool = { path = "../xtool" }
 
+# recording a USB laser (usbpcap.rs): which hub it is on; already in the build through other crates
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO"] }
+
 [dev-dependencies]
 miniz_oxide = "0.8"

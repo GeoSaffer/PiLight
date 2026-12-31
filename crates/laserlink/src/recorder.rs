@@ -54,6 +54,8 @@ struct Running {
     threads: Vec<std::thread::JoinHandle<()>>,
     /// `Way::Listen`: the system's own network recording, and when ours started (seconds since 1970)
     pcap: Option<(PathBuf, f64)>,
+    /// `Way::Usb`: USBPcap's own program, writing to us
+    usb: Option<std::process::Child>,
 }
 
 impl Running {
@@ -124,6 +126,9 @@ pub enum Way {
     /// The app is unchanged; the Mac's own network recorder (tcpdump, password) listens to everything between this
     /// computer and the laser. For lasers whose traffic isn't encrypted, on any port. Nothing is in between.
     Listen,
+    /// A galvo card or another laser on raw USB (Windows, with USBPcap installed): the app is unchanged, and only the
+    /// laser's own USB address is recorded.
+    Usb,
 }
 
 /// Start recording what apps on this computer send to the laser at `host`. `ports`: the laser's ports (xTool's
@@ -135,6 +140,9 @@ pub fn start(dir: &std::path::Path, host: &str, ports: &[u16], way: Way, baud: u
     }
     if way == Way::Listen {
         return start_listen(dir, host);
+    }
+    if way == Way::Usb {
+        return start_usb(dir, host);
     }
     if way == Way::Ruida {
         use pilight_core::ruida::{UDP_FROM_LASER, UDP_TO_LASER};
@@ -185,7 +193,7 @@ fn start_bridge(dir: &std::path::Path, label: &str, open: Opener) -> Result<Stri
     let (lb, lg, st) = (label.to_string(), log.clone(), stop.clone());
     let threads = vec![std::thread::spawn(move || serial_bridge(l, lp, &lb, open, &lg, &st))];
     note(&format!("recording the manufacturer's app: 127.0.0.1:{lp} goes to {label} through PiLight's recorder"));
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false, pcap: None });
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: label.to_string(), started: Instant::now(), pf_token: None, threads, listen: Some(lp), ruida: false, pcap: None, usb: None });
     Ok(format!("Recording. In the manufacturer's app, connect to 127.0.0.1, port {lp}."))
 }
 
@@ -308,7 +316,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
                 }));
             }
         }
-        Way::Serial | Way::Ruida | Way::Listen => return Err("USB and Ruida lasers are recorded with their own start.".into()),
+        Way::Serial | Way::Ruida | Way::Listen | Way::Usb => return Err("USB and Ruida lasers are recorded with their own start.".into()),
         Way::Point => {
             // one local port for the app; the laser's own port number first if it's free, then 4023…
             let up = wanted[0];
@@ -351,7 +359,7 @@ fn start_in(dir: &std::path::Path, host: &str, ports: &[u16], way: Way) -> Resul
             format!("Recording. Open the manufacturer's app and use the laser at {host}.")
         }
     };
-    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false, pcap: None });
+    *NOW.lock().unwrap() = Some(Running { stop, log, raw, host: host.clone(), started: Instant::now(), pf_token, threads, listen, ruida: false, pcap: None, usb: None });
     Ok(msg)
 }
 
@@ -367,6 +375,11 @@ pub fn stop() -> Result<String, String> {
     let Some(r) = NOW.lock().unwrap().take() else { return Err("Nothing is being recorded.".into()) };
     let undo = if r.pcap.is_some() {
         listen_off();
+        Ok(())
+    } else if let Some(mut c) = r.usb {
+        // what it started with administrator rights ends with it
+        let _ = c.kill();
+        let _ = c.wait();
         Ok(())
     } else if r.listen.is_none() {
         redirect_off(r.pf_token.as_deref())
@@ -576,6 +589,7 @@ fn start_ruida(dir: &std::path::Path, host: &str, listen: u16, to_laser: u16, fr
         listen: Some(listen),
         ruida: true,
         pcap: None,
+        usb: None,
     });
     Ok("Recording. In the manufacturer's app, set the laser's address to 127.0.0.1.".into())
 }
@@ -752,6 +766,94 @@ fn mac_redirect_off(_: Option<&str>) -> Result<(), String> {
     std::fs::write(stop_file(), "").map_err(|_| "the redirect removes itself within 45 minutes, or when you quit".to_string())
 }
 
+// ------------------------------------------------------------------ USB (USBPcap, Windows)
+
+/// Record what any app and the laser on USB say to each other (`usbpcap`).
+fn start_usb(dir: &std::path::Path, which: &str) -> Result<String, String> {
+    use std::io::Read;
+    if NOW.lock().unwrap().is_some() {
+        return Err("A recording is already running.".into());
+    }
+    let raw = dir.join(format!("recording-{}.jsonl", stamp()));
+    let (mut child, label) = crate::usbpcap::start(which)?;
+    let mut out = child.stdout.take().ok_or("Couldn't read from USBPcap.")?;
+    let log = xtool::capture::Log::create(&raw.to_string_lossy()).map_err(|e| {
+        let _ = child.kill();
+        format!("Couldn't start the recording: {e}")
+    })?;
+    log.info(0, 0, &format!("{}{label}", crate::usbpcap::RAW));
+    let (began, wait) = std::sync::mpsc::channel();
+    let lg = log.clone();
+    let reader = std::thread::spawn(move || {
+        let (mut r, mut talk, mut buf) = (crate::usbpcap::Reader::default(), crate::usbpcap::Talk::default(), vec![0u8; 1 << 16]);
+        let mut told = false;
+        // ends when USBPcap does: at Stop, or when it's closed or the laser's hub goes away
+        while let Ok(n @ 1..) = out.read(&mut buf) {
+            match r.feed(&buf[..n]) {
+                Ok(list) => {
+                    if r.begun() && !told {
+                        told = began.send(Ok(())).is_ok();
+                    }
+                    usb_said(&lg, &mut talk, list);
+                }
+                Err(e) => {
+                    lg.info(0, 0, &e);
+                    let _ = began.send(Err(e));
+                    return;
+                }
+            }
+        }
+        lg.info(0, 0, "USBPcap has ended");
+    });
+    // Windows asks for permission first, so this can take a while
+    let ok = match wait.recv_timeout(Duration::from_secs(120)) {
+        Ok(r) => r,
+        Err(_) => Err("Recording didn't start. PiLight needs Windows' permission to record: press Start recording again and choose Yes.".to_string()),
+    };
+    if let Err(e) = ok {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = reader.join();
+        drop(log);
+        let _ = std::fs::remove_file(&raw);
+        return Err(e);
+    }
+    note(&format!("recording what any app sends the laser on USB: {label}"));
+    *NOW.lock().unwrap() = Some(Running {
+        stop: Arc::default(),
+        log,
+        raw,
+        host: label,
+        started: Instant::now(),
+        pf_token: None,
+        listen: None,
+        ruida: false,
+        threads: vec![reader],
+        pcap: None,
+        usb: Some(child),
+    });
+    Ok("Recording. Use the laser as you always do.".into())
+}
+
+/// Each transfer in the recording: the endpoint's number as the connection, its full address as the port.
+fn usb_said(log: &xtool::capture::Log, talk: &mut crate::usbpcap::Talk, list: Vec<crate::usbpcap::Packet>) {
+    use crate::usbpcap::Said;
+    for p in list {
+        let (conn, port) = (u64::from(p.endpoint & 0x7f), u16::from(p.endpoint));
+        let (dir, data) = match talk.said(p) {
+            Some(Said::To(d)) => ("c2m", d),
+            Some(Said::From(d)) => ("m2c", d),
+            Some(Said::Trouble(s)) => {
+                log.info(conn, port, &s);
+                continue;
+            }
+            None => continue,
+        };
+        log.conns.store(1, Ordering::Relaxed);
+        log.record(conn, port, dir, &data);
+    }
+}
+
 // ------------------------------------------------------------------ listening (tcpdump)
 
 /// Record everything between this computer and the laser at `host` with the Mac's own tcpdump.
@@ -802,6 +904,7 @@ fn start_listen(dir: &std::path::Path, host: &str) -> Result<String, String> {
         ruida: false,
         threads: Vec::new(),
         pcap: Some((pcap, began)),
+        usb: None,
     });
     Ok(format!("Recording. Use the laser at {host} as you always do."))
 }
@@ -1299,5 +1402,25 @@ mod tests {
         let (connect, stop) = read.split_once("=== Stop ===").unwrap();
         assert!(hidden == 1 && !read.contains("hunter22") && connect.contains("$Sta/Password=XXXX"), "{read}");
         assert!(connect.contains("← ok") && stop.contains("→ M5"), "{read}");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod usb_on_windows {
+    use super::*;
+
+    /// On a Windows computer with USBPcap, as administrator: records a USB device by its numbers for `PILIGHT_USB_SECS`.
+    /// `PILIGHT_USB=0627:0001 cargo test -p laserlink records_a_usb_device -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn records_a_usb_device() {
+        let which = std::env::var("PILIGHT_USB").unwrap();
+        let secs = std::env::var("PILIGHT_USB_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
+        println!("{}", start(&std::env::temp_dir(), &which, &[], Way::Usb, 0).unwrap());
+        mark("1. Connect");
+        std::thread::sleep(Duration::from_secs(secs));
+        println!("{} bytes", status().bytes);
+        println!("{}", stop().unwrap());
+        println!("{}", last_text());
     }
 }

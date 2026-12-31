@@ -7,6 +7,8 @@ import type { MeasureHow } from "./caps";
 import type { BarcodeSpec, ConsoleMsg, Doc, DriverInfo, ImageItem, LaserStatus, Layer, Machine, Output, Path, Pt, Progress } from "./types";
 
 /** A galvo card found on raw USB (`usbscan.rs`). */
+/** USBPcap: not on this computer, waiting for a restart, or ready. "no": this system can't */
+export type UsbRecorder = "no" | "missing" | "restart" | "ready";
 export interface UsbLaser { controller: "bsl" | "bjjcz" | "topwisdom"; name: string; maker: string; product: string; vid: number; pid: number }
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -119,6 +121,10 @@ export const api = {
   xtoolIdentifyCancel: () => invoke<void>("xtool_identify_cancel"),
   /** galvo cards on raw USB (BSL, EZCAD), by their USB numbers; nothing is opened */
   findUsbLasers: () => invoke<UsbLaser[]>("find_usb_lasers"),
+  /** laser test: can a laser on raw USB be recorded here (Windows with USBPcap), and what else is plugged in */
+  usbRecorder: () => invoke<{ state: UsbRecorder; devices: { name: string; id: string }[]; installs: boolean }>("usb_recorder"),
+  /** fetch USBPcap's own installer, check it and open it; back when it's closed */
+  usbpcapInstall: () => invoke<void>("usbpcap_install"),
   /** a manufacturer's EZCAD markcfg (+ EZCAD.CFG's work area) → galvo settings; reads files only */
   jczLoadSettings: (path: string, galvo: import("./types").GalvoSettings) =>
     invoke<{ galvo: import("./types").GalvoSettings; workArea: [number, number] | null; found: string[]; corName: string | null; corPath: string | null }>("jcz_load_settings", { path, galvo }),
@@ -131,7 +137,7 @@ export const api = {
   /** `host`: the laser's IP, or its USB port for way "serial". `ports`: the laser's ports (xTool's when left out).
    *  way "redirect" (Mac, password), "point" (the app connects to 127.0.0.1), "serial" (the same, passed on to USB)
    *  or "ruida" (a Ruida on the network: the app's laser address set to 127.0.0.1) */
-  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial" | "ruida" | "listen", baud?: number) =>
+  recorderStart: (host: string, ports?: number[], way?: "redirect" | "point" | "serial" | "ruida" | "listen" | "usb", baud?: number) =>
     invoke<string>("recorder_start", { host, ports, way, baud }),
   recorderStop: () => invoke<string>("recorder_stop"),
   /** a step of the laser test begins: what's recorded from here on is its */

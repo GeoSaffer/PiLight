@@ -25,6 +25,8 @@ pub fn readable(jsonl: &str) -> String {
     // text still waiting for the end of its line, for each connection and direction
     let mut open: std::collections::BTreeMap<(u64, bool), (f64, String)> = Default::default();
     let mut state = String::new();
+    // from USB: always bytes, even where they look like text or a GRBL command
+    let mut raw = false;
     let mut last = (String::new(), 0usize);
     // newer xTools: WebSocket connections, and the keep-alives whose answers aren't worth a line
     let mut sockets: std::collections::BTreeSet<u64> = Default::default();
@@ -33,6 +35,7 @@ pub fn readable(jsonl: &str) -> String {
     for v in jsonl.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
         let (t, conn) = (v["t"].as_f64().unwrap_or(0.0), v["conn"].as_u64().unwrap_or(0));
         if let Some(m) = v["msg"].as_str() {
+            raw |= m.starts_with(crate::usbpcap::RAW);
             for ((c, to), (t, s)) in std::mem::take(&mut open) {
                 push(steps.last_mut().unwrap(), &mut last, t, c, if to { "→" } else { "←" }, &s);
             }
@@ -50,7 +53,7 @@ pub fn readable(jsonl: &str) -> String {
         let step = steps.last_mut().unwrap();
         *(if to { &mut step.to } else { &mut step.from }) += data.len();
         let arrow = if to { "→" } else { "←" };
-        let text = data.iter().all(|&b| (32..127).contains(&b) || matches!(b, b'\r' | b'\n' | b'\t'));
+        let text = !raw && data.iter().all(|&b| (32..127).contains(&b) || matches!(b, b'\r' | b'\n' | b'\t'));
         if to && data.starts_with(b"GET /websocket") {
             sockets.insert(conn);
         }
@@ -84,7 +87,7 @@ pub fn readable(jsonl: &str) -> String {
         }
         if !text {
             // GRBL's one-byte commands sit among its text: named, so a Stop or an override is easy to see
-            if to && data.len() <= 3 {
+            if to && !raw && data.len() <= 3 {
                 for b in &data {
                     if *b != b'?' {
                         push(step, &mut last, t, conn, arrow, &real_time(*b));
@@ -270,6 +273,13 @@ mod tests {
         assert!(!text.contains("ping") && !text.contains("answer 7") && !text.contains("ba be"), "{text}");
         assert!(text.contains("→ PUT /v1/a (8)  params {\"x\":1}\n") && text.contains("→ GET /v1/b (9)"), "{text}");
         assert!(text.contains("← NOTIFY /work/status  data {\"type\":\"WORK_STARTED\"}") && text.contains("a piece of a file"), "{text}");
+    }
+
+    #[test]
+    fn usb_data_stays_bytes() {
+        let first = serde_json::json!({ "t": 0.0, "conn": 0, "dir": "info", "msg": format!("{}04b4:1004", crate::usbpcap::RAW) }).to_string();
+        let text = readable(&[first, step(0.1, "Frame"), said(0.2, "c2m", b"?A"), said(0.3, "m2c", b"ok\n")].join("\n"));
+        assert!(text.contains("2 bytes: 3f 41  ?A") && text.contains("3 bytes: 6f 6b 0a"), "{text}");
     }
 
     #[test]
