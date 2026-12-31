@@ -294,6 +294,8 @@ fn fewer_passes(doc: &Doc, moves: usize) -> Option<Doc> {
 /// GRBL G-code, which is all the simulation takes. No driver's own format (the X1's is a file), none of the
 /// manufacturer's G-code, and full power is the simulation's S1000. True with it when a long job got fewer passes.
 pub fn simulated_gcode(doc: &Doc, machine: &Machine, images: &ImageStore) -> Result<(String, bool), String> {
+    let crystal = crystal::in_job(doc).then(|| crystal::simulated(machine));
+    let machine = crystal.as_ref().unwrap_or(machine);
     // simulated as the design should come out; only a scanning offset test shows its squares as they're sent
     let still = Machine { scan_offset: Default::default(), ..machine.clone() };
     let mut job = plan::plan(doc, &still, images)?;

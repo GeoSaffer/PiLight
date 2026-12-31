@@ -148,3 +148,30 @@ fn a_big_one() {
     assert!(out.stats.time_s > 300.0 && out.stats.time_s < 6000.0);
     assert!((out.preview.last().unwrap()[6] as f64 / out.stats.time_s - 1.0).abs() < 1e-4 && !out.listed_only);
 }
+
+/// The virtual laser gets every dot where it comes out, at its height, from the bottom up.
+#[test]
+fn simulated_in_depth() {
+    let m = galvo();
+    let dots = [[25.0, 20.0, 70.0], [25.0, 20.0, 3.0], [45.0, 20.0, 3.0], [25.0, 30.0, 40.0]];
+    let (doc, store) = setup(&dots, &m);
+    let (code, _) = simulated_gcode(&doc, &m, &store).unwrap();
+    let mut emu = grbl_sim::Emulator::new(m.bed_w, m.bed_h, m.max_rate);
+    emu.take_output();
+    for l in code.lines() {
+        emu.feed(format!("{l}\n").as_bytes());
+        for _ in 0..200 { emu.tick(0.01); }
+        let said = emu.take_output();
+        assert!(!said.contains("error") && !said.contains("ALARM"), "{l}: {said}");
+    }
+    let mut at: Vec<[f64; 3]> = vec![];
+    for b in emu.take_burns().iter().filter(|b| b.power > 0.0) {
+        let (x, y) = m.to_design(b.x0 as f64, b.y0 as f64);
+        let p = [x - m.bed_w / 2.0 + 25.0, m.bed_h / 2.0 + 20.0 - y, SIZE[2] + b.z0 as f64 * 1.54];
+        if at.last().is_none_or(|l| (0..3).any(|i| (l[i] - p[i]).abs() > 0.05)) { at.push(p); }
+    }
+    assert_eq!(at.len(), 4, "{at:?}");
+    for (p, want) in at.iter().zip([dots[1], dots[2], dots[3], dots[0]]) {
+        assert!((0..3).all(|i| (p[i] - want[i]).abs() < 0.02), "{at:?}");
+    }
+}

@@ -9,9 +9,36 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { api, events } from "./api";
 import { getState, setState, subscribeStore, tabState, type AppState, type TabState } from "./store";
 import { simulating } from "./connKinds";
+import { crystalOn, type Crystal } from "./crystal";
 import type { SimFrame } from "./simFrame";
 import type { SimTurn } from "./rotarySim";
-import type { Layer, Machine, Output } from "./types";
+import type { Doc, Layer, Machine, Output } from "./types";
+import { pageArea, type PageArea } from "./workArea";
+
+/** The crystal an Inner Engraving page is for, as it stands on the laser. */
+export interface SimCrystal extends Crystal {
+  /** its dots are kept under this one (Rust `crystal_points`) */
+  imageId: string;
+  /** its middle in the design, mm, and how it's turned and mirrored */
+  x: number;
+  y: number;
+  turned: number;
+  flipX: boolean;
+  flipY: boolean;
+  /** what the lens reaches */
+  area: PageArea;
+}
+const asSim = new WeakMap<object, { m: Machine; c: SimCrystal }>();
+/** The same one back while neither the crystal nor the laser changed, so nothing is sent again */
+function simCrystal(doc: Doc, m: Machine): SimCrystal | null {
+  const it = crystalOn(doc);
+  if (!it) return null;
+  const had = asSim.get(it);
+  if (had?.m === m) return had.c;
+  const c = { ...it.crystal, imageId: it.imageId, x: it.x + it.w / 2, y: it.y + it.h / 2, turned: it.rotation ?? 0, flipX: !!it.flipX, flipY: !!it.flipY, area: pageArea(m, doc) };
+  asSim.set(it, { m, c });
+  return c;
+}
 
 /** One tab's virtual laser, as the virtual laser window needs it. */
 interface SimLaser {
@@ -23,6 +50,8 @@ interface SimLaser {
   /** the generated job: just the outline the virtual laser draws */
   output: Pick<Output, "preview" | "layerIds"> | null;
   layers: Layer[];
+  /** what's engraved is inside this */
+  crystal: SimCrystal | null;
   /** how many times faster than real time it runs */
   speed: number;
   /** the frame it's tracing */
@@ -85,7 +114,7 @@ function simTabs(): { shown: string | null; lasers: SimLaser[] } {
     shown,
     lasers: [...kept].map((tab) => {
       const s = tabNow(tab)!;
-      return { tab, machine: s.machine!, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers, speed: s.simSpeed, frame: s.connected ? s.simFrame : null, turn: s.connected ? s.simTurn : null };
+      return { tab, machine: s.machine!, connected: s.connected, session: s.session, output: s.output, layers: s.doc.layers, crystal: simCrystal(s.doc, s.machine!), speed: s.simSpeed, frame: s.connected ? s.simFrame : null, turn: s.connected ? s.simTurn : null };
     }),
   };
 }
@@ -96,6 +125,14 @@ let sending: Promise<unknown> = Promise.resolve();
 const toSim = (event: string, payload: unknown) => {
   sending = sending.then(() => emitTo("sim", event, payload)).catch(() => {});
 };
+
+/** Moves of a job's outline in one message: macOS's web view takes no message of a million of them, and the window stayed
+ *  empty (the user, 2026-12-31). A longer outline follows in pieces. */
+const PIECE = 100_000;
+interface Piece { tab: string; first: boolean; moves: number[][]; last: string[] | null }
+type Outline = SimLaser["output"];
+/** The outline as the first message has it: empty for a crystal, whose dots the window draws by itself */
+const inFirst = (l: SimLaser): Outline => (!l.output ? null : l.crystal ? { preview: [], layerIds: [] } : l.output.preview.length > PIECE ? null : { preview: l.output.preview, layerIds: l.output.layerIds });
 
 /** What the window was last sent */
 let sent: ReturnType<typeof simTabs> = { shown: null, lasers: [] };
@@ -114,9 +151,16 @@ function push(all = false) {
   const sync: SimSync = {
     tabs: now.lasers.map((l) => l.tab),
     shown: now.shown,
-    changed: changed.map((l) => ({ ...l, output: l.output && { preview: l.output.preview, layerIds: l.output.layerIds } })),
+    changed: changed.map((l) => ({ ...l, output: inFirst(l) })),
   };
   toSim("sim-sync", sync);
+  for (const l of changed) {
+    if (!l.output || inFirst(l)) continue;
+    const { preview, layerIds } = l.output;
+    for (let i = 0; i < preview.length; i += PIECE) {
+      toSim("sim-outline", { tab: l.tab, first: !i, moves: preview.slice(i, i + PIECE), last: i + PIECE >= preview.length ? layerIds : null } satisfies Piece);
+    }
+  }
 }
 
 /** Main window: keep an open virtual laser window up to date. Returns the clean-up. */
@@ -175,6 +219,7 @@ export async function openSimWindow(): Promise<void> {
       });
   await invoke("open_sim_window");
   await ready;
+  await sending; // the job's outline too: a rotary's burns are placed by it
 }
 
 // ---------------------------------------------------------------- virtual laser window
@@ -192,6 +237,7 @@ export interface SimSource extends SimLaser {
  *  change, with the tab to show. */
 export function joinSimLink(show: (lasers: SimSource[], shown: string | null) => void): () => void {
   let lasers: SimSource[] = [];
+  const pieces = new Map<string, number[][]>();
   const of = (sid: number) => (sid ? lasers.find((l) => l.session === sid) : undefined);
   const unsubs: Promise<() => void>[] = [
     listen<SimSync>("sim-sync", (e) => {
@@ -208,6 +254,16 @@ export function joinSimLink(show: (lasers: SimSource[], shown: string | null) =>
       }
       lasers = lasers.filter((l) => tabs.includes(l.tab));
       show([...lasers], shown);
+    }),
+    listen<Piece>("sim-outline", (e) => {
+      const { tab, first, moves, last } = e.payload, l = lasers.find((x) => x.tab === tab);
+      if (!l) return;
+      const all = first ? [] : pieces.get(tab) ?? [];
+      for (const m of moves) all.push(m);
+      if (!last) return void pieces.set(tab, all);
+      pieces.delete(tab);
+      l.output = { preview: all, layerIds: last };
+      l.onOutput.forEach((f) => f());
     }),
     // the lasers' own events reach this window directly
     events.status((status, sid) => { const l = of(sid); if (l) l.status = status; }),

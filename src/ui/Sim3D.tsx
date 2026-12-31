@@ -9,7 +9,8 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { dotAt, type SimFrame } from "../lib/simFrame";
-import { requestPreview, setSpeed, type SimSource } from "../lib/simLink";
+import { requestPreview, setSpeed, type SimCrystal, type SimSource } from "../lib/simLink";
+import { simCrystalView } from "./simCrystal";
 import { angleFor, aroundFraction, circumference, rotaryOn, surfaceFrom, turnAt } from "../lib/rotarySim";
 import { cssHex, themeColor, useThemeSeq } from "../lib/themes";
 import type { Machine } from "../lib/types";
@@ -84,10 +85,14 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
 
   // rebuilt when anything it draws from changes (turning the rotary on or off, its sizes, the work area…),
   // not just when another laser is picked; a rebuild starts on fresh material
-  const sceneKey = JSON.stringify([machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary]);
+  // a job goes on in the crystal it began with, whatever is done to the design meanwhile
+  const inside = useRef(src.crystal);
+  if (!src.status || src.status.state === "Idle") inside.current = src.crystal;
+  const crystal = inside.current;
+  const sceneKey = JSON.stringify([crystal, machine.id, machine.bedW, machine.bedH, machine.kind, machine.motion, machine.origin, machine.spot, machine.watts, machine.rotary]);
   useEffect(() => {
     if (!host.current) return;
-    const s = build(host.current, src, mat);
+    const s = build(host.current, src, mat, inside.current);
     api.current = s;
     s.setTravel(showTravel);
     s.setShown(shown);
@@ -103,12 +108,12 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
     <div className={`sim-wrap ${shown ? "" : "away"}`}>
       <div ref={host} className="sim-host" />
       <div className="sim-toolbar">
-        <PopSelect className="auto" value={matKey} onChange={setMatKey} hint={tr("Material on the bed")} options={[
+        {!crystal && <PopSelect className="auto" value={matKey} onChange={setMatKey} hint={tr("Material on the bed")} options={[
           ...own.map((o) => ({ value: o.id, label: o.name, group: tr("Your materials") })),
           ...Object.keys(BUILT_IN).map((k) => ({ value: k, label: names[k], group: own.length ? tr("PiLight's materials") : undefined })),
-        ]} />
-        {mine && <button className="icon-btn" title={tr("Edit this material")} aria-label={tr("Edit this material")} onClick={() => setEditing({ material: mine, isNew: false })}><MenuIcon id="edit.pencil" size={16} /></button>}
-        <button className="btn small" title={tr("Make a material of your own, starting from the one on the bed")} onClick={() => setEditing({ material: likeThis(`own-${Date.now().toString(36)}`, mat, tr("My material")), isNew: true })}>{tr("New Material…")}</button>
+        ]} />}
+        {!crystal && mine && <button className="icon-btn" title={tr("Edit this material")} aria-label={tr("Edit this material")} onClick={() => setEditing({ material: mine, isNew: false })}><MenuIcon id="edit.pencil" size={16} /></button>}
+        {!crystal && <button className="btn small" title={tr("Make a material of your own, starting from the one on the bed")} onClick={() => setEditing({ material: likeThis(`own-${Date.now().toString(36)}`, mat, tr("My material")), isNew: true })}>{tr("New Material…")}</button>}
         <button
           className="btn small"
           disabled={previewing}
@@ -121,7 +126,7 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
           {previewing ? tr("Generating…") : tr("Instant preview")}
         </button>
         <button className="btn small" onClick={() => api.current?.clear()}>{tr("Fresh material")}</button>
-        <label className="toggle"><input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> <span>{tr("Show travel moves")}</span></label>
+        {!crystal && <label className="toggle"><input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.target.checked)} /> <span>{tr("Show travel moves")}</span></label>}
         <label className="sim-speed" title={tr("How many times faster than real time jobs run")}>
           <span>{tr("Speed")}</span>
           <input
@@ -135,7 +140,7 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
           <b>{speed}×</b>
         </label>
       </div>
-      {barelyMarks(machine, mat) && <div className="sim-note">{tr("This type of laser hardly marks this material.")}</div>}
+      {!crystal && barelyMarks(machine, mat) && <div className="sim-note">{tr("This type of laser hardly marks this material.")}</div>}
       {editing && (
         <SimMaterialEditor
           material={editing.material} isNew={editing.isNew} onClose={() => setEditing(null)}
@@ -150,7 +155,7 @@ export function Sim3D({ src, shown }: { src: SimSource; shown: boolean }) {
 
 const darker = (hex: string) => `#${new THREE.Color(hex).multiplyScalar(0.6).getHexString()}`;
 
-function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
+function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial, crystal: SimCrystal | null) {
   const m: Machine = src.machine;
   // what reaches the material: hardly anything, if this laser's light doesn't take to it
   const watts = m.watts * (barelyMarks(m, mat) ? 0.02 : 1);
@@ -164,8 +169,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
 
   const scene = new THREE.Scene();
   // the room round the machine takes the theme's canvas color
-  const setBackdrop = () => { scene.background = new THREE.Color(cssHex(themeColor("canvas-bg"))); };
-  setBackdrop();
+  const setBackdrop = () => { scene.background = new THREE.Color(cssHex(themeColor("canvas-bg"))); glass?.themed(); };
   const camera = new THREE.PerspectiveCamera(40, el.clientWidth / el.clientHeight, 1, big * 20);
   camera.position.set(big * 0.15, big * (galvo ? 1.6 : 0.95), big * (galvo ? 1.5 : 1.05));
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -190,15 +194,19 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
     return mesh;
   };
 
+  // Inner Engraving (the user, 2026-12-31): a crystal stands on the bed in place of the material, on a dark plate its dots show on
+  const glass = crystal && simCrystalView(scene, crystal, [W, H], -mat.thickness, camera, renderer);
+  setBackdrop();
+
   // machine bed / honeycomb
   const margin = galvo ? big * 0.6 : 50;
-  box(W + margin * 2, 12, H + margin * 2, galvo ? metal : bed, 0, -mat.thickness - 6, 0);
+  box(W + margin * 2, 12, H + margin * 2, glass ? glass.plate : galvo ? metal : bed, 0, -mat.thickness - 6, 0);
 
   // ---- material with burn texture
   // rotary: the texture wraps round a cylinder — columns go round (circumference), rows run along X
   // a galvo's rotary too (the user, 2026-12-21): its virtual laser burns the job flat, as planned, so it's wrapped
   // round the object here, with the way round the object down the design as on the canvas
-  const rot = rotaryOn(m) || (galvo && !!m.rotary?.enabled);
+  const rot = !glass && (rotaryOn(m) || (galvo && !!m.rotary?.enabled));
   const galvoRot = rot && galvo;
   // how long the object is: the bed's width, or its depth for a galvo's object lying front to back
   const AL = galvoRot && m.rotary.frontToBack ? H : W;
@@ -255,7 +263,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   slab.position.y = -mat.thickness / 2;
   // ---- rotary: a cylinder on rollers or in a chuck, axis along X
   let cyl: THREE.Mesh | null = null;
-  let surfaceY = 0; // height of the line the laser works on
+  let surfaceY = glass ? -mat.thickness : 0; // height of the line the laser works on
   if (rot) {
     const R = m.rotary.objectDiameter / 2, rr = m.rotary.rollerDiameter / 2, L = AL;
     const roller = m.rotary.kind === "roller";
@@ -309,7 +317,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
       scene.add(tail);
       for (const x of [-L / 2 - 20, L / 2 + 30]) box(30, cylY, 50, metal, x, cylY / 2 + 4, 0);
     }
-  } else {
+  } else if (!glass) {
     scene.add(slab);
   }
 
@@ -344,11 +352,12 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   let gantryBeam: THREE.Mesh | null = null;
   const beamColor = BEAM_COLOR[m.kind] ?? 0xff5a2a;
   const beamMat = new THREE.MeshBasicMaterial({ color: beamColor, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(galvo ? 0.35 : 0.9, galvo ? 0.35 : 0.9, 1, 10, 1, true), beamMat);
+  const wide = glass ? 0.15 : galvo ? 0.35 : 0.9;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(wide, wide, 1, 10, 1, true), beamMat);
   scene.add(beam);
   const glow = new THREE.PointLight(beamColor, 0, big * 0.3, 2);
   scene.add(glow);
-  const spark = new THREE.Mesh(new THREE.SphereGeometry(galvo ? 0.6 : 1.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfff6dd }));
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(glass ? 0.3 : galvo ? 0.6 : 1.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfff6dd }));
   scene.add(spark);
   const glowTex = (() => {
     const c = document.createElement("canvas");
@@ -365,9 +374,12 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
     return new THREE.CanvasTexture(c);
   })();
   const flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  flare.scale.setScalar(Math.max(14, big * 0.035));
+  flare.scale.setScalar(glass ? 6 : Math.max(14, big * 0.035));
   scene.add(flare);
   let lensPos = new THREE.Vector3();
+  /** a galvo's arm, head and lens: they go up and down with the focus in a crystal */
+  const lift = new THREE.Group();
+  scene.add(lift);
   /** a galvo's column and arm: the view needn't fit them */
   const tower: THREE.Object3D[] = [];
 
@@ -388,25 +400,27 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
     head.add(nozzle);
   } else {
     // the lens as far above the work as a real field lens sits: about 1.5 × its field (a 110 mm field: some 165 mm)
-    const lensY = surfaceY + Math.max(100, big * 1.5);
+    const lensY = surfaceY + (glass ? glass.lens : Math.max(100, big * 1.5));
     // the head and column in proportion, so they don't dwarf a small field
     const k = Math.min(1, Math.max(0.5, big / 175));
     const armY = lensY + 124 * k;
     const backZ = -H / 2 - margin * 0.55;
-    const colH = armY + 60 * k;
+    const colH = armY + 60 * k + (glass?.highest ?? 0);
     tower.push(
       box(70 * k, colH, 70 * k, metal, 0, colH / 2 - 10, backZ),
       box(70 * k, 60 * k, -backZ, metal, 0, armY, backZ / 2),
     );
+    lift.add(tower[1]);
     const g = box(110 * k, 80 * k, 110 * k, accent, 0, armY - 60 * k, 0);
     g.name = "galvo";
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(30 * k, 30 * k, 24 * k, 32), metal);
     lens.position.set(0, lensY + 12 * k, 0);
-    scene.add(lens);
+    lift.add(g, lens);
     lensPos = new THREE.Vector3(0, lensY, 0);
     addLogo(Math.min(W * 1.1, margin * 0.6 * 7.4), -mat.thickness + 0.2, H / 2 + margin * 0.55);
     // marking-field outline
-    const pts = [[0, 0], [W, 0], [W, H], [0, H], [0, 0]].map(([x, y]) => new THREE.Vector3(wx(x), 0.05, wz(y)));
+    const f = crystal?.area ?? { x: 0, y: 0, w: W, h: H };
+    const pts = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]].map(([x, y]) => new THREE.Vector3(wx(f.x + x * f.w), surfaceY + 0.05, wz(f.y + y * f.h)));
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x6da7ec })));
   }
 
@@ -416,12 +430,12 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   {
     const bb = new THREE.Box3();
     scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !tower.includes(o)) bb.expandByObject(o); });
-    const sphere = bb.getBoundingSphere(new THREE.Sphere());
+    const sphere = glass?.all(galvo) ?? bb.getBoundingSphere(new THREE.Sphere());
     const vfov = THREE.MathUtils.degToRad(camera.fov);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
     const dist = (sphere.radius / Math.sin(Math.min(vfov, hfov) / 2)) * 0.92;
-    const dir = new THREE.Vector3(0.12, galvo ? 0.8 : 0.85, galvo ? 0.85 : 0.75).normalize();
-    const target = new THREE.Vector3(0, galvo ? sphere.center.y * 0.6 : 0, sphere.center.z * 0.5);
+    const dir = (glass ? new THREE.Vector3(0.45, 0.42, 1) : new THREE.Vector3(0.12, galvo ? 0.8 : 0.85, galvo ? 0.85 : 0.75)).normalize();
+    const target = glass ? sphere.center : new THREE.Vector3(0, galvo ? sphere.center.y * 0.6 : 0, sphere.center.z * 0.5);
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.near = dist / 50;
     camera.far = dist * 10;
@@ -591,7 +605,8 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
           return [g[0], surfaceFrom(m, g[1], g[6] ?? 0, y0), g[2], surfaceFrom(m, g[3], g[7] ?? 0, y0), g[4], g[5]];
         })
       : raw;
-    drawSegs(segs, (s) => s[5]);
+    if (glass) glass.engrave(segs);
+    else drawSegs(segs, (s) => s[5]);
     const last = segs[segs.length - 1];
     if (last) target.set(last[2], last[3]);
     lastBurn = performance.now();
@@ -599,6 +614,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   src.onBurns.add(onBurns);
 
   const clear = () => {
+    glass?.clear();
     paintBase();
     dirty = true;
   };
@@ -606,6 +622,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   const preview = async () => {
     const out = (await requestPreview(src.tab)) ? src.output : null;
     if (!out) return;
+    if (glass) return glass.whole();
     // each Instant preview shows the job on fresh material (drawing over the last one only made it darker)
     paintBase();
     const { layers } = src;
@@ -684,7 +701,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
         const n = rot ? Math.max(1, Math.ceil(Math.abs(b[1] - a[1]) / 2)) : 1;
         const at = (t: number) => {
           const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-          return rot ? onCylinder(x, y) : [wx(x), 0.35, wz(y)];
+          return rot ? onCylinder(x, y) : [wx(x), surfaceY + 0.35, wz(y)];
         };
         for (let k = 0; k < n; k++) pos.push(...at(k / n), ...at((k + 1) / n));
       }
@@ -707,7 +724,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
   const buildTravel = (segs: number[][]) => {
     travelSegs = segs;
     travelGroup.clear();
-    if (!travelOn) return;
+    if (!travelOn || glass) return;
     const pos: number[] = [];
     if (rot) {
       // long moves round it are cut into short pieces so they follow the curve
@@ -769,17 +786,20 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
     if (cyl) cyl.rotation.x = angleFor(m, cur.y + turnAt(src.turn, Date.now()));
     const firing = now - lastBurn < 120 || (!!st && st.s > 0 && st.state === "Run");
 
+    const spotY = glass ? glass.at : surfaceY;
     if (!galvo) {
-      head.position.set(hx, surfaceY, hz);
+      head.position.set(hx, surfaceY + (glass?.over ?? 0), hz);
       if (gantryBeam) {
         gantryBeam.position.z = hz + 18;
-        gantryBeam.position.y = beamY0 + surfaceY;
+        gantryBeam.position.y = beamY0 + surfaceY + (glass?.over ?? 0);
       }
-      beam.position.set(hx, surfaceY + 3.5, hz);
-      beam.scale.set(1, 7, 1);
+      const long = 7 + (glass ? surfaceY + glass.over - spotY : 0); // down to the dot in a crystal
+      beam.position.set(hx, spotY + long / 2, hz);
+      beam.scale.set(1, long, 1);
       beam.quaternion.identity();
     } else {
-      const from = lensPos, to = new THREE.Vector3(hx, 0, hz);
+      if (glass) lift.position.y += (glass.raised - lift.position.y) * Math.min(1, dt * 12);
+      const from = lensPos.clone().setY(lensPos.y + lift.position.y), to = new THREE.Vector3(hx, glass ? spotY : 0, hz);
       const dir = new THREE.Vector3().subVectors(to, from);
       beam.position.copy(from).addScaledVector(dir, 0.5);
       beam.scale.set(1, dir.length(), 1);
@@ -793,17 +813,17 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
     if (frame?.loops) {
       const p = dotAt(frame.shapes, (now - frameFrom) / 1000);
       if (p && cyl) cyl.localToWorld(dot.position.fromArray(onCylinder(...unturn(p[0], p[1]), 0.8)));
-      else if (p) dot.position.set(wx(p[0]), 0.8, wz(p[1]));
+      else if (p) dot.position.set(wx(p[0]), surfaceY + 0.8, wz(p[1]));
     } else {
       dot.position.set(hx, surfaceY + 0.8, hz);
     }
     beam.visible = firing;
     spark.visible = firing;
-    spark.position.set(hx, surfaceY + 0.4, hz);
+    spark.position.set(hx, spotY + (glass ? 0 : 0.4), hz);
     flare.visible = firing;
-    flare.position.set(hx, surfaceY + 1.5, hz);
+    flare.position.set(hx, spotY + (glass ? 0 : 1.5), hz);
     if (firing) flare.material.opacity = 0.75 + Math.random() * 0.25;
-    glow.position.set(hx, surfaceY + 6, hz);
+    glow.position.set(hx, spotY + (glass ? 0 : 6), hz);
     glow.intensity = firing ? big * 6 : 0;
 
     if (dirty && now - lastUpload > 80) {
@@ -812,6 +832,7 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
       lastUpload = now;
     }
     controls.update();
+    glass?.beforeDraw();
     renderer.render(scene, camera);
   };
   followFrame(); // one already running when the scene is rebuilt
@@ -838,7 +859,9 @@ function build(el: HTMLDivElement, src: SimSource, mat: SimMaterial) {
       src.onOutput.delete(follow);
       src.onOutput.delete(followFrame);
       controls.dispose();
+      glass?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // a window can hold only so many
       renderer.domElement.remove();
     },
   };

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use miniz_oxide::{deflate::compress_to_vec_zlib, inflate::decompress_to_vec_zlib_with_limit};
 
 use crate::machine::{Machine, Motion};
-use crate::model::{ImageItem, Layer, Pt};
+use crate::model::{Doc, ImageItem, Layer, LayerMode, Pt};
 use crate::moves::{Dots, Moves};
 
 /// The most dots in a crystal.
@@ -250,6 +250,20 @@ fn aim(r: f64, deep: f64, n: f64, lens: f64) -> f64 {
         a = next;
     }
     a
+}
+
+/// Whether the design's job is a crystal's.
+pub fn in_job(doc: &Doc) -> bool {
+    doc.layers.iter().any(|l| l.burns() && l.mode == LayerMode::Inner && doc.items.iter().any(|i| i.layer_id() == l.id))
+}
+
+/// The laser as the simulation of a crystal's job plans it: the dots where they come out, not where the beam has to aim
+/// for the glass to bend it there, as the virtual laser has no glass that bends light. Its Z is how far the focus is
+/// under the crystal's top.
+pub(crate) fn simulated(m: &Machine) -> Machine {
+    let mut m = Machine { inner_area: area_of(m), motion: Motion::Gantry, z_axis: true, z_reverse: false, ..m.clone() };
+    m.rotary.enabled = false;
+    m
 }
 
 /// How far the lens for this reaches each way, mm, unless the laser has its own.

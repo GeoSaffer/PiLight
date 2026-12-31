@@ -600,8 +600,7 @@ async fn save_machine_file(state: State<'_, AppState>, path: String, doc: Doc, m
 
 /// No laser gets a job with a crystal yet (`crystal::NOT_YET`).
 fn not_inner(doc: &Doc) -> R<()> {
-    let inner = doc.layers.iter().any(|l| l.burns() && l.mode == pilight_core::model::LayerMode::Inner && doc.items.iter().any(|i| i.layer_id() == l.id));
-    if inner { Err(pilight_core::crystal::NOT_YET.into()) } else { Ok(()) }
+    if pilight_core::crystal::in_job(doc) { Err(pilight_core::crystal::NOT_YET.into()) } else { Ok(()) }
 }
 
 /// Build the xTool V2 job file (`PROCESSING.zip`) and queue it to the connected
