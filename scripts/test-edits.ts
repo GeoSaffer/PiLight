@@ -28,6 +28,7 @@ const invoke = async (cmd: string, a: any) => {
 };
 Object.assign(globalThis, {
   window: Object.assign(globalThis, {
+    addEventListener: () => {},
     __TAURI_INTERNALS__: { invoke, transformCallback: () => 1, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } } },
   }),
 });
@@ -635,6 +636,41 @@ function check(ok: unknown, what: string) {
     const lt = importLightBurn(`<LightBurnLibrary><Material name="Gold">${[["Base", "14K Rose", "Scan"], ["Cut", "10-14K Cut", "Cut"], ["Thin Sheet", "Cut", "Cut"], ["Dark", "General", "Scan"]].map(([d, n, k]) => `<Entry Thickness="-1.0000" Desc="${d}" NoThickTitle="${n}"><CutSetting type="${k}"><speed Value="10"/></CutSetting></Entry>`).join("")}</Material></LightBurnLibrary>`, null).entries;
     check(lt.map((e) => typeAndName(e)).join("|") === "Fill · 14K Rose, Base|Cut · 10-14K|Cut · Thin Sheet|Fill · Dark", "LightBurn's titles tell settings apart and say which are cuts");
     check(lb.map((e) => libraryType(e)).join() === "cut,line", "LightBurn settings named Cut come in as cuts");
+    const air = importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="12"/><runBlower Value="0"/></CutSetting></Entry><Entry Thickness="3" Desc="Engrave"><CutSetting type="Scan"><speed Value="180"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="40"/><runBlower Value="1"/></CutSetting></Entry><Entry Thickness="3" Desc="Mark"><CutSetting type="Scan"><speed Value="90"/><airassist Value="0"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries;
+    check(air.map((e) => e.settings.airAssist).join() === "false,true,true,false", "LightBurn air assist comes from runBlower, and stays on when LightBurn left it out");
+    const { mergeLightBurn, forModel } = await import("../src/lib/library");
+    const first = forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="12"/><runBlower Value="0"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser");
+    const once = mergeLightBurn([], first);
+    const twice = mergeLightBurn(once.entries, forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Cut"><CutSetting type="Cut"><speed Value="15"/><runBlower Value="0"/></CutSetting></Entry><Entry Thickness="3" Desc="Engrave"><CutSetting type="Scan"><speed Value="180"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
+    check(once.added === 1 && once.updated === 0 && twice.added === 1 && twice.updated === 1 && twice.entries.length === 2, "a second LightBurn import updates the matching setting and adds only the new one");
+    check(twice.entries[0].id === once.entries[0].id && twice.entries[0].settings.speed === 15 && twice.entries[0].settings.airAssist === false, "the updated setting keeps its id and takes the new speed and air");
+    const other = mergeLightBurn(twice.entries, forModel(first, "Example", "Other"));
+    check(other.added === 1 && other.entries.length === 3, "the same library for another laser model is a separate setting");
+    const mine = { ...once.entries[0], id: "mine", source: "user" as const, settings: { ...once.entries[0].settings, speed: 9 } };
+    const keptUser = mergeLightBurn([mine], first);
+    check(keptUser.added === 1 && keptUser.entries[0].settings.speed === 9, "a setting the user saved is not overwritten by a LightBurn import");
+  }
+
+  // LightBurn art libraries (.lbart): names and shapes, from a small made-up file
+  {
+    const { parseLbart } = await import("../src/lib/lbart");
+    const { parseLbrn } = await import("../src/lib/lbrn");
+    const { importLightBurn } = await import("../src/lib/library");
+    const { readFileSync } = await import("node:fs");
+    const lib = await parseLbart(new Uint8Array(readFileSync("scripts/fixtures/example-art.lbart")));
+    check(lib.map((x) => x.name).join() === "Badge,Ring", "an art library lists each design by name");
+    const badge = parseLbrn(lib[0].xml), ring = parseLbrn(lib[1].xml);
+    check(badge.items.length === 1 && badge.items[0].kind === "vector" && ring.items.length === 1, "each design's shapes come in as vectors");
+    const clb = importLightBurn(readFileSync("scripts/fixtures/example-materials.clb", "utf8"), null).entries;
+    check(clb.length === 6 && clb.filter((e) => !e.settings.airAssist).length === 3, "the example library keeps air off where LightBurn has it off");
+    check(clb.filter((e) => e.name === "Score").length === 2 && new Set(clb.filter((e) => e.name === "Score").map((e) => e.linkPath)).size === 2, "two settings that share a name both come in, each with LightBurn's path");
+    const { mergeLightBurn, forModel } = await import("../src/lib/library");
+    const tagged = forModel(clb, "Example", "Laser");
+    const again = mergeLightBurn(mergeLightBurn([], tagged).entries, tagged);
+    check(again.added === 0 && again.updated === 6 && again.entries.length === 6, "importing the example library again creates no duplicates");
+    const older = tagged.map(({ linkPath, ...e }) => e);
+    const upgraded = mergeLightBurn(older, tagged);
+    check(upgraded.added === 0 && upgraded.updated === 6 && upgraded.entries.length === 6 && upgraded.entries.filter((e) => e.name === "Score").every((e) => e.linkPath), "a library imported before paths were kept still updates in place");
   }
 
   // node editing: Add, Delete, Scissors and what can be done to selected nodes

@@ -42,6 +42,9 @@ export interface MaterialEntry {
   model?: string;
   settings: CutSettings;
   notes: string;
+  /** LightBurn's own path for this setting (`Material/Thickness/Desc`), kept so a later import of the same library
+   *  can find it again even when two entries share a name */
+  linkPath?: string;
   /** photos of what the setting did (materialPhotos.ts) */
   photos?: MaterialPhoto[];
   /** confirmed on a real cut */
@@ -297,6 +300,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         const a = attrs(c[2]);
         if (a.Value != null) v[c[1].toLowerCase()] = a.Value;
       }
+      const linkPath = v.linkpath?.trim() || "";
       const num = (k: string, d: number) => (v[k] != null && isFinite(parseFloat(v[k])) ? parseFloat(v[k]) : d);
       const bool = (k: string, d: boolean) => (v[k] == null ? d : v[k] === "1" || v[k].toLowerCase() === "true");
       const type = (attrs(cm[1]).type || "Cut").toLowerCase();
@@ -321,7 +325,8 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         ...(v["overscandist"] != null
           ? { overscan: num("overscandist", 2.5), overscanPct: undefined }
           : { overscan: 2.5, overscanPct: num("overscanning", 2.5) }),
-        airAssist: bool("airassist", true),
+        // LightBurn writes air as runBlower (0/1). Older files may say airassist. Left out = on, as in LightBurn.
+        airAssist: v["runblower"] != null ? bool("runblower", true) : bool("airassist", true),
         frequencyKhz: v["frequency"] ? num("frequency", 30000) / 1000 : 30,
         pulseNs: num("qpulsewidth", 200),
         kerfOffset: mode === "line" ? num("kerf", 0) : 0,
@@ -341,6 +346,7 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
         machineName: machine?.name ?? "",
         settings,
         notes: "Imported from LightBurn — check speed units and values before use.",
+        ...(linkPath ? { linkPath } : {}),
         tested: false,
         source: "lightburn",
         created: now,
@@ -349,4 +355,50 @@ export function importLightBurn(xml: string, machine: Machine | null): { entries
     }
   }
   return { entries: out, skipped };
+}
+
+const laserKey = (e: Pick<MaterialEntry, "maker" | "model" | "machineId">) => `${e.maker ?? ""}\t${e.model ?? ""}\t${e.machineId}`;
+
+/** Fallback when an older import has no LightBurn path: material, thickness, name and type. */
+export const lightBurnKey = (e: Pick<MaterialEntry, "maker" | "model" | "machineId" | "material" | "thickness" | "name" | "cut" | "settings">) =>
+  `${laserKey(e)}\t${e.material.trim().toLowerCase()}\t${e.thickness ?? ""}\t${e.name.trim().toLowerCase()}\t${libraryType(e)}`;
+
+/** Put a LightBurn import into the library: a setting already imported for the same laser model is updated in place
+ *  (same id, photos and stars), and only a new one is added. Matching uses LightBurn's path when both sides have it,
+ *  otherwise material, thickness, name and type. Entries added by this same import are not matched against each other,
+ *  so two settings that share a name both come in. The user's own settings are left alone. */
+export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number } {
+  const entries = existing.map((e) => ({ ...e }));
+  const used = new Set<number>();
+  const prior = entries.length;
+  let added = 0, updated = 0;
+  const now = new Date().toISOString();
+  const find = (e: MaterialEntry) => {
+    if (e.linkPath) {
+      const i = entries.findIndex((x, n) => n < prior && !used.has(n) && x.source === "lightburn" && x.linkPath === e.linkPath && laserKey(x) === laserKey(e));
+      if (i >= 0) return i;
+    }
+    // two settings can share a name; once both sides have LightBurn's path, a different path is a different setting
+    return entries.findIndex((x, n) => n < prior && !used.has(n) && x.source === "lightburn" && lightBurnKey(x) === lightBurnKey(e) && (!x.linkPath || !e.linkPath));
+  };
+  for (const raw of incoming) {
+    const e = normalizeEntry(raw);
+    const i = find(e);
+    if (i >= 0) {
+      const old = entries[i];
+      const next = {
+        ...old, material: e.material, thickness: e.thickness, name: e.name, cut: e.cut, settings: e.settings, notes: e.notes,
+        maker: e.maker, model: e.model, machineId: e.machineId, machineName: e.machineName, source: "lightburn" as const, updated: now,
+        ...(e.linkPath ? { linkPath: e.linkPath } : {}),
+      };
+      if (e.cut === undefined) delete next.cut;
+      entries[i] = next;
+      used.add(i);
+      updated++;
+    } else {
+      entries.push(e);
+      added++;
+    }
+  }
+  return { entries, added, updated };
 }
