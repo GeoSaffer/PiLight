@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "Рамка выделяет всё, чего касается",
  "Dragging a box selects only what's wholly inside it": "Рамка выделяет только то, что полностью внутри",
  "Draw the connected laser head's live position marker on the work area": "Показывать на рабочем поле, где сейчас находится головка подключённого лазера",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Показывать на рабочем поле, где сейчас находится головка подключённого лазера. Одна настройка для всех устройств",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Рисует через рабочую область тонкие пунктирные линии, следующие за указателем мыши, для проверки выравнивания",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Рисуйте инструментами слева, добавьте текст (T) или импортируйте SVG, DXF, PDF или фото.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Рисуйте инструментами слева или выберите Файл → Импорт изображения (SVG, DXF, PDF, AI, PNG, JPG…). Можно также перетащить файлы сюда.",

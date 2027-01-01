@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "拖动选框会选中所触及的全部对象",
  "Dragging a box selects only what's wholly inside it": "拖动选框只选中完全在框内的对象",
  "Draw the connected laser head's live position marker on the work area": "在工作区上显示已连接激光器的激光头当前位置",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "在工作区上显示已连接激光器的激光头当前位置。所有设备共用一个设置",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "在工作区绘制跟随鼠标指针的细虚线，用于检查对齐",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "用左侧工具绘制、添加文字（T），或导入 SVG、DXF、PDF 或照片。",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "使用左侧工具绘制，或选择“文件 → 导入图像”（SVG、DXF、PDF、AI、PNG、JPG…）。也可以将文件拖放到此处。",

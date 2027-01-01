@@ -296,6 +296,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
             </>
           )}
           <Toggle label={t("Home when connected")} value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint={t("PiLight homes the head as soon as it connects (needs limit switches)")} />
+          {m.motion === "gantry" && <Toggle label={t("Show laser head position on canvas")} value={prefs.showHeadMarker} onChange={(showHeadMarker) => setPrefs({ ...getPrefs(), showHeadMarker })} hint={t("Draw the connected laser head's live position marker on the work area. One setting for all your devices")} />}
           <Toggle label={t("Device automatically connects")} value={prefs.autoConnect} onChange={(autoConnect) => setPrefs({ ...getPrefs(), autoConnect })} hint={t("When PiLight opens and when you switch to another device. One setting for all your devices")} />
           {m.maker && !m.device && <div className="muted-text">{m.maker} {m.model}</div>}
         </section>

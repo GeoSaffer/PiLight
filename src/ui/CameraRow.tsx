@@ -1,12 +1,14 @@
-// The row under Start in the Job pane (the user, 2026-12-08): Focus on lasers with auto focus, and the camera (the
+// The icons after Stop in the Job pane (a row of its own until 2026-12-31: the user wanted all of it on one line): Focus on
+// lasers with auto focus, and the camera (the
 // Camera pane went; once Calibrate Laser… has lined everything up, a photo is all that's needed): Take Photo lays the
 // material under the design, Show hides it again. An X1 also has its head camera here. No Calibrate… (Tools menu and
-// Settings toolbar have it). Nothing to show: no row.
+// Settings toolbar have it). Nothing to show: no icons.
 import { useEffect, useState, type ReactNode } from "react";
 import { setState, toast, useStore } from "../lib/store";
 import { capsFor, linkCaps } from "../lib/caps";
 import { cameraReady, isStill, setLive, startSavedCamera, takePhoto, updateOverlay } from "../lib/cameraRuntime";
 import { t } from "../lib/i18n";
+import { Icon } from "./MenuIcon";
 
 export function CameraRow({ focus }: { focus?: ReactNode }) {
   const machine = useStore((s) => s.machine);
@@ -50,19 +52,19 @@ export function CameraRow({ focus }: { focus?: ReactNode }) {
   };
 
   return (
-    <div className="job-buttons camera-row">
+    <>
       {focus}
       {hasCamera && (
-        <button className="btn" disabled={!ready || busy} onClick={snap} title={why}>
-          {busy ? <><span className="spinner" />{t("Taking photo…")}</> : t("Take photo")}
+        <button className="btn icon-only" disabled={!ready || busy} onClick={snap} aria-label={t("Take photo")} title={`${busy ? t("Taking photo…") : t("Take photo")}\n${why}`}>
+          {busy ? <span className="spinner" /> : <Icon id="macro.camera" size={16} />}
         </button>
       )}
       {hasCamera && calib && (
-        <button className={`btn${show ? " on" : ""}`} onClick={() => setState({ cameraOverlay: !show })} title={show ? t("Hide the photo") : t("Show the photo under the design")}>
-          {show ? t("Hide photo") : t("Show photo")}
+        <button className={`btn icon-only${show ? " on" : ""}`} aria-pressed={show} onClick={() => setState({ cameraOverlay: !show })} aria-label={show ? t("Hide photo") : t("Show photo")} title={show ? t("Hide the photo") : t("Show the photo under the design")}>
+          <Icon id="view.photo" size={16} />
         </button>
       )}
-      {headCamOk && <button className="btn" onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title={t("Close-ups from the camera on the laser head")}>{t("Head camera…")}</button>}
-    </div>
+      {headCamOk && <button className="btn icon-only" aria-label={t("Head camera…")} onClick={() => setState((s) => ({ headCam: { ...s.headCam, open: true } }))} title={`${t("Head camera…")}\n${t("Close-ups from the camera on the laser head")}`}><Icon id="view.zoomIn" size={16} /></button>}
+    </>
   );
 }

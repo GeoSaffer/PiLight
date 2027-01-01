@@ -264,7 +264,7 @@ on the laser or accept it on its screen.
 Only one program can use a laser at a time. Disconnect the laser in PiLight before you use the manufacturer's app or
 LightBurn, and the other way round.
 
-To switch lasers, disconnect first. With **Laser automatically connects** switched on (in Device Settings, under
+To switch lasers, disconnect first. With **Device automatically connects** switched on (in Device Settings, under
 **Features**), PiLight connects when it opens, and picking another laser in the **Laser** panel disconnects the old
 one and connects the new one. That switch is one setting for all your lasers.
 
@@ -301,7 +301,7 @@ area**, **Motion & power** and **Z axis**.
 
 Only the switches that apply to your laser are shown.
 
-- **Auto focus**: the laser can find its own focus. A **Focus** button appears under **Start** when it's
+- **Auto focus**: the laser can find its own focus. A **Focus** icon appears after **Stop** when it's
   connected. Lasers that measure the material themselves say so here instead. On a Ruida laser, turn it on only if there's
   a focus sensor at the nozzle: without one, nothing stops the bed on its way up.
 - **Focus distance** (BSL galvo lasers with auto focus): what the laser's height sensor reads when the lens is in focus.
@@ -313,7 +313,9 @@ Only the switches that apply to your laser are shown.
   buttons in the **Job** panel. Lasers with a camera of their own show "Camera: Internal".
 - **Home when connected**: PiLight sends the head to its home corner as soon as it connects. This needs *limit
   switches*, small switches that tell the controller where the edges are.
-- **Laser automatically connects**: see [Connecting and disconnecting](#connecting-and-disconnecting).
+- **Show laser head position on canvas**: draws the marker that shows where the connected laser's head is. It's one setting
+  for all your lasers.
+- **Device automatically connects**: see [Connecting and disconnecting](#connecting-and-disconnecting).
 
 ### Connection and Controller
 

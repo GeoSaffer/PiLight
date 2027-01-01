@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "När du drar en ruta markeras allt den vidrör",
  "Dragging a box selects only what's wholly inside it": "När du drar en ruta markeras bara det som ligger helt inuti den",
  "Draw the connected laser head's live position marker on the work area": "Rita på arbetsytan var den anslutna laserns huvud är just nu",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Rita på arbetsytan var den anslutna laserns huvud är just nu. En inställning för alla dina enheter",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Ritar tunna streckade linjer över arbetsområdet som följer muspekaren, för att kontrollera justeringen",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Rita med verktygen till vänster, lägg till text (T) eller importera SVG, DXF, PDF eller ett foto.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Rita med verktygen till vänster, eller Arkiv → Importera bild (SVG, DXF, PDF, AI, PNG, JPG…). Du kan också släppa filer här.",

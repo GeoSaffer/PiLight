@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "Kehyksen vetäminen valitsee kaiken, mitä se koskettaa",
  "Dragging a box selects only what's wholly inside it": "Kehyksen vetäminen valitsee vain kokonaan sen sisällä olevat",
  "Draw the connected laser head's live position marker on the work area": "Piirrä työalueelle merkki siihen, missä yhdistetyn laserin pää on",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Piirrä työalueelle merkki siihen, missä yhdistetyn laserin pää on. Yksi asetus kaikille laitteillesi",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Piirtää työalueen yli ohuet katkoviivat, jotka seuraavat hiiren osoitinta, kohdistuksen tarkistamista varten",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Piirrä vasemman reunan työkaluilla, lisää tekstiä (T) tai tuo SVG, DXF, PDF tai valokuva.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Piirrä vasemman reunan työkaluilla tai valitse Arkisto → Tuo kuva (SVG, DXF, PDF, AI, PNG, JPG…). Voit myös pudottaa tiedostoja tähän.",

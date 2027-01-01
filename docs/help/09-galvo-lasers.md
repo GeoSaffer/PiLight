@@ -105,7 +105,7 @@ everything (**⬠**) or the **outline** (a letter's outline), the outer edge of 
 round or odd-shaped job as it is, and text letter by letter. On most lasers the red pointer stays lit as it goes from one
 shape to the next, so you may see faint lines between them.
 
-**Red Dot**, under **Start**, holds the red dot still at the center of the field, so you can line up the material with it.
+**Red Dot**, the dot icon after **Stop**, holds the red dot still at the center of the field, so you can line up the material with it.
 Press it again, or **Stop**, to turn it off; **Frame** and **Start** turn it off by themselves. UV lasers don't have
 the button, because the light that frames can be the laser beam itself.
 
@@ -162,7 +162,7 @@ shapes), **Jump distance limit**, **Short jump delay** and **Long jump delay**.
 
 ## Focus and motorized Z
 
-On galvo lasers with auto focus, a **Focus** button sits under **Start** in the Job pane. It measures the material and
+On galvo lasers with auto focus, a **Focus** icon sits after **Stop** in the Job pane. It measures the material and
 moves the head to the **Focus distance** set for your lens in **Device Settings…**. The first move is only 2 mm, to check
 the head goes the right way. Stay beside the laser the first time you use it with a lens. On the Virtual Laser the button
 is there too, but nothing moves.

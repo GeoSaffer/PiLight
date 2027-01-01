@@ -103,15 +103,15 @@ For a camera you've added, open **Tools ▸ Calibrate Laser… ▸ Camera** and 
 
 ## The camera buttons in the Job pane
 
-Lasers with a camera have a row of buttons under **Start** in the Job pane:
+Lasers with a camera have icons after **Stop** in the Job pane. Hold the pointer over one to see its name:
 
-- **Take photo**: takes a new photo of the bed and shows it under the design. When it's greyed out, hold the pointer
+- **Take photo** (the camera): takes a new photo of the bed and shows it under the design. When it's greyed out, hold the pointer
   over it to see why: usually the laser isn't connected over the network yet, or the camera needs lining up first.
-- **Show photo** / **Hide photo**: shows or hides the last photo under the design.
-- **Head camera…**: on the xTool X1, close-ups from the camera on the laser head (see
+- **Show photo** / **Hide photo** (the eye): shows or hides the last photo under the design.
+- **Head camera…** (the magnifier): on the xTool X1, close-ups from the camera on the laser head (see
   [The head camera](#the-head-camera)).
-- **Focus**: on lasers with auto focus, sets the head to the best height for the material (laser off). It's in the
-  same row but isn't part of the camera.
+- **Focus**: on lasers with auto focus, sets the head to the best height for the material (laser off). It's on the
+  same line but isn't part of the camera.
 
 Some lasers take a few seconds over a photo: the head may move and the lights come on. If the camera is in the lid,
 PiLight waits for you to open it and takes the photo as soon as it's open.

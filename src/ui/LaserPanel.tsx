@@ -1,5 +1,5 @@
 import { isBlade, isCutter } from "../lib/blade";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { MacroButton } from "./Macros";
 import { focusMacro, takesGcode } from "../lib/macros";
@@ -19,10 +19,10 @@ import { RotaryPanel } from "./RotaryPanel";
 import { deleteMachine, patchMachine } from "../lib/machineSettings";
 import { LINK_LABEL, connKindsFor, connectionOf, isUsbAddress, linkOf, ownJobFile, simulating } from "../lib/connKinds";
 import type { Machine, StartFrom } from "../lib/types";
-import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
+import { getPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
-import { MenuIcon } from "./MenuIcon";
+import { Icon, MenuIcon } from "./MenuIcon";
 import { aimOffset, canOutline, frameModeOn, nextFrameMode, userOrigin } from "../lib/frame";
 import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
@@ -81,22 +81,18 @@ function StartFromBox() {
         options={[["absolute", t("Absolute")], ["current", t("Current position")], ["user", t("User origin")]]}
         hint={t("Where the job is placed: as on the design (Absolute), at the head, or at an origin you set")}
       />
-      {(sf.mode !== "absolute" || takesGcode(machine)) && (
+      {sf.mode !== "absolute" && (
         <div className="start-from-row">
-          {sf.mode !== "absolute" && (
-            <div className="anchor-grid" title={sf.mode === "current" ? t("Job origin: the point of the design that lands on the head") : t("Job origin: the point of the design that lands on the origin")}>
-              {ANCHOR_NAMES.map((n, i) => (
-                <button key={n} className={i === sf.anchor ? "on" : ""} title={n} onClick={() => set({ anchor: i })} />
-              ))}
-            </div>
-          )}
+          <div className="anchor-grid" title={sf.mode === "current" ? t("Job origin: the point of the design that lands on the head") : t("Job origin: the point of the design that lands on the origin")}>
+            {ANCHOR_NAMES.map((n, i) => (
+              <button key={n} className={i === sf.anchor ? "on" : ""} title={n} onClick={() => set({ anchor: i })} />
+            ))}
+          </div>
           {sf.mode === "user" && (
             <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x + dot.x, userY: status.y + dot.y, userSet: true })} title={t("Save the head's position as the user origin (now {pos})", { pos: fmtPt(userOrigin(machine).x, userOrigin(machine).y, units) })}>
               {t("Set origin here")}
             </button>
           )}
-          <span className="spacer" />
-          <MacroButton />
         </div>
       )}
     </div>
@@ -114,8 +110,8 @@ function SelectedOnly() {
   );
 }
 
-/** Production runs: repeat the job, pausing between runs or starting again after a delay. */
-function RepeatBox() {
+/** Production runs: repeat the job, pausing between runs or starting again after a delay. `beside`: shares its line. */
+function RepeatBox({ beside }: { beside?: ReactNode }) {
   const cfg = useStore((s) => s.seriesCfg);
   const series = useStore((s) => s.series);
   const [, tick] = useState(0);
@@ -124,19 +120,23 @@ function RepeatBox() {
     const t = setInterval(() => tick((n) => n + 1), 250);
     return () => clearInterval(t);
   }, [series.kind]);
+  const picked = useStore((s) => s.selectedOnly || s.selection.length > 0);
   const set = (p: Partial<typeof cfg>) => setState({ seriesCfg: { ...cfg, ...p } });
   return (
     <div className="repeat-box">
-      <div className="row">
+      <div className="runs-row">
         <Num label={t("Runs")} value={cfg.count} min={1} max={9999} step={1} onChange={(v) => set({ count: Math.max(1, Math.round(v)) })} hint={t("Run the job this many times — variable text (serials, CSV rows) moves on each run")} />
-        <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 14 }}>
+        {cfg.count > 1 && !cfg.waitForUser && <Num label={t("Delay")} unit="s" value={cfg.delayS} min={0} step={1} onChange={(delayS) => set({ delayS })} />}
+        {beside}
+      </div>
+      {(picked || cfg.count > 1) && (
+        <div className="runs-more">
           <SelectedOnly />
           {cfg.count > 1 && (
             <Toggle label={t("Pause between runs")} value={cfg.waitForUser} onChange={(waitForUser) => set({ waitForUser })} hint={t("Wait for you to load the next piece and press Start next")} />
           )}
         </div>
-        {cfg.count > 1 && !cfg.waitForUser && <Num label={t("Delay")} unit="s" value={cfg.delayS} min={0} step={1} onChange={(delayS) => set({ delayS })} />}
-      </div>
+      )}
       {series.kind !== "idle" && (
         <div className={`series-banner ${series.kind}`}>
           <span>{describe(series, Date.now())}</span>
@@ -338,7 +338,6 @@ export function MovePane() {
   const rotary = !galvo && !!machine?.rotary?.enabled;
   const running = useStore((s) => !!s.progress?.running);
   const noJog = useStore((s) => linkCaps(s).noJog);
-  const showHeadMarker = usePrefs().showHeadMarker;
   // never the big steps: Z has little room, and nothing stops the head at the material
   const zStep = Math.min(step, units === "in" ? 2.54 : 10);
   const zBy = units === "in" ? `${+(zStep / 25.4).toFixed(3)} in` : `${zStep} mm`;
@@ -359,54 +358,49 @@ export function MovePane() {
         <div className="muted-text">{t("▲ raises the head and ▼ lowers it, 10 mm (0.1 in) at most. Nothing stops it at the material. The mirrors move the beam, so there's nothing else to jog or home.")}</div>
       </Section>
     );
+  if (galvo) return <div className="pane-note muted-text">{t("Galvo lasers have no moving head to jog or home. Use Frame to see where a job will go.")}</div>;
+  // kept as short as the Job pane: the tallest tab sets the height of the whole lower group (the user, 2026-12-31)
   return (
-    <div className={galvo ? "pane-off" : undefined}>
-      {galvo && <div className="pane-note muted-text">{t("Galvo lasers have no moving head to jog or home. Use Frame to see where a job will go.")}</div>}
-      <fieldset disabled={galvo} className="pane-fieldset">
-      <Section>
-        <span className="field-label">{t("Head Position")}</span>
-        <div className="pos-current">
-          <div className="pos-xy">
-            <span title={t("The head's current position on the bed")}><em>X</em>{hasPos ? fmtPos(machine && !rotary ? bedUpX(status!.x) : status!.x) : "—"}</span>
-            <span title={t("The head's current position on the bed")}><em>Y</em>{hasPos ? fmtPos(posY(status!.y)) : "—"}</span>
+    <Section className="move-pane">
+      <div className="pos-current">
+        <div className="pos-xy" aria-label={t("Head Position")}>
+          <span title={t("The head's current position on the bed")}><em>X</em>{hasPos ? fmtPos(machine && !rotary ? bedUpX(status!.x) : status!.x) : "—"}</span>
+          <span title={t("The head's current position on the bed")}><em>Y</em>{hasPos ? fmtPos(posY(status!.y)) : "—"}</span>
+        </div>
+        <button
+          className="btn small icon-only"
+          disabled={!connected}
+          aria-label={t("Load from device")}
+          title={`${t("Load from device")}\n${t("Ask the device where the head is now")}`}
+          onClick={() => api.realtime(getState().session, 0x3f).catch(() => {})}
+        >
+          <Icon id="view.rotate" size={15} />
+        </button>
+      </div>
+      <div className="jog">
+        <JogArrows step={step} />
+        {rotary && (
+          <div className="jog-rot" title={t("Turn the object on the rotary by the step size, measured on its surface")}>
+            <span className="field-label">{t("Rotary")}</span>
+            <button disabled={!connected} onClick={() => rotaryJog(-1, step, jogFeed)} title={t("Turn the object so the design moves up")}>▲</button>
+            <button disabled={!connected} onClick={() => rotaryJog(1, step, jogFeed)} title={t("Turn the object so the design moves down")}>▼</button>
           </div>
+        )}
+        {z}
+        <div className="jog-side">
+          <JogSteps step={step} setStep={setStep} />
+          {/* its place comes from where the head is, so only on lasers that say */}
           <button
-            className="btn small"
-            disabled={!connected}
-            title={t("Ask the device where the head is now")}
-            onClick={() => api.realtime(getState().session, 0x3f).catch(() => {})}
+            className="btn small go-origin"
+            disabled={!hasPos || running || noJog}
+            onClick={goToOrigin}
+            title={machine?.startFrom?.mode === "user" ? t("Move the head to the origin you set under Start from (laser off)") : t("Move the head to the laser's own zero (laser off)")}
           >
-            {t("Load from device")}
+            {t("Go to Origin")}
           </button>
         </div>
-        <div className="jog">
-          <JogArrows step={step} />
-          {rotary && (
-            <div className="jog-rot" title={t("Turn the object on the rotary by the step size, measured on its surface")}>
-              <span className="field-label">{t("Rotary")}</span>
-              <button disabled={!connected} onClick={() => rotaryJog(-1, step, jogFeed)} title={t("Turn the object so the design moves up")}>▲</button>
-              <button disabled={!connected} onClick={() => rotaryJog(1, step, jogFeed)} title={t("Turn the object so the design moves down")}>▼</button>
-            </div>
-          )}
-          {z}
-          <JogSteps step={step} setStep={setStep} />
-        </div>
-        <label className="toggle" title={t("Draw the connected laser head's live position marker on the work area")}>
-          <input type="checkbox" checked={showHeadMarker} onChange={(e) => setPrefs({ ...getPrefs(), showHeadMarker: e.target.checked })} />
-          <span>{t("Show laser head position on canvas")}</span>
-        </label>
-        {/* its place comes from where the head is, so only on lasers that say */}
-        <button
-          className="btn small go-origin"
-          disabled={!hasPos || running || noJog}
-          onClick={goToOrigin}
-          title={machine?.startFrom?.mode === "user" ? t("Move the head to the origin you set under Start from (laser off)") : t("Move the head to the laser's own zero (laser off)")}
-        >
-          {t("Go to Origin")}
-        </button>
-      </Section>
-      </fieldset>
-    </div>
+      </div>
+    </Section>
   );
 }
 
@@ -512,19 +506,20 @@ export function JobPane() {
           <span>{t("Estimated time")}</span>
           <b>{out ? fmtTime(out.stats.timeS) : "—"}</b>
           {out && !fresh && <i>{t("updating…")}</i>}
+          <span className="spacer" />
+          {machine && takesGcode(machine) && <MacroButton />}
         </div>
         {machine && <StartFromBox />}
         {machine && setsOwnFocus() && <MaterialHeightBox />}
         {machine && <FocusWith />}
         {hasVar && <VariableTextBox />}
-        <RepeatBox />
-        {!isPlasma(machine) && <CutOptimizeRow />}
+        <RepeatBox beside={!isPlasma(machine) && <CutOptimizeRow />} />
         {toFile && (
           <div className="job-buttons">
             <button className="btn go" onClick={exportMachineFile} title={ownJobFile(machine) ? t("Save the job as the laser's own file, to carry to it on a USB stick") : t("Write the job, with the laser's own start and end code, to a G-code file")}>{ownJobFile(machine) ? t("Save job file…") : t("Save G-code file…")}</button>
           </div>
         )}
-        {!toFile && <div className="job-buttons">
+        {!toFile && <div className="job-buttons one-line">
           <span className="frame-split">
             {/* outline / box choice on the left of Frame (the user, 2026-12-04) */}
             <button
@@ -544,7 +539,7 @@ export function JobPane() {
               {framing ? t("Framing…") : t("Frame")}
             </button>
           </span>
-          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : sim ? t("Start simulation") : t("Start")}</button>
+          <button className="btn go" disabled={!connected || running || uploading} onClick={startJob} title={sim ? t("Start simulation") : undefined}>{uploading ? <><span className="spinner" />{t("Sending…")}</> : t("Start")}</button>
           {onLaser ? (
             <>
               <button className="btn" disabled title={t("Use the button on the laser to pause and carry on")}>{held && running ? t("Paused") : t("Pause")}</button>
@@ -558,19 +553,47 @@ export function JobPane() {
             <button className="btn" disabled={!running} onClick={pauseResume}>{paused ? t("Resume") : t("Pause")}</button>
           )}
           {!onLaser && <button className="btn danger" disabled={!connected} onClick={stopLaser}>{t("Stop")}</button>}
-        </div>}
-        {!toFile && fileList && (
-          <div className="job-buttons ruida-send-row">
+          {fileList && (
             <button
-              className="btn ruida-send-btn"
+              className="btn"
               disabled={!connected || running || uploading}
               onClick={onSendClick}
               title={t("Send the current job to the controller's memory without starting it (Shift-click to send without asking for a name)")}
             >
               {t("Send")}
             </button>
-          </div>
-        )}
+          )}
+          {/* icons on the same line: Focus (auto focus lasers), the red dot and the camera (the user, 2026-12-31) */}
+          <CameraRow
+            focus={(autoFocus || redDot || byPlugin) && (
+              <>
+                {byPlugin ? <PluginFocus /> : autoFocus && (
+                  <button
+                    className="btn icon-only"
+                    disabled={!connected || running || focusing}
+                    onClick={focusLaser}
+                    aria-label={t("Focus")}
+                    title={`${focusing ? t("Focusing…") : t("Focus")}\n${focusBy ? t("Start the laser's own auto focus (sends the macro “{name}”)", { name: focusBy }) : ownFocus ? t("Start the laser's own auto focus: put the material under the nozzle first (laser off)") : t("Set the head to the best height for the material under the left red dot (laser off)") + "\n" + t("Start with the head a little too high, not too low.")}`}
+                  >
+                    {focusing ? <span className="spinner" /> : <Icon id="macro.focus" size={16} />}
+                  </button>
+                )}
+                {redDot && (
+                  <button
+                    className={`btn icon-only${dotOn ? " on" : ""}`}
+                    disabled={!connected || focusing || (running && !looping)}
+                    onClick={dotOn ? stopLaser : () => void showRedDot()}
+                    aria-label={t("Red Dot")}
+                    aria-pressed={dotOn}
+                    title={`${t("Red Dot")}\n${dotOn ? t("Turn the red dot off") : t("Hold the red dot at the center of the field, to line the material up (laser off)")}`}
+                  >
+                    <Icon id="macro.dot" size={16} />
+                  </button>
+                )}
+              </>
+            )}
+          />
+        </div>}
         {sendPrompt !== null && (
           <RuidaSendDialog
             initialName={sendPrompt}
@@ -582,26 +605,6 @@ export function JobPane() {
           />
         )}
         {!toFile && onLaser && <div className="muted-text">{t("This laser pauses and carries on with its own button. PiLight can't stop or pause it.")}</div>}
-        {/* the row under Start: Focus (auto focus lasers) and the camera; the four-column row above stays Frame, Start,
-            Pause, Stop (the user, 2026-12-08: Focus wedged in there looked messy) */}
-        {!toFile && (
-          <CameraRow
-            focus={(autoFocus || redDot || byPlugin) && (
-              <>
-                {byPlugin ? <PluginFocus /> : autoFocus && (
-                  <button className="btn" disabled={!connected || running || focusing} onClick={focusLaser} title={focusBy ? t("Start the laser's own auto focus (sends the macro “{name}”)", { name: focusBy }) : ownFocus ? t("Start the laser's own auto focus: put the material under the nozzle first (laser off)") : t("Set the head to the best height for the material under the left red dot (laser off)") + "\n" + t("Start with the head a little too high, not too low.")}>
-                    {focusing ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
-                  </button>
-                )}
-                {redDot && (
-                  <button className={`btn${dotOn ? " on" : ""}`} disabled={!connected || focusing || (running && !looping)} onClick={dotOn ? stopLaser : () => void showRedDot()} title={dotOn ? t("Turn the red dot off") : t("Hold the red dot at the center of the field, to line the material up (laser off)")}>
-                    {t("Red Dot")}
-                  </button>
-                )}
-              </>
-            )}
-          />
-        )}
         <WhileRunning />
         {progress && (
           <div className="progress">

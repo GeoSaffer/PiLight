@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "Al arrastrar un recuadro se selecciona todo lo que toca",
  "Dragging a box selects only what's wholly inside it": "Al arrastrar un recuadro se selecciona solo lo que queda totalmente dentro",
  "Draw the connected laser head's live position marker on the work area": "Dibuja en el área de trabajo dónde está el cabezal del láser conectado",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Dibuja en el área de trabajo dónde está el cabezal del láser conectado. Un solo ajuste para todos tus dispositivos",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Dibuja líneas finas discontinuas por el área de trabajo que siguen al puntero del ratón para comprobar la alineación",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Dibuja con las herramientas de la izquierda, agrega texto (T) o importa un SVG, DXF, PDF o una foto.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Dibuja con las herramientas de la izquierda, o Archivo → Importar imagen (SVG, DXF, PDF, AI, PNG, JPG…). También puedes soltar archivos aquí.",

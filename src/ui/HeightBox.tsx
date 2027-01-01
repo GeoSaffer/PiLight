@@ -1,4 +1,5 @@
 // The material height, with Measure: in the Job pane and in Print & Cut.
+import { Icon } from "./MenuIcon";
 import { cancelHeightPick, canMeasureHeight, focusLaser, setMaterialHeight, startHeightPick } from "../lib/actions";
 import { capsFor, linkCaps } from "../lib/caps";
 import { t } from "../lib/i18n";
@@ -25,8 +26,8 @@ export function PluginFocus({ small }: { small?: boolean }) {
   useStore((s) => focusKey(s));
   const { now } = focusWays();
   return (
-    <button className={small ? "btn small" : "btn"} disabled={busy || working} onClick={() => void focusLaser()} title={now && now !== PILIGHT ? t("{name} plugin", { name: now.name }) : undefined}>
-      {busy ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
+    <button className={small ? "btn small" : "btn icon-only"} disabled={busy || working} onClick={() => void focusLaser()} aria-label={t("Focus")} title={[small ? "" : t("Focus"), now && now !== PILIGHT ? t("{name} plugin", { name: now.name }) : ""].filter(Boolean).join("\n") || undefined}>
+      {!small ? (busy ? <span className="spinner" /> : <Icon id="macro.focus" size={16} />) : busy ? <><span className="spinner" />{t("Focusing…")}</> : t("Focus")}
     </button>
   );
 }

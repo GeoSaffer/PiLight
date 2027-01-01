@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "Tažení rámečku vybere vše, čeho se dotkne",
  "Dragging a box selects only what's wholly inside it": "Tažení rámečku vybere jen to, co je celé uvnitř",
  "Draw the connected laser head's live position marker on the work area": "Kreslit na pracovní ploše značku aktuální polohy hlavy připojeného laseru",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Kreslit na pracovní ploše značku aktuální polohy hlavy připojeného laseru. Jedno nastavení pro všechna vaše zařízení",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Kreslí přes pracovní plochu tenké čárkované čáry, které sledují ukazatel myši, pro kontrolu zarovnání",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Kreslete nástroji vlevo, přidejte text (T) nebo importujte SVG, DXF, PDF či fotku.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Kreslete nástroji vlevo, nebo použijte Soubor → Importovat obrázek (SVG, DXF, PDF, AI, PNG, JPG…). Soubory sem můžete i přetáhnout.",

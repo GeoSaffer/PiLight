@@ -1233,6 +1233,7 @@
  "Dragging a box selects everything it touches": "Når du trækker en ramme, markeres alt, hvad den berører",
  "Dragging a box selects only what's wholly inside it": "Når du trækker en ramme, markeres kun det, der ligger helt inden i den",
  "Draw the connected laser head's live position marker on the work area": "Tegn en markør på arbejdsområdet, hvor den tilsluttede lasers hoved er lige nu",
+ "Draw the connected laser head's live position marker on the work area. One setting for all your devices": "Tegn en markør på arbejdsområdet, hvor den tilsluttede lasers hoved er lige nu. Én indstilling for alle dine enheder",
  "Draw thin dashed lines across the workspace following the mouse pointer to check alignment": "Tegn tynde stiplede linjer hen over arbejdsfladen, som følger musemarkøren, så du kan kontrollere, om ting flugter",
  "Draw with the tools on the left, add text (T), or import SVG, DXF, PDF or a photo.": "Tegn med værktøjerne til venstre, tilføj tekst (T), eller importer SVG, DXF, PDF eller et foto.",
  "Draw with the tools on the left, or File → Import Image (SVG, DXF, PDF, AI, PNG, JPG…). You can also drop files here.": "Tegn med værktøjerne til venstre, eller brug Arkiv → Importer billede (SVG, DXF, PDF, AI, PNG, JPG…). Du kan også slippe filer her.",

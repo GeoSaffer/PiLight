@@ -36,7 +36,7 @@ Some lasers have extra lines here:
 - Lasers that take jobs as a file rather than over a connection show **Save G-code file…** instead of **Connect**.
   See [Saving the job as a file](#saving-the-job-as-a-file).
 
-> **Tip:** With **Laser automatically connects** on (in **Device Settings… ▸ Machine ▸ Features**),
+> **Tip:** With **Device automatically connects** on (in **Device Settings… ▸ Machine ▸ Features**),
 > PiLight connects to your last laser when it opens, and picking another laser in the list disconnects the first
 > and connects the new one.
 
@@ -201,8 +201,8 @@ it ends it says **Finished** or **Stopped**.
 A red circle and cross on the work area shows where the head is, on lasers that report it (not with a rotary on).
 While a job runs, it shows only on the page the job was started from.
 
-Lasers with a camera or auto focus have a second row of buttons under **Start**: **Focus**, **Take photo**,
-**Show photo** and **Head camera…**. See [Using a camera](07-camera.md).
+Lasers with a camera or auto focus have icons after **Stop**: **Focus**, **Take photo** (the camera), **Show photo**
+(the eye) and **Head camera…** (the magnifier). Hold the pointer over one to see its name. See [Using a camera](07-camera.md).
 
 ## The laser's own buttons
 
