@@ -8,7 +8,12 @@ let nested: any = null; // what nesting was last asked for
 let improved: ((r: any) => void) | null = null; // the search for a tighter nesting: sends a better one
 let improvedFrom: any[] = [];
 let endSearch: () => void = () => {};
+const artFiles: Record<string, string> = {};
+let artLib = "";
 const invoke = async (cmd: string, a: any) => {
+  if (cmd === "read_file_b64") return artFiles[a.path] ?? "";
+  if (cmd === "appdata_load" && a.name === "artlib.json") return artLib;
+  if (cmd === "appdata_save" && a.name === "artlib.json") { artLib = a.json; return null; }
   if (cmd === "nest_improve") {
     improvedFrom = a.from;
     improved = a.better.onmessage;
@@ -671,6 +676,26 @@ function check(ok: unknown, what: string) {
     const older = tagged.map(({ linkPath, ...e }) => e);
     const upgraded = mergeLightBurn(older, tagged);
     check(upgraded.added === 0 && upgraded.updated === 6 && upgraded.entries.length === 6 && upgraded.entries.filter((e) => e.name === "Score").every((e) => e.linkPath), "a library imported before paths were kept still updates in place");
+    const oldWay = older.map((e, i) => ({ ...e, id: `old${i}` }));
+    const duplicated = [...oldWay, ...oldWay.map((e, i) => ({ ...e, id: `dup${i}`, photos: i === 0 ? [{ id: "p", note: "", taken: "" }] : e.photos }))];
+    const cleaned = mergeLightBurn(duplicated, tagged);
+    check(cleaned.entries.length === tagged.length && cleaned.entries.filter((e) => e.name === "Score").length === 2, "a library imported twice the old way ends up with one copy per setting after re-import");
+    check(cleaned.entries.some((e) => e.id === "dup0" && e.photos?.length === 1), "the kept copy is the one with photos, and it keeps its id");
+  }
+
+  // importLbart files designs under the file name and does not duplicate on a second import
+  {
+    const { importLbart, artEntries } = await import("../src/lib/actions/art");
+    const { readFileSync } = await import("node:fs");
+    artLib = "";
+    artFiles["example-art.lbart"] = readFileSync("scripts/fixtures/example-art.lbart").toString("base64");
+    await importLbart("example-art.lbart");
+    const once = await artEntries();
+    check(once.length === 2 && once.every((e) => e.category === "example-art") && once.map((e) => e.name).sort().join() === "Badge,Ring", "an art library files each design under the file name");
+    const ids = once.map((e) => e.id).sort().join();
+    await importLbart("example-art.lbart");
+    const twice = await artEntries();
+    check(twice.length === 2 && twice.map((e) => e.id).sort().join() === ids, "importing the same art library again creates no duplicates");
   }
 
   // node editing: Add, Delete, Scissors and what can be done to selected nodes

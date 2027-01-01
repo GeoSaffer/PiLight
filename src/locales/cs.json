@@ -2742,7 +2742,7 @@
  "PiLight Help": "Nápověda PiLight",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight pošle hlavu do výchozí polohy hned po připojení (vyžaduje koncové spínače)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight nemá povoleno používat kameru. Povolit to můžete v nastavení soukromí systému.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight JSON nebo LightBurn .clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight zná terče na stole tohoto X1: Srovnat podle terčů pořídí fotku a srovná ji. Pokud výsledek nesedí, zkalibrujte znovu.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight posune a otočí návrh na obrazovce tak, aby jeho značky ležely tam, kde jste je našli.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight musí být otevřený a přepínač zapnutý. Jinak to asistent oznámí a požádá vás o otevření.",

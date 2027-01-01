@@ -2742,7 +2742,7 @@
  "PiLight Help": "PiLight 帮助",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight 连接后立即让激光头回原点（需要限位开关）",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight 无权使用摄像头。可在系统的隐私设置中允许。",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight JSON 或 LightBurn .clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight 了解此 X1 的工作台目标：“根据目标对齐”会拍照并对齐。如果结果有偏差，请重新校准。",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight 会在屏幕上移动并旋转设计，使其标记位于你找到的位置。",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight 必须打开且开关处于开启状态。否则助手会提示并请你打开。",

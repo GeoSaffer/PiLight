@@ -2742,7 +2742,7 @@
  "PiLight Help": "PiLight-Hilfe",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight macht sofort nach dem Verbinden eine Referenzfahrt (Endschalter nötig)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight darf die Kamera nicht verwenden. Sie können es in den Datenschutzeinstellungen Ihres Systems erlauben.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight-JSON oder LightBurn-.clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight kennt die Bettziele dieses X1: „An den Zielen ausrichten“ nimmt ein Foto auf und richtet es aus. Kalibrieren Sie neu, wenn das Ergebnis nicht stimmt.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight verschiebt und dreht den Entwurf auf dem Bildschirm, bis seine Marken dort liegen, wo Sie sie gefunden haben.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight muss geöffnet und der Schalter eingeschaltet sein. Andernfalls sagt der Assistent das und bittet Sie, es zu öffnen.",

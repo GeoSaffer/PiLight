@@ -2742,7 +2742,7 @@
  "PiLight Help": "Справка PiLight",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight возвращает головку в ноль сразу после подключения (нужны концевые выключатели)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight не разрешён доступ к камере. Разрешите его в настройках конфиденциальности системы.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "JSON PiLight или .clb LightBurn",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight знает метки стола для этого X1: «Выровнять по меткам» сделает фото и выровняет изображение. Выполните калибровку заново, если результат неточный.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight перемещает и поворачивает дизайн на экране, пока его метки не окажутся там, где вы их нашли.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight должен быть открыт и с включённым переключателем. Если это не так, ассистент сообщит об этом и попросит открыть его.",

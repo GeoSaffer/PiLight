@@ -166,7 +166,7 @@ export function MaterialLibrary() {
           {maker && (
             <button className="btn small" onClick={addMaker} title={tr("{source}, {watts} W: {length} settings for “{name}”. Any it already has are skipped.", { source: String(maker.source), watts: String(machine!.watts), length: String(maker.list.length), name: String(machine!.name) })}>{tr("Manufacturer's Settings")}</button>
           )}
-          <button className="btn small" onClick={doImport} title={tr("PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.")}>{tr("Import…")}</button>
+          <button className="btn small" onClick={doImport} title={tr("PiLight JSON or LightBurn .clb")}>{tr("Import…")}</button>
           <button className="btn small" onClick={doExport}>{tr("Export…")}</button>
           <button className="icon-btn" onClick={close}>✕</button>
         </header>

@@ -2742,7 +2742,7 @@
  "PiLight Help": "PiLight-ohje",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight ajaa laserpään kotiasemaan heti yhdistettäessä (vaatii rajakytkimet)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLightilla ei ole lupaa käyttää kameraa. Voit sallia sen järjestelmän tietosuoja-asetuksissa.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight JSON tai LightBurn .clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight tuntee tämän X1:n pöydän kohdistuspisteet: Kohdista pisteiden avulla ottaa kuvan ja kohdistaa sen. Kalibroi uudelleen, jos tulos näyttää väärältä.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight siirtää ja kääntää suunnitelmaa näytöllä, kunnes sen merkit ovat siinä, mistä löysit ne.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLightin on oltava auki ja kytkimen päällä. Jos näin ei ole, avustaja kertoo siitä ja pyytää sinua avaamaan PiLightin.",

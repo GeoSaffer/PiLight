@@ -2742,7 +2742,7 @@
  "PiLight Help": "PiLight Hjælp",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight kører hovedet hjem, så snart der er forbindelse (kræver endestop)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight har ikke lov til at bruge kameraet. Du kan give lov i systemets indstillinger for beskyttelse af personlige oplysninger.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight JSON eller LightBurn .clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight kender denne X1'ers målepunkter på bordet: Ret ind efter målepunkter tager et foto og retter det ind. Kalibrer igen, hvis resultatet ser forkert ud.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight flytter og drejer designet på skærmen, til dets mærker ligger, hvor du fandt dem.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight skal være åben med kontakten slået til. Hvis den ikke er det, siger assistenten det og beder dig åbne den.",

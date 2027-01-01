@@ -363,11 +363,36 @@ const laserKey = (e: Pick<MaterialEntry, "maker" | "model" | "machineId">) => `$
 export const lightBurnKey = (e: Pick<MaterialEntry, "maker" | "model" | "machineId" | "material" | "thickness" | "name" | "cut" | "settings">) =>
   `${laserKey(e)}\t${e.material.trim().toLowerCase()}\t${e.thickness ?? ""}\t${e.name.trim().toLowerCase()}\t${libraryType(e)}`;
 
+const touch = (e: MaterialEntry) => (e.photos?.length ?? 0) + (e.favoriteFor?.length ?? 0);
+
+/** Same imported setting: LightBurn's path when both have it, otherwise material, thickness, name and type. */
+const sameLightBurn = (a: MaterialEntry, b: MaterialEntry) =>
+  laserKey(a) === laserKey(b) && (a.linkPath && b.linkPath ? a.linkPath === b.linkPath : lightBurnKey(a) === lightBurnKey(b));
+
+/** Drop extra LightBurn copies of the same setting, keeping the one with the most photos and stars (and its id). */
+function collapseLightBurn(entries: MaterialEntry[], lasers: Set<string>): MaterialEntry[] {
+  const drop = new Set<number>();
+  for (let i = 0; i < entries.length; i++) {
+    const a = entries[i];
+    if (drop.has(i) || a.source !== "lightburn" || !lasers.has(laserKey(a))) continue;
+    let best = i;
+    for (let j = i + 1; j < entries.length; j++) {
+      const b = entries[j];
+      if (drop.has(j) || b.source !== "lightburn" || !sameLightBurn(a, b)) continue;
+      if (touch(b) > touch(entries[best])) { drop.add(best); best = j; }
+      else drop.add(j);
+    }
+  }
+  return drop.size ? entries.filter((_, i) => !drop.has(i)) : entries;
+}
+
 /** Put a LightBurn import into the library: a setting already imported for the same laser model is updated in place
  *  (same id, photos and stars), and only a new one is added. Matching uses LightBurn's path when both sides have it,
- *  otherwise material, thickness, name and type. Entries added by this same import are not matched against each other,
- *  so two settings that share a name both come in. The user's own settings are left alone. */
+ *  otherwise material, thickness, name and type. Extra copies left by an earlier import are collapsed to one.
+ *  Entries added by this same import are not matched against each other, so two settings that share a name both come in.
+ *  The user's own settings are left alone. */
 export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number } {
+  const lasers = new Set(incoming.map(laserKey));
   const entries = existing.map((e) => ({ ...e }));
   const used = new Set<number>();
   const prior = entries.length;
@@ -400,5 +425,5 @@ export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntr
       added++;
     }
   }
-  return { entries, added, updated };
+  return { entries: collapseLightBurn(entries, lasers), added, updated };
 }

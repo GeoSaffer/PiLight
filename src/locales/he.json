@@ -2742,7 +2742,7 @@
  "PiLight Help": "עזרה של PiLight",
  "PiLight homes the head as soon as it connects (needs limit switches)": "PiLight מאפס את הראש לבית ברגע שהוא מתחבר (נדרשים מתגי גבול)",
  "PiLight isn't allowed to use the camera. You can allow it in your system's privacy settings.": "PiLight אינו מורשה להשתמש במצלמה. אפשר לתת לו הרשאה בהגדרות הפרטיות של המערכת.",
- "PiLight JSON or LightBurn .clb. A LightBurn library imported again updates matching settings.": "",
+ "PiLight JSON or LightBurn .clb": "PiLight JSON או LightBurn .clb",
  "PiLight knows this X1's bed targets: Align from targets takes a photo and lines it up. Calibrate again if the result looks off.": "PiLight מכיר את המטרות שעל משטח העבודה של ה-X1 הזה: “יישר לפי מטרות” מצלם תמונה ומיישר את המצלמה לפיה. כייל שוב אם התוצאה נראית לא מדויקת.",
  "PiLight moves and turns the design on screen until its marks lie where you found them.": "PiLight מזיז ומסובב את העיצוב על המסך עד שהסימנים שלו נמצאים במקום שבו מצאת אותם.",
  "PiLight must be open with the switch on. If it isn't, the assistant says so and asks you to open it.": "PiLight חייב להיות פתוח כשהמתג דלוק. אם לא, העוזר אומר זאת ומבקש ממך לפתוח אותו.",
