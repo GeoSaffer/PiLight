@@ -365,103 +365,112 @@ export const lightBurnKey = (e: Pick<MaterialEntry, "maker" | "model" | "machine
 
 const touch = (e: MaterialEntry) => (e.photos?.length ?? 0) + (e.favoriteFor?.length ?? 0);
 
-/** Paths in a group: one shared path, none, or mixed (a legacy entry must not join a mixed group). */
-const groupPaths = (entries: MaterialEntry[], group: number[]) => [...new Set(group.map((i) => entries[i].linkPath).filter(Boolean))];
+const withImport = (old: MaterialEntry, e: MaterialEntry, now: string): MaterialEntry => {
+  const next = {
+    ...old, material: e.material, thickness: e.thickness, name: e.name, cut: e.cut, settings: e.settings, notes: e.notes,
+    maker: e.maker, model: e.model, machineId: e.machineId, machineName: e.machineName, source: "lightburn" as const, updated: now,
+    ...(e.linkPath ? { linkPath: e.linkPath } : {}),
+  };
+  if (e.cut === undefined) delete next.cut;
+  return next;
+};
 
-/** Pre-existing LightBurn copies of one setting. LinkPath is the identity when an entry has one. A legacy entry
- *  without a path may join a group only when that group's members agree on one path, or on none. */
-function lightBurnGroups(entries: MaterialEntry[], lasers: Set<string>): number[][] {
-  const groups: number[][] = [];
-  const byPath = new Map<string, number[]>();
-  const legacy: number[] = [];
-  entries.forEach((e, i) => {
-    if (e.source !== "lightburn" || !lasers.has(laserKey(e))) return;
-    if (e.linkPath) {
-      const k = `${laserKey(e)}\t${e.linkPath}`;
-      let g = byPath.get(k);
-      if (!g) { g = []; byPath.set(k, g); groups.push(g); }
-      g.push(i);
-    } else legacy.push(i);
-  });
-  const leftover: number[] = [];
-  for (const i of legacy) {
-    const key = lightBurnKey(entries[i]);
-    const fit = groups.filter((g) => g.some((j) => lightBurnKey(entries[j]) === key) && groupPaths(entries, g).length <= 1);
-    if (fit.length === 1) fit[0].push(i);
-    else leftover.push(i);
-  }
-  const byKey = new Map<string, number[]>();
-  for (const i of leftover) {
-    const k = lightBurnKey(entries[i]);
-    let g = byKey.get(k);
-    if (!g) { g = []; byKey.set(k, g); groups.push(g); }
-    g.push(i);
-  }
-  return groups;
+/** When the library has more copies than the file, keep n: copies with photos or stars first, then the earliest. */
+function pickSurvivors(entries: MaterialEntry[], idxs: number[], n: number): number[] {
+  if (idxs.length <= n) return idxs.slice();
+  return idxs.slice().sort((a, b) => {
+    const ta = touch(entries[a]), tb = touch(entries[b]);
+    if ((tb > 0 ? 1 : 0) !== (ta > 0 ? 1 : 0)) return (tb > 0 ? 1 : 0) - (ta > 0 ? 1 : 0);
+    if (tb !== ta) return tb - ta;
+    return a - b;
+  }).slice(0, n).sort((a, b) => a - b);
 }
 
-/** Keep one copy of each pre-existing LightBurn setting: most photos and stars, else the earliest, and its id.
- *  Photos and stars from the copies that go move onto that survivor. */
-function collapseLightBurn(entries: MaterialEntry[], lasers: Set<string>): { entries: MaterialEntry[]; replaced: Record<string, string> } {
-  const drop = new Set<number>();
-  const replaced: Record<string, string> = {};
-  for (const group of lightBurnGroups(entries, lasers)) {
-    if (group.length < 2) continue;
-    let best = group[0];
-    for (const i of group) if (touch(entries[i]) > touch(entries[best])) best = i;
-    const photos = [...(entries[best].photos ?? [])];
-    const stars = new Set(entries[best].favoriteFor ?? []);
-    for (const i of group) {
-      if (i === best) continue;
-      for (const p of entries[i].photos ?? []) if (!photos.some((x) => x.id === p.id)) photos.push(p);
-      for (const id of entries[i].favoriteFor ?? []) stars.add(id);
-      drop.add(i);
-      replaced[entries[i].id] = entries[best].id;
-    }
-    entries[best] = { ...entries[best], ...(photos.length ? { photos } : {}), ...(stars.size ? { favoriteFor: [...stars] } : {}) };
-  }
-  return { entries: drop.size ? entries.filter((_, i) => !drop.has(i)) : entries, replaced };
+function carryMarks(into: MaterialEntry, from: MaterialEntry): MaterialEntry {
+  const photos = [...(into.photos ?? [])];
+  for (const p of from.photos ?? []) if (!photos.some((x) => x.id === p.id)) photos.push(p);
+  const stars = [...new Set([...(into.favoriteFor ?? []), ...(from.favoriteFor ?? [])])];
+  return { ...into, ...(photos.length ? { photos } : {}), ...(stars.length ? { favoriteFor: stars } : {}) };
 }
 
 /** Put a LightBurn import into the library: a setting already imported for the same laser model is updated in place
- *  (same id, photos and stars), and only a new one is added. Pre-existing copies of one setting are collapsed first.
- *  Matching uses LightBurn's path when both sides have it, otherwise material, thickness, name and type.
- *  Entries from this same file are not collapsed against each other, so two settings that share a name both come in.
- *  The user's own settings are left alone. */
+ *  (same id, photos and stars), and only a new one is added. Matching is driven by the file: LightBurn's path when
+ *  the incoming entry has one, otherwise material, thickness, name and type. A legacy entry with no path may fill a
+ *  path that is missing, but it cannot join two different paths. Extra copies of a key the file still has are
+ *  collapsed into the copies that stay. Keys the file does not mention are left alone. The user's own settings stay. */
 export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number; replaced: Record<string, string> } {
-  const lasers = new Set(incoming.map(laserKey));
-  const collapsed = collapseLightBurn(existing.map((e) => ({ ...e })), lasers);
-  const entries = collapsed.entries;
-  const used = new Set<number>();
+  const entries = existing.map((e) => ({ ...e }));
+  const incomingNorm = incoming.map(normalizeEntry);
   const prior = entries.length;
+  const usedLib = new Set<number>();
+  const usedIn = new Set<number>();
+  const drop = new Set<number>();
+  const replaced: Record<string, string> = {};
   let added = 0, updated = 0;
   const now = new Date().toISOString();
-  const find = (e: MaterialEntry) => {
-    if (e.linkPath) {
-      const i = entries.findIndex((x, n) => n < prior && !used.has(n) && x.source === "lightburn" && x.linkPath === e.linkPath && laserKey(x) === laserKey(e));
-      if (i >= 0) return i;
-    }
-    // two settings can share a name; once both sides have LightBurn's path, a different path is a different setting
-    return entries.findIndex((x, n) => n < prior && !used.has(n) && x.source === "lightburn" && lightBurnKey(x) === lightBurnKey(e) && (!x.linkPath || !e.linkPath));
-  };
-  for (const raw of incoming) {
-    const e = normalizeEntry(raw);
-    const i = find(e);
-    if (i >= 0) {
-      const old = entries[i];
-      const next = {
-        ...old, material: e.material, thickness: e.thickness, name: e.name, cut: e.cut, settings: e.settings, notes: e.notes,
-        maker: e.maker, model: e.model, machineId: e.machineId, machineName: e.machineName, source: "lightburn" as const, updated: now,
-        ...(e.linkPath ? { linkPath: e.linkPath } : {}),
-      };
-      if (e.cut === undefined) delete next.cut;
-      entries[i] = next;
-      used.add(i);
+
+  const libIdx = (pred: (e: MaterialEntry) => boolean) =>
+    entries.flatMap((e, i) => (i < prior && !usedLib.has(i) && !drop.has(i) && e.source === "lightburn" && pred(e) ? [i] : []));
+
+  const applyGroup = (inIdx: number[], lib: number[], collapse = true) => {
+    const n = inIdx.length;
+    const survivors = collapse ? pickSurvivors(entries, lib, n) : lib.slice(0, n);
+    for (const i of collapse ? lib : survivors) usedLib.add(i);
+    survivors.forEach((s, k) => {
+      entries[s] = withImport(entries[s], incomingNorm[inIdx[k]], now);
+      usedIn.add(inIdx[k]);
       updated++;
-    } else {
-      entries.push(e);
+    });
+    if (collapse && survivors.length) {
+      lib.filter((i) => !survivors.includes(i)).forEach((extra, k) => {
+        const s = survivors[k % survivors.length];
+        entries[s] = carryMarks(entries[s], entries[extra]);
+        drop.add(extra);
+        replaced[entries[extra].id] = entries[s].id;
+      });
+    }
+    for (let k = survivors.length; k < n; k++) {
+      entries.push(incomingNorm[inIdx[k]]);
+      usedIn.add(inIdx[k]);
       added++;
     }
+  };
+
+  const groups = (idxs: number[], keyOf: (i: number) => string) => {
+    const map = new Map<string, number[]>();
+    for (const i of idxs) {
+      const k = keyOf(i);
+      const g = map.get(k);
+      if (g) g.push(i);
+      else map.set(k, [i]);
+    }
+    return map;
+  };
+
+  // LinkPath first, so two settings that share a name stay apart.
+  for (const [, inIdx] of groups(incomingNorm.flatMap((e, i) => (e.linkPath ? [i] : [])), (i) => `${laserKey(incomingNorm[i])}\t${incomingNorm[i].linkPath}`)) {
+    const sample = incomingNorm[inIdx[0]];
+    const lib = libIdx((e) => laserKey(e) === laserKey(sample) && e.linkPath === sample.linkPath);
+    if (lib.length) applyGroup(inIdx, lib);
   }
-  return { entries, added, updated, replaced: collapsed.replaced };
+
+  // No path in the file, or a path the library does not have yet: match on material, thickness, name and type.
+  // A library entry that already has a different path is a different setting, and a legacy entry is not used to
+  // join two paths.
+  const rest = incomingNorm.flatMap((_, i) => (usedIn.has(i) ? [] : [i]));
+  for (const [, inIdx] of groups(rest, (i) => lightBurnKey(incomingNorm[i]))) {
+    const sample = incomingNorm[inIdx[0]];
+    const paths = new Set(inIdx.map((i) => incomingNorm[i].linkPath).filter(Boolean));
+    const legacy = libIdx((e) => lightBurnKey(e) === lightBurnKey(sample) && !e.linkPath);
+    if (paths.size > 1) {
+      applyGroup(inIdx, legacy);
+      continue;
+    }
+    const named = libIdx((e) => lightBurnKey(e) === lightBurnKey(sample) && (!e.linkPath || !sample.linkPath || e.linkPath === sample.linkPath));
+    const lib = named.length ? named : legacy;
+    const distinctPaths = new Set(lib.map((i) => entries[i].linkPath).filter(Boolean));
+    applyGroup(inIdx, lib, distinctPaths.size <= 1);
+  }
+
+  return { entries: drop.size ? entries.filter((_, i) => !drop.has(i)) : entries, added, updated, replaced };
 }
