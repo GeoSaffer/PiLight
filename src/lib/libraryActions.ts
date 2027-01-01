@@ -35,6 +35,24 @@ export function addEntries(list: (Omit<MaterialEntry, "name"> & { name?: string 
 export function mergeLightBurnEntries(list: (Omit<MaterialEntry, "name"> & { name?: string })[]) {
   const r = mergeLightBurn(libraryEntries(), list.map(normalizeEntry));
   setEntries(r.entries);
+  if (Object.keys(r.replaced).length) {
+    const doc = getState().doc;
+    const relink = (m?: { entryId: string; label: string }) => {
+      const to = m && r.replaced[m.entryId];
+      if (!to) return m;
+      const e = r.entries.find((x) => x.id === to);
+      return e ? { entryId: e.id, label: entryLabel(e) } : undefined;
+    };
+    if (doc.layers.some((l) => (l.material && r.replaced[l.material.entryId]) || l.subs?.some((s) => s.material && r.replaced[s.material.entryId])))
+      commit({
+        ...doc,
+        layers: doc.layers.map((l) => ({
+          ...l,
+          material: relink(l.material),
+          ...(l.subs ? { subs: l.subs.map((s) => ({ ...s, material: relink(s.material) })) } : {}),
+        })),
+      });
+  }
   return r;
 }
 

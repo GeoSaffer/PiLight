@@ -365,35 +365,73 @@ export const lightBurnKey = (e: Pick<MaterialEntry, "maker" | "model" | "machine
 
 const touch = (e: MaterialEntry) => (e.photos?.length ?? 0) + (e.favoriteFor?.length ?? 0);
 
-/** Same imported setting: LightBurn's path when both have it, otherwise material, thickness, name and type. */
-const sameLightBurn = (a: MaterialEntry, b: MaterialEntry) =>
-  laserKey(a) === laserKey(b) && (a.linkPath && b.linkPath ? a.linkPath === b.linkPath : lightBurnKey(a) === lightBurnKey(b));
+/** Paths in a group: one shared path, none, or mixed (a legacy entry must not join a mixed group). */
+const groupPaths = (entries: MaterialEntry[], group: number[]) => [...new Set(group.map((i) => entries[i].linkPath).filter(Boolean))];
 
-/** Drop extra LightBurn copies of the same setting, keeping the one with the most photos and stars (and its id). */
-function collapseLightBurn(entries: MaterialEntry[], lasers: Set<string>): MaterialEntry[] {
-  const drop = new Set<number>();
-  for (let i = 0; i < entries.length; i++) {
-    const a = entries[i];
-    if (drop.has(i) || a.source !== "lightburn" || !lasers.has(laserKey(a))) continue;
-    let best = i;
-    for (let j = i + 1; j < entries.length; j++) {
-      const b = entries[j];
-      if (drop.has(j) || b.source !== "lightburn" || !sameLightBurn(a, b)) continue;
-      if (touch(b) > touch(entries[best])) { drop.add(best); best = j; }
-      else drop.add(j);
-    }
+/** Pre-existing LightBurn copies of one setting. LinkPath is the identity when an entry has one. A legacy entry
+ *  without a path may join a group only when that group's members agree on one path, or on none. */
+function lightBurnGroups(entries: MaterialEntry[], lasers: Set<string>): number[][] {
+  const groups: number[][] = [];
+  const byPath = new Map<string, number[]>();
+  const legacy: number[] = [];
+  entries.forEach((e, i) => {
+    if (e.source !== "lightburn" || !lasers.has(laserKey(e))) return;
+    if (e.linkPath) {
+      const k = `${laserKey(e)}\t${e.linkPath}`;
+      let g = byPath.get(k);
+      if (!g) { g = []; byPath.set(k, g); groups.push(g); }
+      g.push(i);
+    } else legacy.push(i);
+  });
+  const leftover: number[] = [];
+  for (const i of legacy) {
+    const key = lightBurnKey(entries[i]);
+    const fit = groups.filter((g) => g.some((j) => lightBurnKey(entries[j]) === key) && groupPaths(entries, g).length <= 1);
+    if (fit.length === 1) fit[0].push(i);
+    else leftover.push(i);
   }
-  return drop.size ? entries.filter((_, i) => !drop.has(i)) : entries;
+  const byKey = new Map<string, number[]>();
+  for (const i of leftover) {
+    const k = lightBurnKey(entries[i]);
+    let g = byKey.get(k);
+    if (!g) { g = []; byKey.set(k, g); groups.push(g); }
+    g.push(i);
+  }
+  return groups;
+}
+
+/** Keep one copy of each pre-existing LightBurn setting: most photos and stars, else the earliest, and its id.
+ *  Photos and stars from the copies that go move onto that survivor. */
+function collapseLightBurn(entries: MaterialEntry[], lasers: Set<string>): { entries: MaterialEntry[]; replaced: Record<string, string> } {
+  const drop = new Set<number>();
+  const replaced: Record<string, string> = {};
+  for (const group of lightBurnGroups(entries, lasers)) {
+    if (group.length < 2) continue;
+    let best = group[0];
+    for (const i of group) if (touch(entries[i]) > touch(entries[best])) best = i;
+    const photos = [...(entries[best].photos ?? [])];
+    const stars = new Set(entries[best].favoriteFor ?? []);
+    for (const i of group) {
+      if (i === best) continue;
+      for (const p of entries[i].photos ?? []) if (!photos.some((x) => x.id === p.id)) photos.push(p);
+      for (const id of entries[i].favoriteFor ?? []) stars.add(id);
+      drop.add(i);
+      replaced[entries[i].id] = entries[best].id;
+    }
+    entries[best] = { ...entries[best], ...(photos.length ? { photos } : {}), ...(stars.size ? { favoriteFor: [...stars] } : {}) };
+  }
+  return { entries: drop.size ? entries.filter((_, i) => !drop.has(i)) : entries, replaced };
 }
 
 /** Put a LightBurn import into the library: a setting already imported for the same laser model is updated in place
- *  (same id, photos and stars), and only a new one is added. Matching uses LightBurn's path when both sides have it,
- *  otherwise material, thickness, name and type. Extra copies left by an earlier import are collapsed to one.
- *  Entries added by this same import are not matched against each other, so two settings that share a name both come in.
+ *  (same id, photos and stars), and only a new one is added. Pre-existing copies of one setting are collapsed first.
+ *  Matching uses LightBurn's path when both sides have it, otherwise material, thickness, name and type.
+ *  Entries from this same file are not collapsed against each other, so two settings that share a name both come in.
  *  The user's own settings are left alone. */
-export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number } {
+export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntry[]): { entries: MaterialEntry[]; added: number; updated: number; replaced: Record<string, string> } {
   const lasers = new Set(incoming.map(laserKey));
-  const entries = existing.map((e) => ({ ...e }));
+  const collapsed = collapseLightBurn(existing.map((e) => ({ ...e })), lasers);
+  const entries = collapsed.entries;
   const used = new Set<number>();
   const prior = entries.length;
   let added = 0, updated = 0;
@@ -425,5 +463,5 @@ export function mergeLightBurn(existing: MaterialEntry[], incoming: MaterialEntr
       added++;
     }
   }
-  return { entries: collapseLightBurn(entries, lasers), added, updated };
+  return { entries, added, updated, replaced: collapsed.replaced };
 }

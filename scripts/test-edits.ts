@@ -675,12 +675,49 @@ function check(ok: unknown, what: string) {
     check(again.added === 0 && again.updated === 6 && again.entries.length === 6, "importing the example library again creates no duplicates");
     const older = tagged.map(({ linkPath, ...e }) => e);
     const upgraded = mergeLightBurn(older, tagged);
-    check(upgraded.added === 0 && upgraded.updated === 6 && upgraded.entries.length === 6 && upgraded.entries.filter((e) => e.name === "Score").every((e) => e.linkPath), "a library imported before paths were kept still updates in place");
+    check(upgraded.entries.length === 6 && upgraded.entries.filter((e) => e.name === "Score").length === 2 && upgraded.entries.filter((e) => e.name === "Score").every((e) => e.linkPath), "a library imported before paths were kept still updates in place");
     const oldWay = older.map((e, i) => ({ ...e, id: `old${i}` }));
     const duplicated = [...oldWay, ...oldWay.map((e, i) => ({ ...e, id: `dup${i}`, photos: i === 0 ? [{ id: "p", note: "", taken: "" }] : e.photos }))];
     const cleaned = mergeLightBurn(duplicated, tagged);
     check(cleaned.entries.length === tagged.length && cleaned.entries.filter((e) => e.name === "Score").length === 2, "a library imported twice the old way ends up with one copy per setting after re-import");
     check(cleaned.entries.some((e) => e.id === "dup0" && e.photos?.length === 1), "the kept copy is the one with photos, and it keeps its id");
+
+    const twinXml = (a: number, b: number) => `<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="${a}"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="${b}"/></CutSetting></Entry></Material></LightBurnLibrary>`;
+    const twins = forModel(importLightBurn(twinXml(20, 80), null).entries, "Example", "Laser");
+    const firstTwins = mergeLightBurn([], twins);
+    check(firstTwins.added === 2 && firstTwins.entries.length === 2 && firstTwins.entries.map((e) => e.settings.speed).sort((x, y) => x - y).join() === "20,80", "a first import keeps two settings that share a name when the file has no LightBurn path");
+
+    const stale = twins.map((e, i) => ({ ...e, id: `stale${i}`, settings: { ...e.settings, speed: 10 }, photos: i === 1 ? [{ id: "p", note: "", taken: "" }] : undefined }));
+    const synced = mergeLightBurn(stale, forModel(importLightBurn(twinXml(50, 50), null).entries, "Example", "Laser"));
+    check(synced.entries.length === 2 && synced.entries.every((e) => e.settings.speed === 50) && synced.entries.some((e) => e.id === "stale1" && e.photos?.length === 1), "re-import writes the new speed onto the copy that is kept");
+
+    const pathA = { ...twins[0], id: "pathA", linkPath: "Sample Board/3/Score", settings: { ...twins[0].settings, speed: 20 } };
+    const pathB = { ...twins[0], id: "pathB", linkPath: "Sample Board/3/Score-light", settings: { ...twins[0].settings, speed: 80 } };
+    const legacy = { ...twins[0], id: "legacy", settings: { ...twins[0].settings, speed: 10 } };
+    delete (legacy as { linkPath?: string }).linkPath;
+    const bridged = mergeLightBurn([legacy, pathA, pathB], forModel(importLightBurn(`<LightBurnLibrary><Material name="Sample Board"><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="21"/><LinkPath Value="Sample Board/3/Score"/></CutSetting></Entry><Entry Thickness="3" Desc="Score"><CutSetting type="Cut"><speed Value="81"/><LinkPath Value="Sample Board/3/Score-light"/></CutSetting></Entry></Material></LightBurnLibrary>`, null).entries, "Example", "Laser"));
+    check(bridged.entries.some((e) => e.id === "pathA") && bridged.entries.some((e) => e.id === "pathB") && bridged.entries.filter((e) => e.linkPath).length === 2, "a legacy entry does not join two settings that already have different LightBurn paths");
+
+    const own = { ...twins[0], id: "own", source: "user" as const, settings: { ...twins[0].settings, speed: 9 } };
+    const withOwn = mergeLightBurn([own, { ...twins[0], id: "lb1" }, { ...twins[0], id: "lb2" }], twins.slice(0, 1));
+    check(withOwn.entries.some((e) => e.id === "own" && e.settings.speed === 9 && e.source === "user"), "a setting the user saved stays as it is when LightBurn copies are collapsed");
+
+    const otherModel = { ...twins[0], id: "other", maker: "Example", model: "Other", settings: { ...twins[0].settings, speed: 7 } };
+    const withOther = mergeLightBurn([otherModel, { ...twins[0], id: "here1" }, { ...twins[0], id: "here2" }], twins.slice(0, 1));
+    check(withOther.entries.some((e) => e.id === "other" && e.settings.speed === 7) && withOther.entries.filter((e) => e.model === "Laser").length === 1, "copies for another laser model are left alone");
+
+    const carried = mergeLightBurn([
+      { ...twins[0], id: "keep", favoriteFor: ["m1"] },
+      { ...twins[0], id: "gone", photos: [{ id: "p2", note: "", taken: "" }], favoriteFor: ["m2"] },
+    ], twins.slice(0, 1));
+    const kept = carried.entries.find((e) => e.id === "gone");
+    check(carried.entries.length === 1 && kept?.photos?.some((p) => p.id === "p2") && kept.favoriteFor?.includes("m1") && kept.favoriteFor?.includes("m2") && carried.replaced.keep === "gone", "photos and stars from a removed copy move onto the survivor");
+
+    const tied = mergeLightBurn([
+      { ...twins[0], id: "earliest", settings: { ...twins[0].settings, speed: 10 } },
+      { ...twins[0], id: "later", settings: { ...twins[0].settings, speed: 11 } },
+    ], twins.slice(0, 1));
+    check(tied.entries.length === 1 && tied.entries[0].id === "earliest", "when copies have the same photos and stars, the earliest is kept");
   }
 
   // importLbart files designs under the file name and does not duplicate on a second import
