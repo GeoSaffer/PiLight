@@ -25,7 +25,7 @@ import type { Doc } from "../lib/types";
 const SHOWN = 300_000;
 const HANDS: ["position" | "rotate", () => string][] = [["position", () => t("Position")], ["rotate", () => t("Rotate")]];
 type Way = [number, number, number];
-interface View { show(): void; themed(): void; hand(h: "position" | "rotate"): void; from(way: Way): void; near(what: "crystal" | "all"): void; zoom(k: number): void }
+interface View { show(): void; themed(): void; hand(h: "position" | "rotate" | null): void; from(way: Way): void; near(what: "crystal" | "all"): void; zoom(k: number): void }
 
 /** the last crystals' dots, as x, y and z from the middle of their bottom, y to the back */
 const known = new Map<string, Promise<Float32Array>>();
@@ -76,7 +76,7 @@ function table(doc: Doc, { x: x0, y: y0, w, h }: PageArea, C: Colors): THREE.Gro
 
 export default function CrystalView() {
   const host = useRef<HTMLDivElement>(null), view = useRef<View | null>(null);
-  const [failed, setFailed] = useState(false), [hand, setHand] = useState<"position" | "rotate">("position");
+  const [failed, setFailed] = useState(false), [hand, setHand] = useState<"position" | "rotate" | null>("position"); // none: pressed again
   const doc = useStore((s) => s.doc), selection = useStore((s) => s.selection), machine = useStore((s) => s.machine), units = useStore((s) => s.units);
   const it = crystalOn(doc), editor = editorOf(usePlugins(), it), held = !!it && selection.includes(it.id) && pickable(it);
 
@@ -164,7 +164,8 @@ export default function CrystalView() {
     c.addEventListener("pointerup", up);
     c.addEventListener("contextmenu", quiet);
 
-    const mode = (h: "position" | "rotate") => { const move = h === "position"; hands.setMode(move ? "translate" : "rotate"); hands.showX = hands.showY = move; hands.showZ = !move; draw(); };
+    let off = false, has = false; // no tool picked; a crystal to hold
+    const mode = (h: "position" | "rotate" | null) => { off = !h; grips.visible = hands.enabled = !off && has; if (!h) return draw(); const move = h === "position"; hands.setMode(move ? "translate" : "rotate"); hands.showX = hands.showY = move; hands.showZ = !move; draw(); };
     view.current = {
       themed: () => { C = colorsNow(); paint(); groundOf = []; glassOf = pointsOf = ""; view.current?.show(); },
       from: (w) => { way = w; look(); },
@@ -203,7 +204,8 @@ export default function CrystalView() {
           else swap(null);
         }
         stand();
-        grips.visible = hands.enabled = taken && pickable(now!);
+        has = taken && pickable(now!);
+        grips.visible = hands.enabled = !off && has;
         if (!started && now) { started = true; orbit.minDistance = 5; look(); }
         draw();
       },
@@ -249,7 +251,7 @@ export default function CrystalView() {
     <div className="crystal-view plugin-scene">
       <div ref={host} className="plugin-scene-view" title={t("Drag to look round, scroll to zoom, right-drag to pan")} />
       <div className="plugin-scene-bar" role="group">
-        {held && HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} onClick={() => setHand(h)}><Icon id={`view.${h}`} size={18} /></button>)}
+        {held && HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(hand === h ? null : h)}><Icon id={`view.${h}`} size={18} /></button>)}
         {it && editor && <button className="btn small" title={t("Edit in {name}…", { name: editor.p.manifest.name })} aria-label={t("Edit in {name}…", { name: editor.p.manifest.name })} onClick={() => editMade(it)}><PencilIcon /></button>}
       </div>
       <div className="plugin-scene-bar right" role="group">{SIDES.map(([id, name, way]) => <button key={id} className="btn small" title={name()} aria-label={name()} onClick={() => view.current?.from(way)}><Icon id={`view.${id}`} size={18} /></button>)}</div>

@@ -244,8 +244,8 @@ interface Held { id: string; now: Placed; min: number; max: number; reach: numbe
 /** `places`: the window's place fields, with their values and how to change them; `held`: the one the handles are for */
 export default function PluginScene({ scene, places, held: holding }: { scene: Scene | null; places: Held[]; held: string }) {
   const place = places.find((x) => x.id === holding) ?? null, partOf = (id: string) => scene?.parts.find((x) => x.field === id || (!x.field && id === places[0]?.id));
-  const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; themed(): void; stand(): void; hand(h: Hand): void; from(way: [number, number, number]): void } | null>(null);
-  const [failed, setFailed] = useState(false), [hand, setHand] = useState<Hand>("position");
+  const host = useRef<HTMLDivElement>(null), view = useRef<{ show(s: Scene | null): void; themed(): void; stand(): void; hand(h: Hand | null): void; from(way: [number, number, number]): void } | null>(null);
+  const [failed, setFailed] = useState(false), [hand, setHand] = useState<Hand | null>("position"); // none: pressed again (the user, 2026-12-31)
   const latest = useRef({ scene, places, place, partOf });
   latest.current = { scene, places, place, partOf };
 
@@ -263,6 +263,7 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
     const orbit = new OrbitControls(camera, renderer.domElement), hands = new TransformControls(camera, renderer.domElement);
     // what the handles hold on to: the points follow it
     const held = new THREE.Object3D(), grips = hands.getHelper();
+    let off = false, has = false; // no tool picked; something to hold
     held.rotation.order = "ZYX";
     world.add(held, grips);
     hands.attach(held);
@@ -314,10 +315,11 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
     };
     view.current = {
       from: look,
-      hand: (h) => { hands.setMode(HANDS.find((x) => x[0] === h)![2]); draw(); },
+      hand: (h) => { off = !h; if (h) hands.setMode(HANDS.find((x) => x[0] === h)![2]); grips.visible = hands.enabled = !off && has; draw(); },
       stand: () => {
         const { place: p, scene: s } = latest.current;
-        grips.visible = hands.enabled = !!p && clouds.some((x) => x.of === p.id);
+        has = !!p && clouds.some((x) => x.of === p.id);
+        grips.visible = hands.enabled = !off && has;
         if (p && s) {
           if (!dragged) { const m = matrixOf({ ...p.now, size: 1 }, s.middle); m.decompose(held.position, held.quaternion, held.scale); held.scale.setScalar(1); }
         }
@@ -392,7 +394,7 @@ export default function PluginScene({ scene, places, held: holding }: { scene: S
   return (
     <div className="plugin-scene">
       <div ref={host} className="plugin-scene-view" title={t("Drag to look round, scroll to zoom, right-drag to pan")} />
-      {place && !!partOf(place.id)?.count && <div className="plugin-scene-bar" role="group">{HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
+      {place && !!partOf(place.id)?.count && <div className="plugin-scene-bar" role="group">{HANDS.map(([h, name]) => <button key={h} className={`btn small ${hand === h ? "primary" : ""}`} title={name()} aria-label={name()} aria-pressed={hand === h} onClick={() => setHand(hand === h ? null : h)}><Icon id={`view.${h}`} size={22} /></button>)}</div>}
       <div className="plugin-scene-bar right" role="group">{SIDES.map(([id, name, way]) => <button key={id} className="btn small" title={name()} aria-label={name()} onClick={() => view.current?.from(way)}><Icon id={`view.${id}`} size={22} /></button>)}</div>
     </div>
   );
