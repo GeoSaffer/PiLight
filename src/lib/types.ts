@@ -662,6 +662,9 @@ export interface StartFrom {
   headY: number;
   /** the laser had said where its head is */
   headKnown?: boolean;
+  /** how far from the head the job starts: where its red dot shines (Current position mode) */
+  dotX?: number;
+  dotY?: number;
 }
 
 /** "Return to finish position": in the laser's own coordinates, mm. */

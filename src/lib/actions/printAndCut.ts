@@ -21,7 +21,8 @@ import { bedPicture, hasBedPhoto, isStill, photoIsOld, takePhoto } from "../came
 import { findMarkNear, findMarks, type MarkShape } from "../findMarks";
 import { svgShape } from "../svgExport";
 import { imageCache } from "./importing";
-import { dotFrames, frameJob, jog, startJob } from "./laser";
+import { dotFrames } from "../frame";
+import { frameJob, jog, startJob } from "./laser";
 
 // ---------------------------------------------------------------- Print & Cut
 

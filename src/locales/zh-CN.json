@@ -1492,7 +1492,7 @@
  "Frame a red line where rotary jobs burn, to set the rotary under it": "框出旋转作业雕刻位置的红线，以便把旋转轴放在它下方",
  "Frame and Start here use only the cut line: PiLight turns every other layer off until you press Finished.": "此处的走边框和开始只使用切割线：PiLight 会关闭其他所有图层，直到您按“已完成”。",
  "Frame it and, without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge; stop it when they match.": "走边框，不要移动废料，将红色方块微调到雕刻的方块上：箭头移动它，其他按钮调整大小。每次微调后会重新走边框；两者重合后停止。",
- "Frame moves the head so the dot traces the job, rather than where the beam would be. Leave the pointer on while framing": "框选时移动激光头，让红点沿作业轮廓走，而不是光束所在的位置。框选时请保持指示灯开启",
+ "Frame moves the head so the dot traces the job, and with Start from on Current position or User origin the job goes where the dot points. Leave the pointer on while you line up the job": "走边框时，激光头会移动，使红点沿作业轮廓行进。“起始位置”设为“当前位置”或“用户原点”时，作业会从红点所指的位置开始。对齐作业时请保持指示器开启",
  "Frame speed": "走边框速度",
  "Frame speed (mm/s)": "走边框速度 (mm/s)",
  "Frame the job": "走边框",

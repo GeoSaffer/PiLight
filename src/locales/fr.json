@@ -1492,7 +1492,7 @@
  "Frame a red line where rotary jobs burn, to set the rotary under it": "Cadrer une ligne rouge là où gravent les tâches rotatives, pour placer le rotatif dessous",
  "Frame and Start here use only the cut line: PiLight turns every other layer off until you press Finished.": "Ici, Contour et Démarrer n'utilisent que la ligne de découpe : PiLight désactive tous les autres calques jusqu'à ce que vous appuyiez sur « Terminé ».",
  "Frame it and, without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge; stop it when they match.": "Lancez le contour et, sans bouger la chute, amenez le carré rouge sur le carré gravé : les flèches le déplacent, les autres boutons le redimensionnent. Le contour redémarre après chaque ajustement ; arrêtez-le quand ils coïncident.",
- "Frame moves the head so the dot traces the job, rather than where the beam would be. Leave the pointer on while framing": "Le cadrage déplace la tête pour que le point trace le travail, au lieu de l'endroit où serait le faisceau. Laissez le pointeur allumé pendant le cadrage",
+ "Frame moves the head so the dot traces the job, and with Start from on Current position or User origin the job goes where the dot points. Leave the pointer on while you line up the job": "Lors du contour, la tête se déplace pour que le point trace le travail. Si Partir de est réglé sur Position actuelle ou Origine utilisateur, le travail se place là où le point pointe. Laissez le pointeur allumé pendant l’alignement",
  "Frame speed": "Vitesse du contour",
  "Frame speed (mm/s)": "Vitesse du contour (mm/s)",
  "Frame the job": "Parcourir le contour de la tâche",

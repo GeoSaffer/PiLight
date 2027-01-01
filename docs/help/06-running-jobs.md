@@ -75,6 +75,11 @@ With **Current position** or **User origin**, a green square on the design marks
 the origin, so you can see what the nine-point grid is set to. For an image with white edges it's the point on the
 whole image, while the job goes by the part that burns.
 
+If the laser's head has a red dot or crosshair beside the beam, turn it on under **Device Settings ▸ Features ▸ Red dot or
+crosshair** and enter its offset (**Tools ▸ Calibrate Laser… ▸ Red dot** measures it). With **Frame with the red dot** on,
+**Current position** and **Set origin here** then go by where the dot points, and the head moves over by the offset when
+the job starts. Set the origin again after you change this.
+
 With **Current position** or **User origin**, the head goes back to where it was before the job or frame when it's done,
 so you can frame, start and repeat without moving it again. With **Absolute** it goes to the laser's
 [finish position](03-lasers.md#work-area). This works on GRBL and Ruida lasers. Other lasers finish where their own

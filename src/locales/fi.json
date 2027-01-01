@@ -1492,7 +1492,7 @@
  "Frame a red line where rotary jobs burn, to set the rotary under it": "Kehystä punainen viiva siihen, missä pyörityslaitteen työt palavat, jotta voit asettaa pyörityslaitteen sen alle",
  "Frame and Start here use only the cut line: PiLight turns every other layer off until you press Finished.": "Kehystä ja Käynnistä käyttävät täällä vain leikkausviivaa: PiLight poistaa kaikki muut tasot käytöstä, kunnes painat Valmis.",
  "Frame it and, without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge; stop it when they match.": "Kehystä se ja siirrä punainen neliö poltetun päälle hukkapalaa liikuttamatta: nuolet siirtävät sitä, muut painikkeet muuttavat sen kokoa. Kehystys alkaa uudelleen jokaisen siirron jälkeen; pysäytä se, kun neliöt osuvat päällekkäin.",
- "Frame moves the head so the dot traces the job, rather than where the beam would be. Leave the pointer on while framing": "Kehystä liikuttaa laserpäätä niin, että työn ympäri kulkee piste eikä säteen paikka. Pidä osoitin päällä kehystyksen aikana",
+ "Frame moves the head so the dot traces the job, and with Start from on Current position or User origin the job goes where the dot points. Leave the pointer on while you line up the job": "Kehystettäessä pää liikkuu niin, että piste kulkee työn ääriviivaa pitkin. Kun Aloituskohta on Nykyinen sijainti tai Käyttäjän origo, työ sijoittuu siihen, mihin piste osoittaa. Pidä osoitin päällä, kun kohdistat työtä",
  "Frame speed": "Kehystysnopeus",
  "Frame speed (mm/s)": "Kehystysnopeus (mm/s)",
  "Frame the job": "Kehystä työ",

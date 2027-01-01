@@ -3,9 +3,10 @@
 // both needed meanwhile.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  addRegistrationMarks, alignToPrint, canMeasureHeight, clearCutPreview, connectOrSimulate, cutLineSet, dotFrames, exportArtworkSvg, findMarksInPhoto, finishPrintAndCut, frameCutLine, goNearMark2, lastSpots, makeCutLine, markPrinted, nextPrint, pickMarkInPhoto, previewCutLine, recordMark, resetPrintAndCut, setJig, setsOwnFocus,
+  addRegistrationMarks, alignToPrint, canMeasureHeight, clearCutPreview, connectOrSimulate, cutLineSet, exportArtworkSvg, findMarksInPhoto, finishPrintAndCut, frameCutLine, goNearMark2, lastSpots, makeCutLine, markPrinted, nextPrint, pickMarkInPhoto, previewCutLine, recordMark, resetPrintAndCut, setJig, setsOwnFocus,
   startCutLine, startsElsewhere, stopLaser, useLastSpots, useSelectedAsMarks,
 } from "../lib/actions";
+import { dotFrames } from "../lib/frame";
 import { cameraReady, hasBedPhoto } from "../lib/cameraRuntime";
 import { capsFor, linkCaps } from "../lib/caps";
 import { simulating } from "../lib/connKinds";

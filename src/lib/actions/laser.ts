@@ -27,7 +27,7 @@ import { sound } from "../eventSounds";
 import { onStart } from "../series";
 import type { ConsoleMsg, Machine, Output } from "../types";
 import { controllerChanges, parseDollars } from "../grblSettings";
-import { frameEnd, frameModeOn, frameMoves, frameSpeedOf, galvoRotaryLoop, galvoRotaryShapes, laserZero, redDotFrame, shapeMoves, userOrigin, userOriginSet } from "../frame";
+import { aimOffset, dotFrames, frameEnd, frameModeOn, frameMoves, frameSpeedOf, galvoRotaryLoop, galvoRotaryShapes, laserZero, redDotFrame, shapeMoves, userOrigin, userOriginSet } from "../frame";
 import { takesGcode, focusMacro, macroLines, type Macro } from "../macros";
 import { chunkMm, nextChunks, type HoldPlan } from "../holdJog";
 import { textsDrawn } from "./text";
@@ -69,6 +69,11 @@ export function setJobsHere(on: boolean) { jobsHere = on; }
 /** Lining up a camera over the bed: its squares have to go exactly where they're drawn, whatever Start From says. */
 let jobsOnBed = false;
 export function setJobsOnBed(on: boolean) { jobsOnBed = on; }
+/** Where a job from the Current position starts: at the head, or its red dot. */
+const aimPoint = (s: ReturnType<typeof getState>) => {
+  const dot = s.machine && !jobsHere ? aimOffset(s.machine) : { x: 0, y: 0 };
+  return s.status?.hasPos ? { x: s.status.x + dot.x, y: s.status.y + dot.y } : null;
+};
 const startMode = (m: Machine | null) => (jobsOnBed ? "absolute" : jobsHere ? "current" : m?.startFrom?.mode);
 function placedMachine(given0: Machine): Machine {
   const given = flatJobs && given0.rotary?.enabled ? { ...given0, rotary: { ...given0.rotary, enabled: false } } : given0;
@@ -84,7 +89,9 @@ function placedMachine(given0: Machine): Machine {
   }
   if (sf?.mode !== "current") return sf === m.startFrom ? m : { ...m, startFrom: sf };
   if (!getState().connected || !st?.hasPos) return { ...m, startFrom: { ...sf, mode: "absolute" } };
-  return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y, headKnown: true } };
+  // the job goes where the red dot is, if that's what the user aims with (not Test My Laser's: it stays right at the head)
+  const dot = jobsHere ? { x: 0, y: 0 } : aimOffset(m);
+  return { ...m, startFrom: { ...sf, headX: st.x, headY: st.y, headKnown: true, dotX: dot.x, dotY: dot.y } };
 }
 /** The document as it goes to the laser: sub-layers as layers of their own (src/lib/subLayers.ts), and every layer
  *  value held to its field's range on this laser (docs/PIDEV.md §5). PiLight changes values for no other reason. */
@@ -101,7 +108,7 @@ const laserDoc = <D extends Pick<import("../types").Doc, "layers" | "items">>(d:
 let saidAuto = "";
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-const headKey = (m: Machine) => (m.startFrom?.headKnown ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)}` : "") + (flatJobs ? ":flat" : "") + (jobsOnBed ? ":bed" : "");
+const headKey = (m: Machine) => (m.startFrom?.headKnown ? `${m.startFrom.mode}:${m.startFrom.headX.toFixed(2)},${m.startFrom.headY.toFixed(2)},${m.startFrom.dotX ?? 0},${m.startFrom.dotY ?? 0}` : "") + (flatJobs ? ":flat" : "") + (jobsOnBed ? ":bed" : "");
 
 /** `auto`: PiLight brings the preview up to date, nobody pressed anything */
 export async function generateNow(auto = false) {
@@ -729,7 +736,7 @@ async function startJobNow() {
   }
   const st = getState();
   // the next Start asks about the material height again
-  setState({ series: onStart(st.series, st.seriesCfg, seriesKey(st)), heightOk: false, paused: false, jobPageId: st.pageId, runFrom: s.status?.hasPos ? { x: s.status.x, y: s.status.y } : null });
+  setState({ series: onStart(st.series, st.seriesCfg, seriesKey(st)), heightOk: false, paused: false, jobPageId: st.pageId, runFrom: aimPoint(s) });
   sound("start");
   jobStarted({
     project: designName(st) ?? "Untitled",
@@ -821,8 +828,6 @@ async function silhouetteShapes(out: Output, s: AppState): Promise<[number, numb
   return null;
 }
 
-/** Frame traces with the head's red dot (a gantry laser without a rotary on). */
-export const dotFrames = (m: Machine) => m.motion === "gantry" && !!m.redDot?.on && m.redDot.frame && !(m.rotary?.enabled);
 
 /** Frame: trace the job's box or outline. `laserOff` (the AI assistant's frame) never turns the beam on, whatever
  * the laser's settings. */
@@ -862,7 +867,7 @@ async function frameJobNow(opts: { laserOff?: boolean }) {
   // the red dot is on: the frame takes over from it
   if (s.framing && !(await endFrame(s.session))) return toast(t("The laser is still framing. Press Stop first."), "error");
   if (stops !== before) return;
-  setState({ runFrom: s.status?.hasPos ? { x: s.status.x, y: s.status.y } : null });
+  setState({ runFrom: aimPoint(s) });
   const out = await frameOutput();
   if (!out || !s.machine || stops !== before) return;
   if (busy()) return toast(BUSY, "info");
@@ -1191,7 +1196,9 @@ export function goToOrigin() {
   if (!m || !s.connected || s.progress?.running) return;
   if (!s.status?.hasPos) return toast(t("PiLight doesn't know where the head is yet."), "error");
   const p = originPoint(m);
-  jog(p.x - s.status.x, p.y - s.status.y, 1, Math.min(m.maxRate || 3000, 6000));
+  // an origin the user set was set with the red dot, if there is one: the dot goes back to it
+  const dot = m.startFrom?.mode === "user" && userOriginSet(m) ? aimOffset(m) : { x: 0, y: 0 };
+  jog(p.x - dot.x - s.status.x, p.y - dot.y - s.status.y, 1, Math.min(m.maxRate || 3000, 6000));
 }
 
 /** GRBL's one-byte steps for speed and power while a job runs: back to 100%, +10, -10. */

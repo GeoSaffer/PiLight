@@ -1483,6 +1483,12 @@ function check(ok: unknown, what: string) {
     S.setState({ connected: true, status: { x: 30, y: 40, hasPos: true, state: "Idle" }, machine: { id: "m", motion: "gantry", bedW: 400, bedH: 400, redDot: { on: true, x: 3, y: -2, frame: true }, startFrom: { mode: "absolute" } } } as never);
     P.recordMark(1);
     check(on() === 2 && S.getState().printCut?.m1?.x === 33 && S.getState().printCut?.m1?.y === 38, "print and cut: a mark found with the red dot is where the dot is");
+    {
+      const F = await import("../src/lib/frame"), m = { ...S.getState().machine, startFrom: { mode: "current", anchor: 6 } } as any;
+      const at = (mm: any) => { const p = F.headOnDesign({ x: 30, y: 40, state: "Idle" }, { x: 100, y: 200 }, mm, { progress: null, framing: false, runFrom: null }); return `${p.x},${p.y}`; };
+      check(at(m) === "97,202" && at({ ...m, redDot: { ...m.redDot, on: false } }) === "100,200", `red dot: a job from the current position starts under it (${at(m)})`);
+      check([{ redDot: { ...m.redDot, frame: false } }, { motion: "galvo" }, { rotary: { enabled: true } }].every((x) => F.aimOffset({ ...m, ...x }).x === 0), "red dot: not when it isn't framed with, on a galvo or a rotary");
+    }
     P.recordMark(2);
     check(on() === 3, "print and cut: both found, on to aligning");
     // in a photo: how the marks look, and a click where there's no photo to look closer in

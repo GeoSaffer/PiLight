@@ -391,6 +391,9 @@ pub struct StartFrom {
     pub head_y: f64,
     /// the laser had said where its head was (Current mode always has it)
     pub head_known: bool,
+    /// how far from the head the job starts, design mm: where the red dot the user aims with shines (Current mode, PiLight#305)
+    pub dot_x: f64,
+    pub dot_y: f64,
 }
 
 /// "Return to finish position" (issue 39): a place on the work area in the laser's own coordinates, mm.
@@ -410,7 +413,7 @@ impl Default for FinishAt {
 
 impl Default for StartFrom {
     fn default() -> Self {
-        Self { mode: StartMode::Absolute, anchor: 6, user_x: 0.0, user_y: 0.0, user_set: false, head_x: 0.0, head_y: 0.0, head_known: false }
+        Self { mode: StartMode::Absolute, anchor: 6, user_x: 0.0, user_y: 0.0, user_set: false, head_x: 0.0, head_y: 0.0, head_known: false, dot_x: 0.0, dot_y: 0.0 }
     }
 }
 
@@ -419,7 +422,7 @@ impl StartFrom {
     pub fn target(&self) -> Option<(f64, f64)> {
         match self.mode {
             StartMode::Absolute => None,
-            StartMode::Current => Some((self.head_x, self.head_y)),
+            StartMode::Current => Some((self.head_x + self.dot_x, self.head_y + self.dot_y)),
             StartMode::User => Some((self.user_x, self.user_y)),
         }
     }

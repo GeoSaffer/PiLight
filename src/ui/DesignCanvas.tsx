@@ -1428,7 +1428,8 @@ export function DesignCanvas() {
       ctx.restore();
     }
 
-    // ruler cursor position markers along the work area's top/bottom and left rulers (pinned to viewport edges when zoomed in)
+    // ruler cursor position markers along the work area's top/bottom and left rulers (pinned to viewport edges when
+    // zoomed in); none past the ends of the work area (the user, 2026-12-31)
     if (cursor) {
       const cp = toPx(cursor);
       const rx = Math.round(cp.x) + 0.5;
@@ -1439,7 +1440,7 @@ export function DesignCanvas() {
       ctx.strokeStyle = ctx.fillStyle = col("--accent");
       ctx.lineWidth = 1.5;
       // X marker on the top edge (bed top when visible, otherwise viewport top) and on PiLight's bottom X ruler
-      if (rx >= 0 && rx <= size.w) {
+      if (rx >= Math.max(0, bedLeft - 1) && rx <= Math.min(size.w, bedRight + 1)) {
         const topY = bedTop >= 8 && bedTop <= size.h - 24 ? Math.round(bedTop) : 0;
         ctx.beginPath();
         ctx.moveTo(rx, topY);
@@ -1453,7 +1454,7 @@ export function DesignCanvas() {
         }
         ctx.closePath(); ctx.fill();
 
-        if (bedBottom >= 0 && bedBottom <= size.h - 22 && rx >= bedLeft - 1 && rx <= bedRight + 1) {
+        if (bedBottom >= 0 && bedBottom <= size.h - 22) {
           const by = Math.round(bedBottom);
           ctx.beginPath();
           ctx.moveTo(rx, by); ctx.lineTo(rx, by + 13);
@@ -1464,7 +1465,7 @@ export function DesignCanvas() {
         }
       }
       // Y marker on the left ruler (bed left when visible, otherwise viewport left)
-      if (ry >= 0 && ry <= size.h) {
+      if (ry >= Math.max(0, bedTop - 1) && ry <= Math.min(size.h, bedBottom + 1)) {
         const leftX = bedLeft >= 18 && bedLeft <= size.w ? Math.round(bedLeft) : 0;
         ctx.beginPath();
         ctx.moveTo(leftX, ry);

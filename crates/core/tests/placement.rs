@@ -74,7 +74,7 @@ fn the_head_goes_back_after_a_job() {
     };
     let to = |m: &Machine, x: f64, y: f64| { let (x, y) = m.to_machine(x, y); Some(format!("G0 X{x} Y{y}")) };
     // User origin: where the head was before the job, or the origin when that isn't known
-    let user = StartFrom { mode: StartMode::User, anchor: 4, user_x: 100.0, user_y: 100.0, user_set: true, head_x: 60.0, head_y: 70.0, head_known: true };
+    let user = StartFrom { mode: StartMode::User, anchor: 4, user_x: 100.0, user_y: 100.0, user_set: true, head_x: 60.0, head_y: 70.0, head_known: true, ..Default::default() };
     let m = machine(user);
     assert_eq!(park(&m), to(&m, 60.0, 70.0));
     let m = machine(StartFrom { head_known: false, ..user });
@@ -128,6 +128,16 @@ fn a_frames_guides_do_not_move_the_job() {
         assert!(close(frame(&with_jig(false, true)), (150.0, 120.0, 250.0, 180.0)));
         assert!(close(frame(&with_jig(true, false)), (150.0, 120.0, 250.0, 180.0)));
     }
+}
+
+/// A job from the current position starts where the red dot shines, and the head goes back to where it was
+#[test]
+fn the_red_dot_is_where_the_job_starts() {
+    let here = StartFrom { mode: StartMode::Current, anchor: 4, head_x: 200.0, head_y: 150.0, ..Default::default() };
+    let (a, b) = (bbox(&machine(here)), bbox(&machine(StartFrom { dot_x: 12.0, dot_y: -7.0, ..here })));
+    assert!(close((a.0 + 12.0, a.1 - 7.0, a.2 + 12.0, a.3 - 7.0), b), "{a:?} {b:?}");
+    let m = machine(StartFrom { dot_x: 12.0, dot_y: -7.0, ..here });
+    assert_eq!(m.rest_at(Pt::new(0.0, 0.0)), Some(m.to_machine(200.0, 150.0)));
 }
 
 #[test]

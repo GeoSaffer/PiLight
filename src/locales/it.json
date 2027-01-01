@@ -1492,7 +1492,7 @@
  "Frame a red line where rotary jobs burn, to set the rotary under it": "Inquadra una linea rossa dove vengono incisi i lavori col rotativo, per sistemarci sotto il rotativo",
  "Frame and Start here use only the cut line: PiLight turns every other layer off until you press Finished.": "Qui Inquadra e Avvia usano solo la linea di taglio: PiLight disattiva tutti gli altri livelli finché non premi «Finito».",
  "Frame it and, without moving the scrap, nudge the red square onto the burned one: the arrows move it, the other buttons size it. The frame starts again after each nudge; stop it when they match.": "Inquadralo e, senza muovere lo scarto, porta il quadrato rosso su quello inciso: le frecce lo spostano, gli altri pulsanti lo ridimensionano. L'inquadratura riparte dopo ogni ritocco; fermala quando coincidono.",
- "Frame moves the head so the dot traces the job, rather than where the beam would be. Leave the pointer on while framing": "L'inquadratura muove la testa in modo che il punto segua il lavoro, invece del punto dove sarebbe il raggio. Lascia acceso il puntatore durante l'inquadratura",
+ "Frame moves the head so the dot traces the job, and with Start from on Current position or User origin the job goes where the dot points. Leave the pointer on while you line up the job": "Durante l’inquadratura la testa si muove in modo che il punto segua il lavoro. Con Parti da su Posizione attuale o Origine utente, il lavoro va dove indica il punto. Lascia acceso il puntatore mentre allinei il lavoro",
  "Frame speed": "Velocità di inquadratura",
  "Frame speed (mm/s)": "Velocità di inquadratura (mm/s)",
  "Frame the job": "Inquadra il lavoro",

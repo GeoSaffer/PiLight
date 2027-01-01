@@ -121,6 +121,12 @@ export function frameEnd(m: Machine, mode: string | undefined, head: [number, nu
 
 type Bed = Pick<Machine, "bedW" | "bedH" | "origin">;
 
+/** Frame traces with the head's red dot, and what's lined up by hand is lined up with it (a gantry laser without a rotary on). */
+export const dotFrames = (m: Machine) => m.motion === "gantry" && !!m.redDot?.on && m.redDot.frame && !m.rotary?.enabled;
+
+/** How far from the beam the spot is that the user aims with: the red dot's offset, or none (PiLight#305). */
+export const aimOffset = (m: Machine): Pt => (dotFrames(m) ? { x: m.redDot!.x, y: m.redDot!.y } : { x: 0, y: 0 });
+
 /** The laser's own zero, on the design: whichever corner it has it in, or the middle. */
 export const laserZero = (m: Bed): Pt => (m.origin === "center" ? { x: m.bedW / 2, y: m.bedH / 2 } : { x: m.origin === "rearRight" ? m.bedW : 0, y: m.origin === "frontLeft" ? m.bedH : 0 });
 
@@ -195,12 +201,12 @@ export function previewAsDrawn(segs: number[][], [dx, dy]: [number, number]): nu
 
 /** Where the head is on the design (PiLight#86, 2026-12-21): with Start From Current position or User origin the job
  *  isn't where it's drawn, so the head is drawn where it is over the design, not on the bed. Running, the job is
- *  where the head was when it was sent; idle, a job would start right at the head, so it's on the job's start point. */
+ *  where the head was when it was sent; idle, a job would start right at the head (or its red dot), so that's on the job's start point. */
 export function headOnDesign(st: { x: number; y: number; state: string }, origin: Pt | null, m: Machine | null, s: { progress: { running: boolean } | null; framing: boolean; runFrom: Pt | null }): Pt {
   const sf = m?.startFrom;
   if (!origin || !sf || sf.mode === "absolute") return { x: st.x, y: st.y };
   const busy = !!s.progress?.running || s.framing || st.state === "Run" || st.state === "Hold";
-  const target = sf.mode === "user" ? userOrigin(m!) : busy && s.runFrom ? s.runFrom : { x: st.x, y: st.y };
+  const target = sf.mode === "user" ? userOrigin(m!) : busy && s.runFrom ? s.runFrom : { x: st.x + aimOffset(m!).x, y: st.y + aimOffset(m!).y };
   return { x: st.x - (target.x - origin.x), y: st.y - (target.y - origin.y) };
 }
 

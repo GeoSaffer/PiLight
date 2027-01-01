@@ -1,0 +1,13 @@
+{
+  "pidev": 1,
+  "id": "com.onelaser.xrf",
+  "version": "1.0.0",
+  "manufacturer": "OneLaser",
+  "model": "XRF",
+  "author": "PiLight",
+  "about": "CO2 laser (38 W RF tube) on a Ruida controller, with a camera over the bed on its own USB cable. Confirmed by an owner over USB: connecting, framing, running, pausing and stopping.",
+  "verified": true,
+  "laser": { "kind": "co2", "motion": "gantry", "watts": [38], "workArea": { "x": 600, "y": 300, "origin": "rearLeft" }, "features": { "camera": true, "zAxis": true } },
+  "driver": { "id": "ruida", "settings": { "maxRate": 72000, "options": { "jobStart": "run" } } },
+  "connect": { "start": "usb", "usb": {} }
+}

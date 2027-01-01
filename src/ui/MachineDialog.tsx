@@ -292,7 +292,7 @@ function MachinePage({ m, up }: DeviceTabProps) {
                 <Num label={t("Dot offset X")} unit="mm" value={m.redDot.x} step={0.1} min={-200} max={200} onChange={(x) => up({ redDot: { ...m.redDot!, x } })} hint={t("How far right of the beam the dot shines (left is −)")} />
                 <Num label={t("Dot offset Y")} unit="mm" value={m.redDot.y} step={0.1} min={-200} max={200} onChange={(y) => up({ redDot: { ...m.redDot!, y } })} hint={t("How far towards the front of the beam the dot shines (towards the back is −)")} />
               </div>
-              <Toggle label={t("Frame with the red dot")} value={m.redDot.frame} onChange={(frame) => up({ redDot: { ...m.redDot!, frame } })} hint={t("Frame moves the head so the dot traces the job, rather than where the beam would be. Leave the pointer on while framing")} />
+              <Toggle label={t("Frame with the red dot")} value={m.redDot.frame} onChange={(frame) => up({ redDot: { ...m.redDot!, frame } })} hint={t("Frame moves the head so the dot traces the job, and with Start from on Current position or User origin the job goes where the dot points. Leave the pointer on while you line up the job")} />
             </>
           )}
           <Toggle label={t("Home when connected")} value={!!m.homeOnConnect} onChange={(homeOnConnect) => up({ homeOnConnect, homeChosen: true })} hint={t("PiLight homes the head as soon as it connects (needs limit switches)")} />

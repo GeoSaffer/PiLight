@@ -23,7 +23,7 @@ import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { VariableTextBox } from "./VariableText";
 import { openMachineSettings, openNewMachine } from "./MachineDialog";
 import { MenuIcon } from "./MenuIcon";
-import { canOutline, frameModeOn, nextFrameMode, userOrigin } from "../lib/frame";
+import { aimOffset, canOutline, frameModeOn, nextFrameMode, userOrigin } from "../lib/frame";
 import { showConsoleMenu } from "./contextMenu";
 import { clearJobs, jobList, jobsCsv, onJobs, type JobRecord, type JobResult } from "../lib/jobLog";
 import { ask, save } from "@tauri-apps/plugin-dialog";
@@ -71,6 +71,7 @@ function StartFromBox() {
   const set = (p: Partial<StartFrom>) => patchMachine({ startFrom: { ...sf, ...p } });
   const havePos = connected && !!status?.hasPos;
   const units = useStore((s) => s.units);
+  const dot = aimOffset(machine); // what the user aims with
   return (
     <div className="start-from">
       <Select
@@ -90,7 +91,7 @@ function StartFromBox() {
             </div>
           )}
           {sf.mode === "user" && (
-            <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x, userY: status.y, userSet: true })} title={t("Save the head's position as the user origin (now {pos})", { pos: fmtPt(userOrigin(machine).x, userOrigin(machine).y, units) })}>
+            <button className="btn small" disabled={!havePos} onClick={() => status && set({ userX: status.x + dot.x, userY: status.y + dot.y, userSet: true })} title={t("Save the head's position as the user origin (now {pos})", { pos: fmtPt(userOrigin(machine).x, userOrigin(machine).y, units) })}>
               {t("Set origin here")}
             </button>
           )}
